@@ -16,12 +16,15 @@ import { useAppContext } from "@/lib/app-context"
 import type { Connection, SharedDebt } from "@/lib/types"
 import { tr } from "@/lib/i18n"
 import { AjustarMontoDialog } from "@/components/social/ajustar-monto-dialog"
+import { agruparPorPersona, GrupoDePersona, useEnfocar, usePersonasAbiertas } from "@/components/social/PorPersona"
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 interface SocialDebtsTabProps {
   myId: string
   acceptedConnections: Connection[]
+  /** Deuda a enfocar al llegar con /social?tab=debts&id=... */
+  focoId?: string | null
 }
 
 // ─── Componente principal ─────────────────────────────────────────────────────
@@ -31,7 +34,7 @@ interface SocialDebtsTabProps {
 // reparto acá es puramente informativo, para que ambos sepan cuánto le
 // corresponde a cada uno.
 
-export function SocialDebtsTab({ myId, acceptedConnections }: SocialDebtsTabProps) {
+export function SocialDebtsTab({ myId, acceptedConnections, focoId }: SocialDebtsTabProps) {
   const { toast } = useToast()
   const { formatAmount } = useAppContext()
 
@@ -58,6 +61,27 @@ export function SocialDebtsTab({ myId, acceptedConnections }: SocialDebtsTabProp
   }
 
   useEffect(() => { load() }, [])
+
+  // ── Agrupadas por persona. La deuda trae solo el nombre del otro: la foto y
+  // un id estable salen de las conexiones de pareja/familia con ese nombre.
+  const personaDe = useMemo(() => {
+    const porNombre = new Map<string, { id: string; nombre: string; avatarUrl?: string | null }>()
+    for (const c of eligibleConnections) {
+      const p = c.requesterId === myId ? c.addressee : c.requester
+      if (p) porNombre.set(p.nombre, { id: p.id, nombre: p.nombre, avatarUrl: p.avatarUrl })
+    }
+    return (d: SharedDebt) => {
+      const nombre = d.isOwner ? d.peerName : d.ownerName
+      return porNombre.get(nombre) ?? { id: `nombre:${nombre}`, nombre }
+    }
+  }, [eligibleConnections, myId])
+  const grupos = useMemo(() => agruparPorPersona(debts, personaDe, { id: "?", nombre: tr("Otra persona") }), [debts, personaDe])
+  const { abiertas, alternar, abrir } = usePersonasAbiertas()
+  // Espera también a las conexiones: de ellas sale el id del grupo
+  const resaltado = useEnfocar(focoId, !loading && eligibleConnections.length > 0, () => {
+    const d = debts.find(x => x.id === focoId)
+    return d ? personaDe(d).id : null
+  }, abrir)
 
   if (loading) {
     return (
@@ -91,8 +115,14 @@ export function SocialDebtsTab({ myId, acceptedConnections }: SocialDebtsTabProp
           </CardContent>
         </Card>
       ) : (
-        debts.map(d => (
-          <Card key={d.id} className="border-none bg-card rounded-3xl shadow-sm">
+        grupos.map(g => {
+          const miParte = g.items.reduce((acc, d) => acc + (d.myShare ?? 0), 0)
+          return (
+            <GrupoDePersona key={g.persona.id} persona={g.persona} abierto={abiertas.has(g.persona.id)} onToggle={() => alternar(g.persona.id)}
+              resumen={g.items.length === 1 ? tr("1 deuda compartida") : tr("{0} deudas compartidas", [g.items.length])}
+              detalle={miParte > 0 ? { texto: tr("Tu parte {0}", [formatAmount(miParte)]), tono: "debo" } : undefined}>
+              {g.items.map(d => (
+          <Card key={d.id} id={`social-item-${d.id}`} className={cn("border-none bg-card rounded-3xl shadow-sm scroll-mt-24 transition-shadow", resaltado === d.id && "ring-2 ring-cyclon-lavender")}>
             <CardContent className="p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <p className="font-bold text-sm">{d.nombre}</p>
@@ -100,7 +130,6 @@ export function SocialDebtsTab({ myId, acceptedConnections }: SocialDebtsTabProp
                   {d.connectionRole === "PARTNER" ? tr("Pareja") : tr("Familia")}
                 </span>
               </div>
-              <p className="text-xs text-muted-foreground">{tr("Compartida con {0}", [d.isOwner ? d.peerName : d.ownerName])}</p>
               {(() => {
                 const pagado = Math.max(0, d.montoTotal - (d.saldoRestante ?? d.montoTotal))
                 const pct = d.montoTotal > 0 ? Math.min(100, Math.round((pagado / d.montoTotal) * 100)) : 0
@@ -139,7 +168,10 @@ export function SocialDebtsTab({ myId, acceptedConnections }: SocialDebtsTabProp
               )}
             </CardContent>
           </Card>
-        ))
+              ))}
+            </GrupoDePersona>
+          )
+        })
       )}
 
       <AjustarMontoDialog

@@ -107,6 +107,9 @@ export function notifRoute(n: KiriNotification): string {
   // Regar el jardín lleva directo al árbol, no a Social — mismo destino que
   // usa la notificación push equivalente (ver pushGardenWatered).
   if (n.event === SOCKET_EVENTS.GARDEN_WATERED) return "/jardin"
+  // Préstamos y ahorros compartidos llevan directo a esa tarjeta en Social
+  if (n.event.startsWith("loan:") && typeof d.loanId === "string") return `/social?tab=loans&id=${d.loanId}`
+  if (n.event === SOCKET_EVENTS.SHARED_DEPOSIT && typeof d.pocketId === "string") return `/social?tab=pockets&id=${d.pocketId}`
   // El resto son notificaciones sociales (invitaciones, préstamos, roles)
   return "/social"
 }

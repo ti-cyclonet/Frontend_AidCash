@@ -1095,7 +1095,7 @@ export default function ObligacionesPage() {
                   <Card
                     key={loan.id}
                     className="border-none bg-card shadow-sm rounded-2xl cursor-pointer hover:ring-2 hover:ring-cyclon-lavender/30 transition-all"
-                    onClick={() => router.push("/social")}
+                    onClick={() => router.push(`/social?tab=loans&id=${loan.id}`)}
                   >
                     <CardContent className="p-4 space-y-2">
                       <div className="flex items-center gap-3">
@@ -2349,7 +2349,8 @@ const COLORES_CUPO = ["#f59e0b", "#8b5cf6", "#3b82f6", "#ec4899", "#14b8a6", "#e
 function TusCupos({ debts, formatAmount }: { debts: Debt[]; formatAmount: (n: number) => string }) {
   const lineas = lineasDeCredito(debts)
   const conCupo = lineas.filter(d => d.cupoTotal != null && d.cupoTotal > 0)
-  const [abierto, setAbierto] = useState(true)
+  // Cerrado al entrar: el detalle por tarjeta se ve solo al tocar la flecha
+  const [abierto, setAbierto] = useState(false)
   if (lineas.length === 0) return null
   const cupo = conCupo.reduce((s, d) => s + (d.cupoTotal ?? 0), 0)
   const ocupado = conCupo.reduce((s, d) => s + d.saldoRestante, 0)

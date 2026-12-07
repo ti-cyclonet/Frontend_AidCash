@@ -42,6 +42,9 @@ export interface ModuleGuideData {
   /** Fondo degradado translúcido para tarjetas grandes (el texto encima siempre usa colores de tema, así que funciona en ambos modos) */
   bgGradient: string
   borderColor: string
+  /** 3 frases cortas para la tarjeta que sale la primera vez que se entra al
+   * módulo. La guía completa (/guia-kiri) sigue usando `items`. */
+  primeraVez: string[]
   items: GuideItem[]
 }
 
@@ -58,6 +61,7 @@ export const MODULE_GUIDES: ModuleGuideData[] = [
     badgeSolid: "bg-emerald-600",
     bgGradient: "from-emerald-500/10 to-emerald-900/5",
     borderColor: "border-emerald-500/20",
+    primeraVez: [tr("Tu árbol crece cuando registras, ahorras y pagas a tiempo."), tr("Gira la isla, toca las nubes y cosecha frutos."), tr("Gana monedas y decora tu isla en la tienda.")],
     items: [
       { icon: "🏝️", title: tr("Tu árbol en 3D"), description: tr("Tu árbol vive en una isla flotante. Arrastra a los lados para girarla y pellizca (o Ctrl + rueda en PC) para acercarte; vuelve sola a su sitio. Crece de semilla a jardín próspero y en el nivel 6 florece. Con 5 días de racha llegan las mariposas, y se quedan mientras no pierdas la racha.") },
       { icon: "🌳", title: tr("Nivel y salud del árbol"), description: tr("Sube de nivel acumulando XP; cada nivel pide más que el anterior y \"Así crece tu jardín\" te muestra en cuál vas. La salud (0-100%) depende de si registras ingresos, ahorras, controlas tus deudas y estás al día. Si baja de 65%, las hojas se secan y se caen algunas; vuelven a verdear cuando mejoras.") },
@@ -86,6 +90,7 @@ export const MODULE_GUIDES: ModuleGuideData[] = [
     badgeSolid: "bg-teal-600",
     bgGradient: "from-teal-500/10 to-teal-900/5",
     borderColor: "border-teal-500/20",
+    primeraVez: [tr("Billetera: lo que tienes hoy y lo que puedes gastar."), tr("Plan semanal: cuánto te toca por semana."), tr("Presupuesto y proyecciones para ver a dónde va tu plata.")],
     items: [
       { icon: "💰", title: tr("Billetera"), description: tr("Registra tus ingresos, mira tu saldo real y activa pagos automáticos al recibir tu sueldo. Tu Sueldo Base es el planificado y el Sueldo Real se actualiza al pagar obligaciones. Con el lápiz eliges cómo recibes tu plata: sueldo fijo, quincenas con montos distintos o ingresos variables sin sueldo fijo. En Extra también registras un avance de tu tarjeta de crédito.") },
       { icon: "📅", title: tr("Plan semanal"), description: tr("En Billetera, debajo de cómo se reparte tu sueldo, Kiri te dice cuánto te queda si pagas tus obligaciones, aparta el ahorro y divide el resto por semanas: 2 si te pagan quincenal, 4 si es mensual. Cada semana te muestra cuánto puedes gastar y cuánto puedes gastar hoy. Al cerrarla queda lograda (+5 monedas) o fallida, y si te pasas las siguientes se ajustan solas.") },
@@ -106,6 +111,7 @@ export const MODULE_GUIDES: ModuleGuideData[] = [
     badgeSolid: "bg-blue-600",
     bgGradient: "from-blue-500/10 to-blue-900/5",
     borderColor: "border-blue-500/20",
+    primeraVez: [tr("Registra tus gastos fijos, deudas y tarjetas."), tr("Marca cada pago y Kiri lo descuenta de tu billetera."), tr("Mira tus cupos y la mejor estrategia para salir de deudas.")],
     items: [
       { icon: "🏠", title: tr("Registrar gastos fijos"), description: tr("Añade tus pagos recurrentes (renta, internet, servicios) y dales 'check' al pagarlos. Activa el pago automático ⚡.") },
       { icon: "💳", title: tr("Deudas y tarjetas"), description: tr("Con \"Agregar deuda\" eliges qué registras: tarjeta de crédito, crédito de compras (Addi, Sistecrédito, Brilla…) o préstamo. Para tarjetas y créditos solo pones el nombre, el cupo, cuánto tienes ocupado y cuánto pagas al mes; la tasa y el día de pago son opcionales (sin día, Kiri toma fin de mes).") },
@@ -131,6 +137,7 @@ export const MODULE_GUIDES: ModuleGuideData[] = [
     badgeSolid: "bg-purple-600",
     bgGradient: "from-purple-500/10 to-purple-900/5",
     borderColor: "border-purple-500/20",
+    primeraVez: [tr("Tus ingresos, gastos y ahorro del periodo en vivo."), tr("Gráficos e historial de cada movimiento."), tr("Exporta tu resumen a PDF.")],
     items: [
       { icon: "📊", title: tr("KPIs en vivo"), description: tr("6 indicadores animados: balance neto, total recibido, total gastado, ahorro del periodo, interés pagado e interés evitado por tus abonos extra.") },
       { icon: "📈", title: tr("Gráficos"), description: tr("Evolución del balance, ingresos vs. egresos y distribución de gastos por cada categoría que creaste en Presupuesto.") },
@@ -151,6 +158,7 @@ export const MODULE_GUIDES: ModuleGuideData[] = [
     badgeSolid: "bg-pink-600",
     bgGradient: "from-pink-500/10 to-pink-900/5",
     borderColor: "border-pink-500/20",
+    primeraVez: [tr("Conéctate con tu pareja, familia o amigos."), tr("Ahorros, préstamos y deudas, agrupados por persona."), tr("Riega el árbol de tus amigos y regálales cofres.")],
     items: [
       { icon: "🤝", title: tr("Conexiones"), description: tr("Busca a alguien por usuario o correo, o envíale tu enlace de invitación con Copiar o Compartir: al registrarse quedan conectados como amigo, familia o pareja.") },
       { icon: "🐷", title: tr("Bolsillos compartidos"), description: tr("Creen metas de ahorro juntos y usen la calculadora inteligente para aportar lo justo según sus ingresos.") },
@@ -174,6 +182,7 @@ export const MODULE_GUIDES: ModuleGuideData[] = [
     badgeSolid: "bg-amber-600",
     bgGradient: "from-amber-500/10 to-amber-900/5",
     borderColor: "border-amber-500/20",
+    primeraVez: [tr("Crea bolsillos para cada meta."), tr("Registra cada depósito y mira cómo avanzas."), tr("Arma tu fondo de emergencia.")],
     items: [
       { icon: "🎨", title: tr("Bolsillos de ahorro"), description: tr("Crea alcancías con colores e íconos para tus sueños y llénalas poco a poco.") },
       { icon: "💵", title: tr("Registrar depósitos"), description: tr("Añade dinero y mira cómo crecen tus metas. Estima el tiempo necesario para alcanzar cada objetivo.") },
@@ -193,6 +202,7 @@ export const MODULE_GUIDES: ModuleGuideData[] = [
     badgeSolid: "bg-cyan-600",
     bgGradient: "from-cyan-500/10 to-cyan-900/5",
     borderColor: "border-cyan-500/20",
+    primeraVez: [tr("Dicta un gasto con tu voz."), tr("Toma foto a un recibo y Kiri lo lee."), tr("O pídeselo a Kiri Coach.")],
     items: [
       { icon: "🎙️", title: tr("Dictado por voz"), description: tr("Di algo como \"almorcé 18 mil, pagué el arriendo y ahorré 100 mil para el viaje\". Kiri separa cada cosa y la ubica: el gasto en su categoría, el pago en tu obligación, el ahorro en tu bolsillo. También entiende ingresos, préstamos (\"le presté 50 mil a Juan\"), deudas nuevas y categorías nuevas. Si prefieres, escríbelo.") },
       { icon: "📷", title: tr("Escáner de recibos"), description: tr("Toma o sube la foto de un recibo o factura: Kiri lee el comercio, el total y los productos. Puedes registrarlo todo en uno o separar por productos, y si reconoce una factura de tus gastos fijos (luz, internet…) la registra como pago. Si lee el valor pero no sabe a qué corresponde, tú eliges a dónde va.") },
@@ -212,6 +222,7 @@ export const MODULE_GUIDES: ModuleGuideData[] = [
     badgeSolid: "bg-amber-600",
     bgGradient: "from-amber-500/10 to-amber-900/5",
     borderColor: "border-amber-500/20",
+    primeraVez: [tr("Kiri FREE es gratis para siempre."), tr("PLUS y PRO suman más IA y funciones."), tr("Mira aquí cuánto llevas usado este mes.")],
     items: [
       { icon: "🌱", title: tr("KIRI FREE · $0"), description: tr("Para empezar: registra gastos, ingresos, deudas y gastos fijos sin límite, con tu plan semanal, árbol, misiones, tienda y fondo de emergencia. Incluye 3 categorías, 2 bolsillos, 1 registro en Me deben, 2 conexiones y el historial del mes actual. Al registrarte pruebas KIRI PLUS 14 días gratis; las proyecciones son de KIRI PLUS.") },
       { icon: "✨", title: tr("KIRI PLUS · $14.900/mes"), description: tr("O $139.000 al año. 20 categorías, 10 bolsillos y deudas sin límite; préstamos y deudas compartidas, 3 bolsillos compartidos, proyecciones a 24 meses con recorte de gastos hormiga, 24 meses de historial y PDF. Al activarlo recibes 300 monedas para tu jardín.") },

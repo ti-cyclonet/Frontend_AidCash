@@ -56,8 +56,19 @@ function SocialContent() {
     [hasPartnerOrFamily]
   )
 
-  const initialTab = (TABS.find(t => t.id === searchParams.get("tab"))?.id ?? "connections") as TabId
+  // "Deudas" se acepta en el enlace aunque las conexiones aún no hayan cargado
+  // (si al cargar no hay pareja/familia, el efecto de abajo vuelve a Conexiones).
+  const tabParam = searchParams.get("tab")
+  const initialTab = ([...BASE_TABS, DEBTS_TAB].find(t => t.id === tabParam)?.id ?? "connections") as TabId
   const [activeTab, setActiveTab] = useState<TabId>(initialTab)
+  // Elemento a enfocar (préstamo, ahorro o deuda) al llegar desde otro módulo
+  const focoId = searchParams.get("id")
+  const [conexionesCargadas, setConexionesCargadas] = useState(false)
+  // Ya dentro de Social, un enlace nuevo (p. ej. una notificación) cambia de pestaña
+  useEffect(() => {
+    const t = [...BASE_TABS, DEBTS_TAB].find(x => x.id === tabParam)?.id
+    if (t) setActiveTab(t)
+  }, [tabParam, focoId])
 
   // Al ver Conexiones se dan por vistas las notificaciones de Social
   useEffect(() => {
@@ -72,6 +83,7 @@ function SocialContent() {
     if (data) {
       setAcceptedConnections(data.accepted as unknown as Connection[])
     }
+    setConexionesCargadas(true)
   }, [])
 
   useEffect(() => { loadAccepted() }, [loadAccepted])
@@ -84,8 +96,8 @@ function SocialContent() {
   // Si la pestaña activa deja de existir (ej. se elimina la única conexión
   // pareja/familia mientras se está viendo "Deudas"), volver a Conexiones.
   useEffect(() => {
-    if (!TABS.some(t => t.id === activeTab)) setActiveTab("connections")
-  }, [TABS, activeTab])
+    if (conexionesCargadas && !TABS.some(t => t.id === activeTab)) setActiveTab("connections")
+  }, [TABS, activeTab, conexionesCargadas])
 
   const myId = authUser?.id ?? ""
 
@@ -151,13 +163,13 @@ function SocialContent() {
           <ConnectionsTab myId={myId} showInviteModal={showInviteModal} onCloseInviteModal={() => setShowInviteModal(false)} />
         )}
         {activeTab === "pockets" && (
-          <SharedPocketsTab myId={myId} acceptedConnections={acceptedConnections} />
+          <SharedPocketsTab myId={myId} acceptedConnections={acceptedConnections} focoId={activeTab === tabParam ? focoId : null} />
         )}
         {activeTab === "loans" && (
-          <LoansTab myId={myId} acceptedConnections={acceptedConnections} />
+          <LoansTab myId={myId} acceptedConnections={acceptedConnections} focoId={activeTab === tabParam ? focoId : null} />
         )}
         {activeTab === "debts" && (
-          <SocialDebtsTab myId={myId} acceptedConnections={acceptedConnections} />
+          <SocialDebtsTab myId={myId} acceptedConnections={acceptedConnections} focoId={activeTab === tabParam ? focoId : null} />
         )}
       </div>
     </div>

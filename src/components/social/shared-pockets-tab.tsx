@@ -1,7 +1,7 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
-import { PiggyBank, Plus, ArrowDownToLine, Calculator, Loader2, ChevronDown, ChevronUp, Trash2, Target } from "lucide-react"
+import { useState, useEffect, useCallback, useMemo } from "react"
+import { PiggyBank, Plus, ArrowDownToLine, Loader2, ChevronDown, ChevronUp, Trash2, Target } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { MoneyInput } from "@/components/ui/money-input"
@@ -19,6 +19,7 @@ import { useAppContext } from "@/lib/app-context"
 import type { SharedPocket, Connection } from "@/lib/types"
 import { tr } from "@/lib/i18n"
 import { AjustarMontoDialog } from "@/components/social/ajustar-monto-dialog"
+import { agruparPorPersona, GrupoDePersona, useEnfocar, usePersonasAbiertas } from "@/components/social/PorPersona"
 
 // ─── Helper ───────────────────────────────────────────────────────────────────
 
@@ -42,11 +43,13 @@ function getPeerFromPocket(pocket: SharedPocket, myId: string) {
 interface SharedPocketsTabProps {
   myId: string
   acceptedConnections: Connection[]
+  /** Ahorro a enfocar al llegar con /social?tab=pockets&id=... */
+  focoId?: string | null
 }
 
 // ─── Componente principal ─────────────────────────────────────────────────────
 
-export function SharedPocketsTab({ myId, acceptedConnections }: SharedPocketsTabProps) {
+export function SharedPocketsTab({ myId, acceptedConnections, focoId }: SharedPocketsTabProps) {
   const { toast } = useToast()
   const { formatAmount } = useAppContext()
   const { socket } = useSocket()
@@ -71,7 +74,6 @@ export function SharedPocketsTab({ myId, acceptedConnections }: SharedPocketsTab
   const [depositOpen, setDepositOpen] = useState(false)
   // Subir o bajar la meta del ahorro
   const [metaPocket, setMetaPocket] = useState<SharedPocket | null>(null)
-  const [calcOpen, setCalcOpen] = useState(false)
 
   // ── Formularios ────────────────────────────────────────────────────────────
   const [createForm, setCreateForm] = useState({ partnerId: "", nombre: "", meta: "", yaTienen: false, montoInicial: "" })
@@ -80,14 +82,6 @@ export function SharedPocketsTab({ myId, acceptedConnections }: SharedPocketsTab
   const [depositForm, setDepositForm] = useState({ pocketId: "", monto: "", nota: "", yaAhorrado: false })
   const esRetiro = depositForm.nota.startsWith("[RETIRO]")
   const [depositing, setDepositing]   = useState(false)
-
-  const [calcForm, setCalcForm]   = useState({ partnerId: "", gasto: "" })
-  const [calcResult, setCalcResult] = useState<{
-    userA: { nombre: string; monto: number; pct: number; id: string }
-    userB: { nombre: string; monto: number; pct: number; id: string }
-    gasto: number
-  } | null>(null)
-  const [calculating, setCalculating] = useState(false)
 
   // ── Cargar ─────────────────────────────────────────────────────────────────
   const load = useCallback(async () => {
@@ -102,6 +96,27 @@ export function SharedPocketsTab({ myId, acceptedConnections }: SharedPocketsTab
   }, [toast])
 
   useEffect(() => { load() }, [load])
+
+  // ── Agrupados por persona: primero los nombres, al tocar uno se despliegan ──
+  // La foto sale de las conexiones (los miembros del bolsillo no la traen).
+  const fotoDe = useMemo(() => {
+    const m = new Map<string, string | null | undefined>()
+    for (const c of acceptedConnections) {
+      const p = c.requesterId === myId ? c.addressee : c.requester
+      if (p) m.set(p.id, p.avatarUrl)
+    }
+    return m
+  }, [acceptedConnections, myId])
+  const grupos = useMemo(() => agruparPorPersona(
+    pockets,
+    pk => { const p = getPeerFromPocket(pk, myId); return p ? { id: p.id, nombre: p.nombre, avatarUrl: fotoDe.get(p.id) } : null },
+    { id: "?", nombre: tr("Otra persona") },
+  ), [pockets, myId, fotoDe])
+  const { abiertas, alternar, abrir } = usePersonasAbiertas()
+  const resaltado = useEnfocar(focoId, !loading, () => {
+    const pk = pockets.find(x => x.id === focoId)
+    return pk ? (getPeerFromPocket(pk, myId)?.id ?? "?") : null
+  }, abrir, id => setExpandedId(id))
 
   // ── Socket: recarga al recibir depósito ────────────────────────────────────
   useEffect(() => {
@@ -160,23 +175,6 @@ export function SharedPocketsTab({ myId, acceptedConnections }: SharedPocketsTab
     }
   }
 
-  // ── Calculadora proporcional ───────────────────────────────────────────────
-  const handleCalc = async () => {
-    if (!calcForm.partnerId || !calcForm.gasto || Number(calcForm.gasto) <= 0) return
-    setCalculating(true)
-    const { data, error } = await sharedPocketsApi.splitCalculator(calcForm.partnerId, Number(calcForm.gasto))
-    setCalculating(false)
-    if (error || !data) {
-      toast({ title: error ?? tr("Error al calcular"), variant: "destructive" })
-    } else {
-      setCalcResult({
-        userA: { ...(data.userA as { nombre: string; monto: number; pct: number; id: string }) },
-        userB: { ...(data.userB as { nombre: string; monto: number; pct: number; id: string }) },
-        gasto: data.gasto,
-      })
-    }
-  }
-
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center py-16 gap-3 text-muted-foreground">
@@ -189,7 +187,7 @@ export function SharedPocketsTab({ myId, acceptedConnections }: SharedPocketsTab
   return (
     <div className="space-y-4">
       {/* ── Acciones rápidas ── */}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         <Button
           onClick={() => setCreateOpen(true)}
           className="h-12 rounded-2xl flex flex-col gap-0.5 bg-cyclon-lavender/10 text-cyclon-lavender hover:bg-cyclon-lavender/20 border-0"
@@ -208,15 +206,6 @@ export function SharedPocketsTab({ myId, acceptedConnections }: SharedPocketsTab
           <ArrowDownToLine className="h-4 w-4" />
           <span className="text-[10px] font-bold">{tr("Depositar")}</span>
         </Button>
-        <Button
-          onClick={() => { setCalcResult(null); setCalcOpen(true) }}
-          className="h-12 rounded-2xl flex flex-col gap-0.5 bg-cyclon-sky/10 text-cyclon-sky hover:bg-cyclon-sky/20 border-0"
-          variant="outline"
-          disabled={acceptedConnections.length === 0}
-        >
-          <Calculator className="h-4 w-4" />
-          <span className="text-[10px] font-bold">{tr("Dividir")}</span>
-        </Button>
       </div>
 
       {acceptedConnections.length === 0 && (
@@ -233,13 +222,20 @@ export function SharedPocketsTab({ myId, acceptedConnections }: SharedPocketsTab
           </CardContent>
         </Card>
       ) : (
-        pockets.map(pocket => {
+        grupos.map(g => {
+          const total = g.items.reduce((acc, pk) => acc + pk.balance, 0)
+          const porAprobar = g.items.reduce((acc, pk) => acc + (pk.deposits ?? []).filter(d => (d.nota ?? "").includes("RETIRO_PENDIENTE") && d.userId !== myId).length, 0)
+          return (
+            <GrupoDePersona key={g.persona.id} persona={g.persona} abierto={abiertas.has(g.persona.id)} onToggle={() => alternar(g.persona.id)}
+              resumen={[g.items.length === 1 ? tr("1 ahorro") : tr("{0} ahorros", [g.items.length]), porAprobar > 0 ? tr("{0} por aprobar", [porAprobar]) : null].filter(Boolean).join(" · ")}
+              detalle={{ texto: formatAmount(total), tono: "neutro" }}>
+              {g.items.map(pocket => {
           const peer = getPeerFromPocket(pocket, myId)
           const progress = pocket.meta > 0 ? Math.min((pocket.balance / pocket.meta) * 100, 100) : 0
           const isExpanded = expandedId === pocket.id
 
           return (
-            <Card key={pocket.id} className="border-none bg-card rounded-3xl shadow-sm overflow-hidden">
+            <Card key={pocket.id} id={`social-item-${pocket.id}`} className={cn("border-none bg-card rounded-3xl shadow-sm overflow-hidden scroll-mt-24 transition-shadow", resaltado === pocket.id && "ring-2 ring-cyclon-lavender")}>
               <CardContent className="p-0">
                 {/* Header del bolsillo */}
                 <button
@@ -251,9 +247,6 @@ export function SharedPocketsTab({ myId, acceptedConnections }: SharedPocketsTab
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="font-bold text-sm">{pocket.nombre}</p>
-                    {peer && (
-                      <p className="text-xs text-muted-foreground">{tr("Con {0}", [peer.nombre])}</p>
-                    )}
                     <div className="mt-1.5 space-y-1">
                       <div className="flex justify-between text-[10px] font-bold">
                         <span>{formatAmount(pocket.balance)}</span>
@@ -363,6 +356,9 @@ export function SharedPocketsTab({ myId, acceptedConnections }: SharedPocketsTab
                 )}
               </CardContent>
             </Card>
+          )
+              })}
+            </GrupoDePersona>
           )
         })
       )}
@@ -489,79 +485,6 @@ export function SharedPocketsTab({ myId, acceptedConnections }: SharedPocketsTab
               className="rounded-xl bg-kiri-emerald text-white font-bold px-6"
             >
               {depositing ? <Loader2 className="h-4 w-4 animate-spin" /> : esRetiro ? tr("Pedir retiro") : tr("Depositar")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* ════ Modal Calculadora proporcional ════ */}
-      <Dialog open={calcOpen} onOpenChange={v => { setCalcOpen(v); if (!v) setCalcResult(null) }}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Calculator className="h-5 w-5 text-cyclon-sky" />{" "}{tr("División proporcional")}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-1">
-            <p className="text-xs text-muted-foreground">{tr("Calcula cuánto debe pagar cada uno según sus ingresos registrados en Kiri.")}</p>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-bold">{tr("Con quién calcular")}</Label>
-              <Select value={calcForm.partnerId} onValueChange={v => { setCalcForm(f => ({ ...f, partnerId: v })); setCalcResult(null) }}>
-                <SelectTrigger className="h-11 rounded-2xl">
-                  <SelectValue placeholder={tr("Selecciona un contacto")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {acceptedConnections.map(conn => {
-                    const peer = conn.requesterId === myId ? conn.addressee! : conn.requester!
-                    return (
-                      <SelectItem key={peer.id} value={peer.id}>
-                        {peer.nombre}
-                      </SelectItem>
-                    )
-                  })}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-bold">{tr("Gasto total a dividir")}</Label>
-              <Input
-                type="number"
-                placeholder="0.00"
-                value={calcForm.gasto}
-                onChange={e => { setCalcForm(f => ({ ...f, gasto: e.target.value })); setCalcResult(null) }}
-                className="h-11 rounded-2xl"
-              />
-            </div>
-
-            {calcResult && (
-              <div className="bg-muted/50 rounded-2xl p-4 space-y-3">
-                <p className="text-xs font-bold text-center text-muted-foreground">{tr("Gasto total: {0}", [formatAmount(calcResult.gasto)])}</p>
-                {[calcResult.userA, calcResult.userB].map((u, i) => (
-                  <div key={i} className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Avatar className="h-7 w-7">
-                        <AvatarFallback className={cn("text-[9px] font-bold", i === 0 ? "bg-cyclon-lavender/10 text-cyclon-lavender" : "bg-cyclon-sky/10 text-cyclon-sky")}>
-                          {initials(u.nombre ?? "?")}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span className="text-sm font-semibold">{u.nombre ?? tr("Tú")}</span>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-black text-sm">{formatAmount(u.monto)}</p>
-                      <p className="text-[10px] text-muted-foreground">{u.pct}%</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-          <DialogFooter className="gap-2">
-            <Button variant="ghost" onClick={() => setCalcOpen(false)} className="rounded-xl">{tr("Cerrar")}</Button>
-            <Button
-              disabled={!calcForm.partnerId || !calcForm.gasto || Number(calcForm.gasto) <= 0 || calculating}
-              onClick={handleCalc}
-              className="rounded-xl bg-cyclon-sky text-white font-bold px-6"
-            >
-              {calculating ? <Loader2 className="h-4 w-4 animate-spin" /> : tr("Calcular")}
             </Button>
           </DialogFooter>
         </DialogContent>

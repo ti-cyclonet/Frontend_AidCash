@@ -26,8 +26,10 @@ const COFRES: Record<TipoCofre, { nombre: string; icono: LucideIcon; tono: strin
 }
 const fmt = (n: number) => n.toLocaleString("es-CO")
 
-export function RegalarCofre({ abierto, onAbierto, amigo: amigoFijo, tipoInicial, onHecho }: {
+export function RegalarCofre({ abierto, onAbierto, amigo: amigoFijo, tipoInicial, onHecho, encima }: {
   abierto: boolean
+  /** Se abre sobre otra capa propia (la tarjeta de perfil de Social va a z-[80]): sin esto quedaba detrás */
+  encima?: boolean
   onAbierto: (v: boolean) => void
   /** Si viene, se le regala a esa persona (tarjeta de Social); si no, se elige de la lista */
   amigo?: Amigo | null
@@ -76,7 +78,7 @@ export function RegalarCofre({ abierto, onAbierto, amigo: amigoFijo, tipoInicial
 
   return (
     <Dialog open={abierto} onOpenChange={onAbierto}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className={cn("sm:max-w-md", encima && "z-[90]")} overlayClassName={encima ? "z-[85]" : undefined}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><Gift className="h-5 w-5 text-rose-500" />{amigoFijo ? tr("Regalarle un cofre a {0}", [amigoFijo.nombre.split(" ")[0]]) : tr("Regalar un cofre")}</DialogTitle>
           <DialogDescription>{tr("Se paga con tus monedas. Tu amigo lo abre en su jardín y el premio es para él.")}</DialogDescription>

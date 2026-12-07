@@ -206,7 +206,7 @@ export function ConnectionProfileCard({ connectionId, myId, open, onClose, onCha
               className="flex items-center gap-1.5 rounded-full bg-rose-500 px-4 py-2 text-xs font-extrabold text-white shadow-md shadow-rose-500/25 transition-transform hover:scale-105 active:scale-95">
               <Gift className="h-4 w-4" />{tr("Regalarle un cofre")}
             </button>
-            <RegalarCofre abierto={regalarAbierto} onAbierto={setRegalarAbierto} amigo={{ id: data.peer.id, nombre: data.peer.nombre }} />
+            <RegalarCofre encima abierto={regalarAbierto} onAbierto={setRegalarAbierto} amigo={{ id: data.peer.id, nombre: data.peer.nombre }} />
           </div>
 
           {/* Rol en tu vida — cambiar de opción NUNCA aplica al instante: abre

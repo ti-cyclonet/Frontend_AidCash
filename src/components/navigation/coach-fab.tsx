@@ -614,7 +614,7 @@ export function CoachFab() {
     <>
       {/* ══════════ FAB principal + satélites ══════════ */}
       {!isOpen && (
-        <div className="fixed z-50 flex flex-col items-center gap-3 bottom-24 right-5 lg:bottom-8 lg:right-8"
+        <div className="fixed z-50 flex flex-col items-center gap-3 bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))] right-4 lg:bottom-8 lg:right-8"
           onMouseEnter={handleFabMouseEnter} onMouseLeave={handleFabMouseLeave}>
           <div className={cn("flex-col items-center gap-3 transition-all duration-300 ease-out hidden lg:flex",
             showSatellites ? "opacity-100 translate-y-0 pointer-events-auto" : "opacity-0 translate-y-4 pointer-events-none")}>

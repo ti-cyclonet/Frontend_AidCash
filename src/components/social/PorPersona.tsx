@@ -1,0 +1,107 @@
+"use client"
+
+/**
+ * Préstamos, ahorros y deudas de Social agrupados por persona.
+ *
+ * Al entrar a cada pestaña se ve primero la lista de personas (foto, nombre y
+ * un resumen corto). Al tocar un nombre se despliega lo que se tiene con esa
+ * persona. Antes salían todas las tarjetas seguidas ("Le debo a Laura…",
+ * "Le debo a Laura…") y con varias personas no se sabía qué era de quién.
+ *
+ * Un enlace con el id de un elemento (p. ej. desde Obligaciones) abre el grupo
+ * de esa persona y lleva hasta la tarjeta (ver useEnfocar).
+ */
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import { ChevronDown } from "lucide-react"
+import { Card, CardContent } from "@/components/ui/card"
+import { UserAvatar } from "@/components/social/UserAvatar"
+import { cn } from "@/lib/utils"
+
+export interface Persona { id: string; nombre: string; avatarUrl?: string | null }
+export interface GrupoPersona<T> { persona: Persona; items: T[] }
+
+/** Agrupa conservando el orden en que aparece cada persona por primera vez. */
+export function agruparPorPersona<T>(items: T[], personaDe: (item: T) => Persona | null | undefined, sinPersona: Persona): GrupoPersona<T>[] {
+  const grupos = new Map<string, GrupoPersona<T>>()
+  for (const item of items) {
+    const p = personaDe(item) ?? sinPersona
+    const g = grupos.get(p.id)
+    if (g) g.items.push(item)
+    else grupos.set(p.id, { persona: p, items: [item] })
+  }
+  return Array.from(grupos.values())
+}
+
+export function GrupoDePersona({ persona, resumen, detalle, abierto, onToggle, children }: {
+  persona: Persona
+  /** Línea corta debajo del nombre, p. ej. "2 préstamos" */
+  resumen: string
+  /** Dato destacado a la derecha, p. ej. "Le debes $ 1.135.000" */
+  detalle?: { texto: string; tono?: "debo" | "me-deben" | "neutro" }
+  abierto: boolean
+  onToggle: () => void
+  children: ReactNode
+}) {
+  return (
+    <Card className="border-none bg-card rounded-3xl shadow-sm overflow-hidden">
+      <CardContent className="p-0">
+        <button type="button" onClick={onToggle} aria-expanded={abierto}
+          className="w-full p-4 flex items-center gap-3 text-left hover:bg-muted/30 transition-colors">
+          <UserAvatar nombre={persona.nombre} avatarUrl={persona.avatarUrl} className="h-11 w-11 shrink-0" fallbackClassName="bg-cyclon-lavender/10 text-cyclon-lavender" />
+          <div className="flex-1 min-w-0">
+            <p className="font-bold text-sm truncate">{persona.nombre}</p>
+            <p className="text-[11px] text-muted-foreground truncate">{resumen}</p>
+            {/* Debajo del nombre (no a la derecha): así el nombre completo cabe en el celular */}
+            {detalle && (
+              <p className={cn("text-xs font-black tabular-nums truncate mt-0.5",
+                detalle.tono === "debo" ? "text-cyclon-pink" : detalle.tono === "me-deben" ? "text-cyclon-sky" : "text-foreground")}>
+                {detalle.texto}
+              </p>
+            )}
+          </div>
+          <ChevronDown className={cn("h-4 w-4 text-muted-foreground shrink-0 transition-transform", abierto && "rotate-180")} />
+        </button>
+        {abierto && (
+          <div className="border-t border-border/50 bg-muted/20 p-2.5 space-y-2.5 animate-in fade-in slide-in-from-top-1 duration-200">
+            {children}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Qué personas están abiertas. */
+export function usePersonasAbiertas() {
+  const [abiertas, setAbiertas] = useState<Set<string>>(new Set())
+  const alternar = (id: string) => setAbiertas(prev => { const s = new Set(prev); if (s.has(id)) s.delete(id); else s.add(id); return s })
+  const abrir = (id: string) => setAbiertas(prev => prev.has(id) ? prev : new Set(prev).add(id))
+  return { abiertas, alternar, abrir }
+}
+
+/**
+ * Llega con un id para enfocar (`/social?tab=loans&id=...`): cuando ya cargó
+ * la lista abre a la persona y lleva la tarjeta a la vista, resaltada un momento.
+ * Devuelve el id resaltado para que la tarjeta se marque.
+ */
+export function useEnfocar(focoId: string | null | undefined, listo: boolean, personaDelFoco: () => string | null, abrir: (personaId: string) => void, alEnfocar?: (id: string) => void) {
+  // Último id ya enfocado: un enlace nuevo (otra notificación) vuelve a enfocar
+  const hecho = useRef<string | null>(null)
+  const [resaltado, setResaltado] = useState<string | null>(null)
+  useEffect(() => {
+    if (!focoId || !listo || hecho.current === focoId) return
+    const personaId = personaDelFoco()
+    if (!personaId) return
+    hecho.current = focoId
+    abrir(personaId)
+    alEnfocar?.(focoId)
+    setResaltado(focoId)
+    // Espera a que se pinte la tarjeta desplegada para llevarla a la vista
+    window.setTimeout(() => document.getElementById(`social-item-${focoId}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 250)
+    // Sin cleanup: si la lista se recarga (listo pasa a false) el resaltado
+    // igual debe apagarse.
+    window.setTimeout(() => setResaltado(null), 2600)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focoId, listo])
+  return resaltado
+}

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useMemo } from "react"
 import {
   Coins, Plus, Check, XCircle, Loader2, ChevronDown, ChevronUp,
   ArrowUpRight, ArrowDownLeft, Clock, AlertCircle, CalendarClock, History, PencilLine,
@@ -21,6 +21,7 @@ import { useAppContext } from "@/lib/app-context"
 import type { Loan, Connection } from "@/lib/types"
 import { tr, localeFecha } from "@/lib/i18n"
 import { AjustarMontoDialog } from "@/components/social/ajustar-monto-dialog"
+import { agruparPorPersona, GrupoDePersona, useEnfocar, usePersonasAbiertas } from "@/components/social/PorPersona"
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -101,11 +102,13 @@ const PAYMENT_STATUS_LABEL: Record<string, string> = {
 interface LoansTabProps {
   myId: string
   acceptedConnections: Connection[]
+  /** Id de un préstamo para abrirlo de una (llega desde Obligaciones) */
+  focoId?: string | null
 }
 
 // ─── Componente principal ─────────────────────────────────────────────────────
 
-export function LoansTab({ myId, acceptedConnections }: LoansTabProps) {
+export function LoansTab({ myId, acceptedConnections, focoId }: LoansTabProps) {
   const { toast } = useToast()
   const { formatAmount } = useAppContext()
   const { socket } = useSocket()
@@ -186,6 +189,18 @@ export function LoansTab({ myId, acceptedConnections }: LoansTabProps) {
   }, [toast])
 
   useEffect(() => { load() }, [load])
+
+  // ── Agrupados por persona: primero los nombres, al tocar uno se despliegan ──
+  const gruposPrestamos = useMemo(() => agruparPorPersona(
+    loans,
+    l => { const p = l.borrowerId === myId ? l.lender : l.borrower; return p ? { id: p.id, nombre: p.nombre, avatarUrl: p.avatarUrl } : null },
+    { id: "?", nombre: tr("Otra persona") },
+  ), [loans, myId])
+  const { abiertas, alternar, abrir } = usePersonasAbiertas()
+  const resaltado = useEnfocar(focoId, !loading, () => {
+    const l = loans.find(x => x.id === focoId)
+    return l ? (l.borrowerId === myId ? l.lenderId : l.borrowerId) : null
+  }, abrir, id => setExpandedId(id))
 
   // ── Socket: recargar al recibir eventos de préstamos ───────────────────────
   useEffect(() => {
@@ -323,41 +338,8 @@ export function LoansTab({ myId, acceptedConnections }: LoansTabProps) {
     )
   }
 
-  return (
-    <div className="space-y-4">
-      {/* ── Solicitar nuevo préstamo / registrar uno que ya existía ── */}
-      <div className="grid grid-cols-2 gap-2">
-        <Button
-          onClick={() => setRequestOpen(true)}
-          disabled={acceptedConnections.length === 0}
-          className="h-12 rounded-2xl bg-cyclon-lavender/10 text-cyclon-lavender hover:bg-cyclon-lavender/20 font-bold border-0 gap-2"
-          variant="outline"
-        >
-          <Plus className="h-4 w-4" />{" "}{tr("Solicitar préstamo")}</Button>
-        <Button
-          onClick={() => { setExForm(formExistenteVacio); setExistenteOpen(true) }}
-          disabled={acceptedConnections.length === 0}
-          className="h-12 rounded-2xl bg-muted/50 text-foreground hover:bg-muted font-bold border-0 gap-2 text-xs"
-          variant="outline"
-        >
-          <History className="h-4 w-4" />{" "}{tr("Ya nos prestamos antes")}</Button>
-      </div>
-
-      {acceptedConnections.length === 0 && (
-        <p className="text-xs text-muted-foreground text-center">{tr("Necesitas al menos una conexión activa para solicitar préstamos.")}</p>
-      )}
-
-      {/* ── Lista de préstamos ── */}
-      {loans.length === 0 ? (
-        <Card className="border-none bg-muted/30 rounded-3xl">
-          <CardContent className="py-10 flex flex-col items-center gap-3 text-muted-foreground">
-            <Coins className="h-10 w-10 opacity-30" />
-            <p className="text-sm font-medium">{tr("Sin préstamos registrados")}</p>
-            <p className="text-xs opacity-70">{tr("Solicita o recibe préstamos de tus contactos")}</p>
-          </CardContent>
-        </Card>
-      ) : (
-        loans.map(loan => {
+  // Tarjeta de un préstamo (va dentro del grupo de su persona)
+  const renderLoan = (loan: Loan) => {
           const isBorrower = loan.borrowerId === myId
           const isLender   = loan.lenderId === myId
           const peer       = isBorrower ? loan.lender : loan.borrower
@@ -366,7 +348,7 @@ export function LoansTab({ myId, acceptedConnections }: LoansTabProps) {
           const pendingPayments = (loan.payments ?? []).filter(p => p.status === "PENDING_CONFIRMATION")
 
           return (
-            <Card key={loan.id} className={cn("border-none bg-card rounded-3xl shadow-sm overflow-hidden", loan.status === "PAID" && "opacity-60")}>
+            <Card key={loan.id} id={`social-item-${loan.id}`} className={cn("border-none bg-card rounded-3xl shadow-sm overflow-hidden scroll-mt-24 transition-shadow", loan.status === "PAID" && "opacity-60", resaltado === loan.id && "ring-2 ring-cyclon-lavender")}>
               <CardContent className="p-0">
                 {/* Header */}
                 <button
@@ -686,6 +668,55 @@ export function LoansTab({ myId, acceptedConnections }: LoansTabProps) {
                 )}
               </CardContent>
             </Card>
+          )
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* ── Solicitar nuevo préstamo / registrar uno que ya existía ── */}
+      <div className="grid grid-cols-2 gap-2">
+        <Button
+          onClick={() => setRequestOpen(true)}
+          disabled={acceptedConnections.length === 0}
+          className="h-12 rounded-2xl bg-cyclon-lavender/10 text-cyclon-lavender hover:bg-cyclon-lavender/20 font-bold border-0 gap-2"
+          variant="outline"
+        >
+          <Plus className="h-4 w-4" />{" "}{tr("Solicitar préstamo")}</Button>
+        <Button
+          onClick={() => { setExForm(formExistenteVacio); setExistenteOpen(true) }}
+          disabled={acceptedConnections.length === 0}
+          className="h-12 rounded-2xl bg-muted/50 text-foreground hover:bg-muted font-bold border-0 gap-2 text-xs"
+          variant="outline"
+        >
+          <History className="h-4 w-4" />{" "}{tr("Ya nos prestamos antes")}</Button>
+      </div>
+
+      {acceptedConnections.length === 0 && (
+        <p className="text-xs text-muted-foreground text-center">{tr("Necesitas al menos una conexión activa para solicitar préstamos.")}</p>
+      )}
+
+      {/* ── Lista de préstamos ── */}
+      {loans.length === 0 ? (
+        <Card className="border-none bg-muted/30 rounded-3xl">
+          <CardContent className="py-10 flex flex-col items-center gap-3 text-muted-foreground">
+            <Coins className="h-10 w-10 opacity-30" />
+            <p className="text-sm font-medium">{tr("Sin préstamos registrados")}</p>
+            <p className="text-xs opacity-70">{tr("Solicita o recibe préstamos de tus contactos")}</p>
+          </CardContent>
+        </Card>
+      ) : (
+        gruposPrestamos.map(g => {
+          const activos = g.items.filter(l => l.status !== "PAID" && l.status !== "REJECTED")
+          const debo = activos.filter(l => l.borrowerId === myId).reduce((s, l) => s + l.remainingAmount, 0)
+          const meDeben = activos.filter(l => l.lenderId === myId).reduce((s, l) => s + l.remainingAmount, 0)
+          const porConfirmar = g.items.filter(l => l.status === "PENDING_APPROVAL" || l.status === "PENDING_BORROWER_CONFIRMATION" || (l.payments ?? []).some(pg => pg.status === "PENDING_CONFIRMATION")).length
+          const neto = meDeben - debo
+          return (
+            <GrupoDePersona key={g.persona.id} persona={g.persona} abierto={abiertas.has(g.persona.id)} onToggle={() => alternar(g.persona.id)}
+              resumen={[g.items.length === 1 ? tr("1 préstamo") : tr("{0} préstamos", [g.items.length]), porConfirmar > 0 ? tr("{0} por revisar", [porConfirmar]) : null].filter(Boolean).join(" · ")}
+              detalle={neto === 0 ? (activos.length ? { texto: tr("A paz y salvo"), tono: "neutro" } : undefined) : neto < 0 ? { texto: tr("Le debes {0}", [formatAmount(-neto)]), tono: "debo" } : { texto: tr("Te debe {0}", [formatAmount(neto)]), tono: "me-deben" }}>
+              {g.items.map(renderLoan)}
+            </GrupoDePersona>
           )
         })
       )}
