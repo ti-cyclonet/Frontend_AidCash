@@ -95,7 +95,7 @@ Usuario → Login en Kiri (JWT propio)
 - Botón flotante "Registrar Ingreso" en mobile
 
 ### 4.2 Gestión (`/gestion`)
-Dos tabs: **Billetera** y **Presupuesto**
+Tres tabs: **Billetera**, **Gastos** y **Presupuesto**
 
 #### Billetera
 - Saldo real disponible (cashBalance)
@@ -104,13 +104,20 @@ Dos tabs: **Billetera** y **Presupuesto**
 - Motor de auto-pagos al registrar sueldo
 - Registro de ingresos extra con temporalidad
 
+#### Gastos (`?tab=gastos`)
+- Hormiguero en plastilina (`components/gastos/HormigueroHero.tsx`): al registrar un gasto hormiga
+  sale una hormiga por cada gasto hormiga del periodo, con su nombre y monto; si no, hormigas vacías
+- Registro de gastos (`RegistrarGastoDialog`, antes en Obligaciones), dictado y escáner
+- Desglose "¿En qué se te va la plata?", simulador de recorte hormiga, lista para corregir
+- Simulador de Escenarios (compra a cuotas)
+
 #### Presupuesto ("Presupuestos y hábitos de gasto")
 - Categorías de presupuesto con límites
-- Donut de distribución por categoría
+- Rueda "Distribución actual" (`BudgetRadialChart`): rayos que salen del centro, vista expandida
+  con media rueda que gira y deslizamiento horizontal entre categorías; detalle debajo
 - Gastos registrados se vinculan a categorías por keywords + tags
-- Clasificación manual de **gastos hormiga** (toggle, no automático)
+- **Gastos hormiga**: Kiri los sugiere y el usuario los corrige (en Gestión > Gastos)
 - Gastos fijos vinculados a categorías (se contabilizan al pagar)
-- Simulador de reducción de gastos hormiga + impacto anual + conexión con metas
 - Sugerencia inteligente de Kiri al crear categoría (montos sugeridos basados en disponible)
 - Insights contextuales priorizados
 
@@ -160,9 +167,12 @@ Dos tabs: **Billetera** y **Presupuesto**
 - Aportes y retiros
 
 ### 4.8 Social (`/social`)
-- Conexiones (Amigo/Familia/Pareja)
+- Conexiones (Amigo/Familia/Pareja) e invitación "Solo a Kiri" (`InviteLink.conectar = false`)
+- Tipo de grupo `TipoGrupo` (AMIGOS / FAMILIA / PAREJA) en ahorros, préstamos a varias personas y
+  obligaciones compartidas; la regla vive en `Backend_AidCash/src/lib/grupos.ts`
 - Bolsillos compartidos con aprobación
-- Préstamos P2P (solicitar, aprobar, confirmar, abonar)
+- Obligaciones compartidas (reparto por %, el dueño paga y los demás le pasan su parte)
+- Préstamos P2P (solicitar, aprobar, confirmar, abonar; a varias personas y en cuotas)
 - Presupuesto de pareja (Home Budget)
 
 ---
