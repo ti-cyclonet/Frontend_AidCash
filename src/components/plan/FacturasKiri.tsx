@@ -14,7 +14,7 @@
  * dice dónde se pagó y dónde se administra la suscripción.
  */
 import { useEffect, useState } from "react"
-import { ChevronRight, Coins, ExternalLink, FileText, LogIn, Receipt, RefreshCw, Smartphone, Sprout } from "lucide-react"
+import { ChevronRight, ExternalLink, FileText, LogIn, Receipt, RefreshCw, Smartphone, Sprout } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { planApi, type EstadoFacturaKiri, type FacturaKiri, type PagoTiendaKiri } from "@/lib/api-client"
@@ -211,7 +211,7 @@ function VistaFactura({ f, nativo }: { f: FacturaKiri; nativo: boolean }) {
 function VistaPagoTienda({ p }: { p: PagoTiendaKiri }) {
   const reembolsado = p.estado === "reembolsado"
   const largo: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", year: "numeric" }
-  const renovacion = p.tipo !== "suscripcion" || reembolsado || !p.hasta ? null
+  const renovacion = reembolsado || !p.hasta ? null
     : p.renovacion === "activa" ? tr("Se renueva sola el {0}", [fechaDe(p.hasta, largo)])
     : p.renovacion === "cancelada" ? tr("Cancelaste la renovación: tu plan sigue hasta el {0}", [fechaDe(p.hasta, largo)])
     : p.renovacion === "vencida" ? tr("Terminó el {0}", [fechaDe(p.hasta, largo)])
@@ -248,14 +248,13 @@ function VistaPagoTienda({ p }: { p: PagoTiendaKiri }) {
 
       <div className="px-5 pt-5 pb-5 space-y-4">
         <div className="space-y-2.5">
-          <Linea label={p.tipo === "monedas" ? p.descripcion : tr("{0} · mensual", [p.descripcion])}
+          <Linea label={tr("{0} · mensual", [p.descripcion])}
             detalle={p.precioBienvenida ? tr("Precio de bienvenida del primer mes") : p.evento === "renovacion" ? tr("Renovación mensual") : null}
             valor={p.valor != null ? formatMoneda(p.valor, p.moneda) : "—"} />
           <div className="rounded-2xl bg-kiri-emerald/10 px-3 py-2.5">
             <Linea label={tr("Total pagado")} valor={p.valor != null ? formatMoneda(p.valor, p.moneda) : "—"} fuerte />
           </div>
           {renovacion && <p className="text-xs font-semibold text-foreground/80">{renovacion}</p>}
-          {p.tipo === "monedas" && !reembolsado && <p className="text-xs font-semibold text-foreground/80">{tr("Las monedas ya están en tu jardín.")}</p>}
           {reembolsado && <p className="text-xs font-semibold text-rose-600">{tr("La tienda te devolvió este pago.")}</p>}
         </div>
 
@@ -383,7 +382,7 @@ export function FacturasKiri({ correo, urlFactonet, nativo, conPlanPago }: {
                   <>
                     <div className={cn("h-10 w-10 rounded-xl flex items-center justify-center shrink-0",
                       p.estado === "reembolsado" ? "bg-rose-500/10 text-rose-600" : "bg-kiri-emerald/10 text-kiri-emerald")}>
-                      {p.tipo === "monedas" ? <Coins className="h-5 w-5" /> : <Smartphone className="h-5 w-5" />}
+                      <Smartphone className="h-5 w-5" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-bold truncate">{p.descripcion}</p>

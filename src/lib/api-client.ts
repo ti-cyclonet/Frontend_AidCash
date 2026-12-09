@@ -1478,13 +1478,12 @@ export interface FacturaKiri {
   urlFactonet: string
 }
 
-/** Lo pagado con App Store o Google Play (lo factura Apple o Google; registrado en Authoriza). */
+/** Suscripción al plan pagada con App Store o Google Play (la factura Apple o Google; registrada en Authoriza). Las monedas ya no se venden con dinero. */
 export interface PagoTiendaKiri {
   id: string
   tienda: 'app_store' | 'play_store' | 'otra'
   /** Compra de prueba (sandbox) */
   prueba: boolean
-  tipo: 'suscripcion' | 'monedas'
   descripcion: string
   evento: 'compra' | 'renovacion'
   precioBienvenida: boolean

@@ -4181,7 +4181,6 @@ export const EN: Record<string, string> = {
   "{0} · mensual": "{0} · monthly",
   "Precio de bienvenida del primer mes": "Welcome price for the first month",
   "Renovación mensual": "Monthly renewal",
-  "Las monedas ya están en tu jardín.": "The coins are already in your garden.",
   "La tienda te devolvió este pago.": "The store refunded this payment.",
   "Lo que has pagado por tu plan de Kiri. Toca un pago para verlo.": "What you've paid for your Kiri plan. Tap a payment to see it.",
   "Pagado en {0}": "Paid on {0}",
