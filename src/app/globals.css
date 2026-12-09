@@ -162,6 +162,11 @@
   100% { transform: translateY(140px) rotate(160deg); opacity: 0; }
 }
 
+/* Copa del arbolito de espera del Jardín */
+@keyframes kiriRespira {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
 @keyframes kiriBubblePop {
   0% { transform: scale(.9); opacity: 0; }
   100% { transform: scale(1); opacity: 1; }

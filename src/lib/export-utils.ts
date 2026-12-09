@@ -42,6 +42,12 @@ function num(v: unknown): number {
   return typeof n === 'number' && !isNaN(n) ? n : 0
 }
 
+/** Las fuentes estándar del PDF solo traen Latin-1: emojis y símbolos raros
+ * salían como basura ("Ø=ÜÊ") y además desordenaban el espaciado de la línea. */
+function limpio(t: unknown): string {
+  return String(t ?? '').replace(/[^ -ÿ–—’“”]/g, '').replace(/\s+/g, ' ').trim() || '—'
+}
+
 function fmtMoney(n: number): string {
   return `$${new Intl.NumberFormat('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(num(n))}`
 }
@@ -135,6 +141,7 @@ export async function exportToPdf(report: BalanceReport, filename = 'kiri-balanc
   const RED = [239, 68, 68] as [number, number, number]
   const PURPLE = [99, 102, 241] as [number, number, number]
   const GRAY_LINE = [229, 231, 235] as [number, number, number]
+  type RGB = [number, number, number]
 
   // Deuda + compromisos VIGENTES ahora mismo — a diferencia de s.totalDebts
   // (que es cuánto se ABONÓ a deudas dentro del periodo elegido, útil para
@@ -149,14 +156,19 @@ export async function exportToPdf(report: BalanceReport, filename = 'kiri-balanc
 
   /** Título de sección con línea de acento — reemplaza los `doc.text` sueltos
    * repetidos para que cada bloque del reporte se vea igual. */
-  const sectionTitle = (label: string, atY: number): number => {
+  const sectionTitle = (label: string, atY: number, ayuda?: string): number => {
     doc.setFillColor(GREEN[0], GREEN[1], GREEN[2])
-    doc.rect(margin, atY - 3.2, 2.2, 4.2, 'F')
-    doc.setFontSize(11)
+    doc.roundedRect(margin, atY - 4, 3, 5.2, 1.2, 1.2, 'F')
+    doc.setFontSize(12.5)
     doc.setFont('helvetica', 'bold')
     doc.setTextColor(17, 24, 39)
-    doc.text(label, margin + 5, atY)
-    return atY + 5
+    doc.text(label, margin + 6, atY)
+    if (!ayuda) return atY + 5
+    doc.setFontSize(7.5)
+    doc.setFont('helvetica', 'normal')
+    doc.setTextColor(140, 140, 150)
+    doc.text(ayuda, margin + 6, atY + 4.5)
+    return atY + 9
   }
 
   const emptyState = (label: string, atY: number): number => {
@@ -219,194 +231,210 @@ export async function exportToPdf(report: BalanceReport, filename = 'kiri-balanc
     doc.rect(atX, legendY - 2.2, 2.6, 2.6, 'F')
     doc.setFontSize(7)
     doc.setTextColor(80, 80, 90)
-    doc.text('Ingresos', atX + 4, legendY)
+    doc.text(tr("Ingresos"), atX + 4, legendY)
     doc.setFillColor(RED[0], RED[1], RED[2])
     doc.rect(atX + 24, legendY - 2.2, 2.6, 2.6, 'F')
-    doc.text('Egresos', atX + 28, legendY)
+    doc.text(tr("Egresos"), atX + 28, legendY)
 
     return legendY + 6
   }
 
-  // ── Gráfica de distribución por categoría (barras horizontales) — más
-  // legible en un PDF que una dona, y no necesita ninguna librería de charts.
-  const drawCategoryChart = (categories: BalanceReport['categoryDistribution'], atX: number, atY: number, w: number): number => {
-    if (!categories || categories.length === 0) {
-      return emptyState(tr("Sin gastos registrados en este periodo para distribuir por categoría."), atY)
-    }
-    const total = categories.reduce((a, c) => a + num(c.value), 0) || 1
-    const labelW = 32
-    const valueW = 24
-    const barMaxW = w - labelW - valueW - 4
-    let rowY = atY
-
-    categories.forEach(c => {
-      const pct = num(c.value) / total
-      const [r, g, b] = hexToRgb(c.color)
-
-      doc.setFontSize(7.5)
-      doc.setFont('helvetica', 'normal')
-      doc.setTextColor(60, 60, 70)
-      doc.text(c.name, atX, rowY + 3.6)
-
-      doc.setFillColor(243, 244, 246)
-      doc.roundedRect(atX + labelW, rowY, barMaxW, 4.4, 1, 1, 'F')
-      doc.setFillColor(r, g, b)
-      doc.roundedRect(atX + labelW, rowY, Math.max(2, barMaxW * pct), 4.4, 1, 1, 'F')
-
-      doc.setFontSize(7)
-      doc.setFont('helvetica', 'bold')
-      doc.setTextColor(40, 40, 50)
-      doc.text(fmtCompact(c.value), atX + labelW + barMaxW + 3, rowY + 3.6)
-
-      rowY += 7.5
-    })
-
-    return rowY + 4
-  }
 
   // ══════════════════════════════════════════════════════════════════════════
-  // PÁGINA 1 — Portada clara: KPIs + gráficos + movimientos recientes
+  // PÁGINA 1 — "Tu mes en una mirada": veredicto, números grandes, a dónde se
+  // fue la plata, 3 cosas para saber y la evolución mes a mes. Todo dibujado
+  // con formas (las fuentes estándar de jsPDF no tienen emojis ni flechas).
   // ══════════════════════════════════════════════════════════════════════════
 
   const now = new Date()
-  // El periodo del reporte es el de report.from/report.to, NUNCA la fecha de
-  // hoy — antes la portada siempre decía el mes actual aunque se hubiera
-  // exportado un mes pasado, o "Todo"/"Año", donde eso ni siquiera aplica.
+  // El periodo del reporte es el de report.from/report.to, NUNCA la fecha de hoy.
   const periodLabel = formatPeriodLabel(report.from, report.to)
+  const periodoTitulo = periodLabel.charAt(0).toUpperCase() + periodLabel.slice(1)
 
-  doc.setFillColor(255, 255, 255)
-  doc.rect(0, 0, pageWidth, 297, 'F')
+  const fill = (c: RGB) => doc.setFillColor(c[0], c[1], c[2])
+  const ink = (c: RGB) => doc.setTextColor(c[0], c[1], c[2])
+  const font = (size: number, style: 'normal' | 'bold' | 'italic' = 'normal') => { doc.setFontSize(size); doc.setFont('helvetica', style) }
+  const mezclar = (a: RGB, b: RGB, t: number): RGB => [0, 1, 2].map(i => Math.round(a[i] + (b[i] - a[i]) * t)) as RGB
 
-  // Franja superior de marca
-  doc.setFillColor(DARK_GREEN[0], DARK_GREEN[1], DARK_GREEN[2])
-  doc.rect(0, 0, pageWidth, 3, 'F')
+  /** Franja con degradado (tiras finas: jsPDF no trae degradados). */
+  const degradado = (x: number, yy: number, w: number, h: number, de: RGB, a: RGB) => {
+    const pasos = 40
+    for (let i = 0; i < pasos; i++) { fill(mezclar(de, a, i / (pasos - 1))); doc.rect(x, yy + (h * i) / pasos, w, h / pasos + 0.3, 'F') }
+  }
 
-  doc.setTextColor(GREEN[0], GREEN[1], GREEN[2])
-  doc.setFontSize(9)
-  doc.setFont('helvetica', 'bold')
-  doc.text(tr("KIRI FINANCE"), margin, 16)
+  /** Arbolito dibujado: tronco, copa en tres bolas y su isla. */
+  const arbolito = (cx: number, base: number, escala: number) => {
+    fill([74, 145, 98]); doc.ellipse(cx, base, 16 * escala, 3.2 * escala, 'F')
+    fill([121, 85, 58]); doc.roundedRect(cx - 1.6 * escala, base - 14 * escala, 3.2 * escala, 14 * escala, 1, 1, 'F')
+    fill([82, 183, 136]); doc.circle(cx - 6 * escala, base - 15 * escala, 6.5 * escala, 'F')
+    fill([64, 145, 108]); doc.circle(cx + 6 * escala, base - 16 * escala, 6.5 * escala, 'F')
+    fill([116, 198, 157]); doc.circle(cx, base - 22 * escala, 8 * escala, 'F')
+    fill([239, 68, 68]); doc.circle(cx - 4 * escala, base - 19 * escala, 1.3 * escala, 'F'); doc.circle(cx + 5 * escala, base - 14 * escala, 1.3 * escala, 'F')
+    fill([250, 204, 21]); doc.circle(cx + 2 * escala, base - 25 * escala, 1.1 * escala, 'F')
+  }
 
-  doc.setTextColor(20, 20, 20)
-  doc.setFontSize(20)
-  doc.setFont('helvetica', 'bold')
-  doc.text(tr("Balance · {0}", [periodLabel.charAt(0).toUpperCase() + periodLabel.slice(1)]), margin, 26)
+  /** Burbuja de color con un símbolo ASCII adentro (+, -, $, %, !, ...). */
+  const burbuja = (cx: number, cy: number, r: number, color: RGB, simbolo: string) => {
+    fill(color); doc.circle(cx, cy, r, 'F')
+    font(r * 2.4, 'bold'); doc.setTextColor(255, 255, 255)
+    doc.text(simbolo, cx, cy + r * 0.42, { align: 'center' })
+  }
 
-  doc.setTextColor(120, 120, 120)
-  doc.setFontSize(9)
-  doc.setFont('helvetica', 'normal')
-  doc.text(tr("Reporte generado el {0}", [now.toLocaleDateString(localeFecha(), { day: 'numeric', month: 'long', year: 'numeric' })]), margin, 32)
+  // ── Encabezado ──
+  degradado(0, 0, pageWidth, 46, [27, 67, 50], [45, 106, 79])
+  // hojitas de fondo
+  fill([52, 120, 88]); [[120, 8, 3], [140, 36, 2], [100, 30, 1.6], [170, 6, 2.2], [196, 40, 2.6]].forEach(([cx, cy, r]) => doc.circle(cx, cy, r, 'F'))
+  arbolito(178, 40, 1)
+  ink([183, 228, 199]); font(8.5, 'bold'); doc.text(tr("KIRI FINANCE"), margin, 13)
+  doc.setTextColor(255, 255, 255); font(21, 'bold'); doc.text(tr("Tu balance"), margin, 24)
+  ink([216, 243, 220]); font(13, 'bold'); doc.text(periodoTitulo, margin, 32)
+  ink([183, 228, 199]); font(8)
+  doc.text(tr("Generado el {0}", [now.toLocaleDateString(localeFecha(), { day: 'numeric', month: 'long', year: 'numeric' })]), margin, 39)
 
-  let y = 42
+  let y = 54
 
-  // ── 3 KPIs principales ──
-  const coverKpis = [
-    { label: tr("Total recibido"), value: s.totalIngreso, color: [17, 24, 39] as [number, number, number] },
-    { label: tr("Total gastado"), value: s.totalEgreso, color: RED },
-    { label: tr("Ahorro del periodo"), value: s.totalSaved, color: GREEN },
+  // ── El veredicto: ¿te sobró o te faltó? ──
+  const neto = s.totalIngreso - s.totalEgreso
+  const positivo = neto >= 0
+  const colorVeredicto: RGB = positivo ? GREEN : RED
+  fill(positivo ? [236, 253, 245] : [254, 242, 242]); doc.roundedRect(margin, y, contentWidth, 26, 4, 4, 'F')
+  burbuja(margin + 11, y + 13, 7, colorVeredicto, positivo ? '+' : '!')
+  ink(colorVeredicto); font(14, 'bold')
+  doc.text(positivo ? tr("Te sobraron {0}", [fmtMoney(neto)]) : tr("Gastaste {0} más de lo que entró", [fmtMoney(Math.abs(neto))]), margin + 23, y + 11)
+  ink([75, 85, 99]); font(8.5)
+  const porCien = s.totalIngreso > 0 ? Math.round((s.totalEgreso / s.totalIngreso) * 100) : 0
+  const ahorroCien = s.totalIngreso > 0 ? Math.round((s.totalSaved / s.totalIngreso) * 100) : 0
+  doc.text(s.totalIngreso > 0
+    ? tr("De cada $100 que recibiste, gastaste ${0} y ahorraste ${1}.", [porCien, ahorroCien])
+    : tr("No registraste ingresos en este periodo: registra tu sueldo para ver cómo te fue."), margin + 23, y + 18)
+  y += 33
+
+  // ── Los 4 números que importan ──
+  const tiles: { titulo: string; valor: number; nota: string; color: RGB; fondo: RGB; simbolo: string }[] = [
+    { titulo: tr("Recibiste"), valor: s.totalIngreso, nota: tr("Sueldo y extras"), color: GREEN, fondo: [236, 253, 245], simbolo: '+' },
+    { titulo: tr("Gastaste"), valor: s.totalEgreso, nota: tr("Pagos, fijos y gastos"), color: RED, fondo: [254, 242, 242], simbolo: '-' },
+    { titulo: tr("Ahorraste"), valor: s.totalSaved, nota: tr("En tus bolsillos"), color: [20, 184, 166], fondo: [240, 253, 250], simbolo: '$' },
+    { titulo: tr("Por pagar"), valor: totalObligacionesActuales, nota: tr("Deudas + fijos del mes"), color: PURPLE, fondo: [238, 242, 255], simbolo: '%' },
   ]
-  const kpiWidth = (contentWidth - 6 * 2) / 3
-  coverKpis.forEach((k, i) => {
-    const x = margin + i * (kpiWidth + 6)
-    doc.setFillColor(243, 244, 246)
-    doc.roundedRect(x, y, kpiWidth, 18, 2.5, 2.5, 'F')
-    doc.setFontSize(7.5)
-    doc.setFont('helvetica', 'normal')
-    doc.setTextColor(107, 114, 128)
-    doc.text(k.label, x + 4, y + 7)
-    doc.setFontSize(11)
-    doc.setFont('helvetica', 'bold')
-    doc.setTextColor(k.color[0], k.color[1], k.color[2])
-    doc.text(fmtMoney(k.value), x + 4, y + 14)
+  const tileW = (contentWidth - 3 * 4) / 4
+  tiles.forEach((t, i) => {
+    const x = margin + i * (tileW + 4)
+    fill(t.fondo); doc.roundedRect(x, y, tileW, 27, 3, 3, 'F')
+    fill(t.color); doc.roundedRect(x, y, tileW, 2.2, 1, 1, 'F')
+    burbuja(x + 7, y + 9.5, 3.6, t.color, t.simbolo)
+    ink([75, 85, 99]); font(7.5, 'bold'); doc.text(t.titulo, x + 12.5, y + 10.6)
+    ink(t.color); font(11.5, 'bold'); doc.text(fmtMoney(t.valor), x + 3.5, y + 19.5)
+    ink([140, 140, 150]); font(6.5); doc.text(t.nota, x + 3.5, y + 24)
   })
-  y += 26
+  y += 35
 
-  // ── Evolución del balance (gráfica real de ingresos vs egresos) ──
-  y = sectionTitle(tr("Evolución del balance"), y)
-  y = drawEvolutionChart(report.monthlySeries, margin, y + 4, contentWidth, 38) + 2
-
-  // ── Distribución de gastos (gráfica real por categoría) ──
-  y = sectionTitle(tr("Distribución de gastos"), y)
-  y = drawCategoryChart(report.categoryDistribution, margin, y + 3, contentWidth) + 2
-
-  // ── Movimientos del periodo (lista limpia, los 6 más recientes) ──
-  y = sectionTitle(tr("Movimientos del periodo"), y)
-
-  const recentMovements = buildMovements(report).slice(0, 6)
-  if (recentMovements.length > 0) {
-    doc.setDrawColor(GRAY_LINE[0], GRAY_LINE[1], GRAY_LINE[2])
-    doc.roundedRect(margin, y, contentWidth, recentMovements.length * 8, 2, 2, 'S')
-    recentMovements.forEach((m, i) => {
-      const rowY = y + i * 8
-      if (i % 2 === 1) {
-        doc.setFillColor(249, 250, 251)
-        doc.rect(margin, rowY, contentWidth, 8, 'F')
-      }
-      doc.setFontSize(8)
-      doc.setFont('helvetica', 'normal')
-      doc.setTextColor(55, 65, 81)
-      doc.text(`${fmtDate(m.fecha)} · ${m.nombre}`, margin + 4, rowY + 5.5)
-      doc.setFont('helvetica', 'bold')
-      doc.setTextColor(m.monto >= 0 ? GREEN[0] : RED[0], m.monto >= 0 ? GREEN[1] : RED[1], m.monto >= 0 ? GREEN[2] : RED[2])
-      doc.text(`${m.monto >= 0 ? '+' : '-'}${fmtMoney(Math.abs(m.monto))}`, pageWidth - margin - 4, rowY + 5.5, { align: 'right' })
+  // ── ¿En qué se fue tu plata? ──
+  y = sectionTitle(tr("¿En qué se fue tu plata?"), y, tr("Cada barra es una parte de todo lo que gastaste o pagaste."))
+  // El ahorro tiene su propia tarjeta: aquí solo lo que se gastó o se pagó
+  const cats = [...(report.categoryDistribution ?? [])].filter(c => c.name !== 'Ahorro' && num(c.value) > 0).sort((a, b) => num(b.value) - num(a.value)).slice(0, 6)
+  if (cats.length > 0) {
+    const totalCat = cats.reduce((a, c) => a + num(c.value), 0) || 1
+    const top = cats[0]
+    // Lo más grande, dicho en una frase
+    fill([255, 251, 235]); doc.roundedRect(margin, y, contentWidth, 9, 2.5, 2.5, 'F')
+    burbuja(margin + 5, y + 4.5, 2.6, [245, 158, 11], '!')
+    ink([146, 64, 14]); font(8, 'bold')
+    doc.text(tr("Lo que más pesó: {0}, {1} ({2}% del total)", [tr(top.name), fmtMoney(top.value), Math.round((num(top.value) / totalCat) * 100)]), margin + 10, y + 6)
+    y += 13
+    const labelW = 34, valueW = 34
+    const barMax = contentWidth - labelW - valueW
+    cats.forEach((c, i) => {
+      const pct = num(c.value) / totalCat
+      const color = hexToRgb(c.color)
+      ink([55, 65, 81]); font(8, i === 0 ? 'bold' : 'normal'); doc.text(tr(c.name), margin, y + 4)
+      doc.setFillColor(243, 244, 246); doc.roundedRect(margin + labelW, y, barMax, 5.5, 2.75, 2.75, 'F')
+      fill(mezclar(color, [0, 0, 0], 0.08)); doc.roundedRect(margin + labelW, y, Math.max(5.5, barMax * pct), 5.5, 2.75, 2.75, 'F')
+      ink([31, 41, 55]); font(8, 'bold'); doc.text(`${Math.round(pct * 100)}%`, margin + labelW + barMax + 3, y + 4.2)
+      ink([107, 114, 128]); font(7.5); doc.text(fmtCompact(c.value), pageWidth - margin, y + 4.2, { align: 'right' })
+      y += 8
     })
-    y += recentMovements.length * 8 + 8
+    y += 4
+  } else {
+    y = emptyState(tr("Sin gastos registrados en este periodo para distribuir por categoría."), y)
+  }
+
+  // ── 3 cosas para saber ──
+  const hormigas = report.impulseExpenses.filter(e => e.esHormiga !== false)
+  const totalHormigas = hormigas.reduce((a, e) => a + num(e.monto), 0)
+  const pctDeudaPagada = totalMontoOriginal > 0 ? Math.round(((totalMontoOriginal - totalDeudaActual) / totalMontoOriginal) * 100) : null
+  const serie = report.monthlySeries ?? []
+  const actualMes = serie[serie.length - 1], anteriorMes = serie[serie.length - 2]
+  const consejos: { texto: string; color: RGB }[] = []
+  if (totalHormigas > 0) consejos.push({ color: [244, 114, 182], texto: tr("Tus gastos hormiga sumaron {0} en {1} compras. Si los bajas a la mitad, te quedan {2} más.", [fmtMoney(totalHormigas), hormigas.length, fmtMoney(totalHormigas / 2)]) })
+  if (s.totalIngreso > 0) consejos.push(ahorroCien >= 10
+    ? { color: GREEN, texto: tr("Ahorraste el {0}% de lo que recibiste. ¡Pasaste la meta sana del 10%!", [ahorroCien]) }
+    : { color: [245, 158, 11], texto: tr("Ahorraste el {0}% de lo que recibiste. La meta sana es apartar al menos el 10%.", [ahorroCien]) })
+  if (actualMes && anteriorMes && anteriorMes.egresos > 0) {
+    const cambio = Math.round(((actualMes.egresos - anteriorMes.egresos) / anteriorMes.egresos) * 100)
+    consejos.push(cambio <= 0
+      ? { color: GREEN, texto: tr("Gastaste {0}% menos que el mes anterior. ¡Así se hace!", [Math.abs(cambio)]) }
+      : { color: RED, texto: tr("Gastaste {0}% más que el mes anterior. Revisa qué cambió.", [cambio]) })
+  }
+  if (pctDeudaPagada !== null && consejos.length < 3) consejos.push({ color: PURPLE, texto: tr("Ya pagaste el {0}% de tus deudas. Cada abono te acerca a quedar libre.", [pctDeudaPagada]) })
+  if (s.interesEvitado > 0 && consejos.length < 3) consejos.push({ color: [20, 184, 166], texto: tr("Te ahorraste {0} en intereses por abonar antes de tiempo.", [fmtMoney(s.interesEvitado)]) })
+  if (consejos.length === 0) consejos.push({ color: GREEN, texto: tr("Registra tus ingresos y gastos del mes y aquí verás qué hacer para que te rinda más.") })
+
+  if (y > 220) { doc.addPage(); y = 20 }
+  y = sectionTitle(tr("3 cosas para saber"), y, tr("Lo más importante de tu mes, en corto."))
+  consejos.slice(0, 3).forEach((c, i) => {
+    const lineas = doc.splitTextToSize(c.texto, contentWidth - 16) as string[]
+    const alto = Math.max(11, lineas.length * 4 + 5)
+    doc.setFillColor(249, 250, 251); doc.roundedRect(margin, y, contentWidth, alto, 2.5, 2.5, 'F')
+    burbuja(margin + 6, y + alto / 2, 3.6, c.color, String(i + 1))
+    ink([55, 65, 81]); font(8.5); doc.text(lineas, margin + 13, y + alto / 2 - (lineas.length - 1) * 2 + 1.2)
+    y += alto + 3
+  })
+  y += 3
+
+  // ── Mes a mes ──
+  if (serie.length > 1) {
+    if (y > 225) { doc.addPage(); y = 20 }
+    y = sectionTitle(tr("Mes a mes"), y, tr("Verde lo que entró, rojo lo que salió."))
+    y = drawEvolutionChart(serie, margin, y + 5, contentWidth, 30)
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // PÁGINAS SIGUIENTES — el detalle completo
+  // ══════════════════════════════════════════════════════════════════════════
+
+  // ── Tus últimos movimientos (en la portada si caben al menos 3) ──
+  const caben = Math.floor((272 - (y + 12)) / 9)
+  if (caben < 3) { doc.addPage(); y = 20 }
+  y = sectionTitle(tr("Tus últimos movimientos"), y, tr("Lo más reciente que entró y salió."))
+  const recentMovements = buildMovements(report).slice(0, caben < 3 ? 8 : Math.min(8, caben))
+  if (recentMovements.length > 0) {
+    recentMovements.forEach((m, i) => {
+      const rowY = y + i * 9
+      if (i % 2 === 0) { doc.setFillColor(249, 250, 251); doc.roundedRect(margin, rowY, contentWidth, 9, 2, 2, 'F') }
+      burbuja(margin + 5, rowY + 4.5, 2.6, m.monto >= 0 ? GREEN : RED, m.monto >= 0 ? '+' : '-')
+      ink([55, 65, 81]); font(8, 'bold'); doc.text(limpio(m.nombre).slice(0, 60), margin + 11, rowY + 5.6)
+      ink([156, 163, 175]); font(7); doc.text(fmtDate(m.fecha), margin + 110, rowY + 5.6)
+      ink(m.monto >= 0 ? GREEN : RED); font(8.5, 'bold')
+      doc.text(`${m.monto >= 0 ? '+' : '-'}${fmtMoney(Math.abs(m.monto))}`, pageWidth - margin - 3, rowY + 5.6, { align: 'right' })
+    })
+    y += recentMovements.length * 9 + 8
   } else {
     y = emptyState(tr("Sin movimientos en este periodo."), y)
   }
 
-  doc.setFontSize(7.5)
-  doc.setFont('helvetica', 'italic')
-  doc.setTextColor(160, 160, 180)
-  // "→" (U+2192) no existe en las fuentes estándar de jsPDF (Helvetica) — se
-  // renderizaba como un glifo roto ("!'" ilegible), mismo problema que ya
-  // documentado arriba para los emojis. "->" en ASCII se ve igual de claro.
-  doc.text(tr("El detalle completo de deudas, ahorros y transacciones sigue en las páginas siguientes ->"), margin, 275)
-
-  // ══════════════════════════════════════════════════════════════════════════
-  // PÁGINAS SIGUIENTES — mismo detalle exhaustivo que ya existía
-  // ══════════════════════════════════════════════════════════════════════════
-
   doc.addPage()
   y = 20
-
-  const balanceNeto = s.cashBalance
-  const metrics = [
-    { label: tr("Saldo Neto"), value: fmtMoney(balanceNeto), color: GREEN },
-    { label: tr("Ingresos del mes"), value: fmtMoney(s.totalIngreso), color: GREEN },
-    { label: tr("Gastos del mes"), value: fmtMoney(s.totalEgreso), color: RED },
-    { label: tr("Obligaciones"), value: fmtMoney(totalObligacionesActuales), color: PURPLE },
-    { label: tr("Ahorros"), value: fmtMoney(s.totalSaved), color: GREEN },
-  ]
-
-  const cardWidth = (pageWidth - margin * 2 - 4 * 3) / 5 // 5 cards con 3mm gap
-  metrics.forEach((m, i) => {
-    const x = margin + i * (cardWidth + 3)
-    doc.setFillColor(LIGHT_BG[0], LIGHT_BG[1], LIGHT_BG[2])
-    doc.roundedRect(x, y, cardWidth, 20, 2, 2, 'F')
-
-    doc.setFontSize(6)
-    doc.setFont('helvetica', 'normal')
-    doc.setTextColor(120, 120, 140)
-    doc.text(m.label, x + 3, y + 6)
-
-    doc.setFontSize(9)
-    doc.setFont('helvetica', 'bold')
-    doc.setTextColor(m.color[0], m.color[1], m.color[2])
-    doc.text(m.value, x + 3, y + 14)
-  })
-
-  y += 26
 
   // ══════════════════════════════════════════════════════════════════════════
   // RESUMEN DE DEUDAS
   // ══════════════════════════════════════════════════════════════════════════
 
-  y = sectionTitle(tr("Resumen de deudas"), y) + 1
+  y = sectionTitle(tr("Tus deudas"), y, tr("Cuánto debes todavía y cuánto has avanzado.")) + 1
 
   // Tabla de deudas
   const debtRows = activeDebts.map(d => [
-    d.nombre as string,
-    (d.acreedor as string) || '—',
+    limpio(d.nombre),
+    d.acreedor ? limpio(d.acreedor) : '—',
     fmtMoney(num(d.montoTotal)),
     fmtMoney(num(d.saldoRestante)),
     d.tasaInteres ? tr("{0}% M.V.", [num(d.tasaInteres).toFixed(2)]) : '—',
@@ -485,7 +513,7 @@ export async function exportToPdf(report: BalanceReport, filename = 'kiri-balanc
 
   if (y > 250) { doc.addPage(); y = 20 }
 
-  y = sectionTitle(tr("Resumen de ahorros"), y) + 1
+  y = sectionTitle(tr("Tus ahorros"), y, tr("Lo que apartaste en el periodo.")) + 1
 
   const savingsRows = report.savingsHistory
     .filter(e => (e.tipo as string) === 'ahorro')
@@ -517,33 +545,21 @@ export async function exportToPdf(report: BalanceReport, filename = 'kiri-balanc
 
   if (y > 235) { doc.addPage(); y = 20 }
 
-  y = sectionTitle(tr("Registro de consumos"), y) + 1
-  doc.setFontSize(7.5)
-  doc.setFont('helvetica', 'normal')
-  doc.setTextColor(140, 140, 150)
-  doc.text(tr("Gastos hormiga registrados en el periodo, el tipo de compra que más se siente al final del mes."), margin, y)
-  y += 5
+  y = sectionTitle(tr("Registro de consumos"), y, tr("Cada compra que registraste en el periodo.")) + 1
 
   if (report.impulseExpenses.length > 0) {
-    const totalHormiga = report.impulseExpenses.reduce((a, e) => a + num(e.monto), 0)
-    const porCategoria = new Map<string, number>()
-    for (const e of report.impulseExpenses) {
-      const cat = (e.categoria as string) || 'otro'
-      porCategoria.set(cat, (porCategoria.get(cat) ?? 0) + num(e.monto))
-    }
+    const totalConsumos = report.impulseExpenses.reduce((a, e) => a + num(e.monto), 0)
+    const totalHormiga = report.impulseExpenses.filter(e => e.esHormiga !== false).reduce((a, e) => a + num(e.monto), 0)
 
-    // Mini resumen: total + categoría más frecuente, antes de la tabla.
-    const topCategoria = [...porCategoria.entries()].sort((a, b) => b[1] - a[1])[0]
+    // Mini resumen antes de la tabla: todo lo registrado y cuánto fue hormiga
     doc.setFillColor(255, 247, 237)
     doc.roundedRect(margin, y, contentWidth, 10, 2, 2, 'F')
     doc.setFontSize(7.5)
     doc.setFont('helvetica', 'bold')
     doc.setTextColor(180, 83, 9)
-    doc.text(tr("Total en gastos hormiga: {0}", [fmtMoney(totalHormiga)]), margin + 4, y + 6.5)
-    if (topCategoria) {
-      doc.setFont('helvetica', 'normal')
-      doc.text(tr("Categoría más frecuente: {0}", [topCategoria[0]]), margin + contentWidth / 2, y + 6.5)
-    }
+    doc.text(tr("Total en compras: {0} ({1})", [fmtMoney(totalConsumos), report.impulseExpenses.length]), margin + 4, y + 6.5)
+    doc.setFont('helvetica', 'normal')
+    doc.text(tr("De eso, gastos hormiga: {0}", [fmtMoney(totalHormiga)]), margin + contentWidth / 2, y + 6.5)
     y += 14
 
     const consumoRows = report.impulseExpenses
@@ -552,8 +568,8 @@ export async function exportToPdf(report: BalanceReport, filename = 'kiri-balanc
       .slice(0, 20)
       .map(e => [
         fmtDate(e.createdAt as string),
-        e.nombre as string,
-        (e.categoria as string) || 'otro',
+        limpio(e.nombre),
+        limpio(e.categoriaNombre || e.categoria || tr("Otro")),
         fmtMoney(num(e.monto)),
       ])
 
@@ -588,7 +604,7 @@ export async function exportToPdf(report: BalanceReport, filename = 'kiri-balanc
 
     if (y > 240) { doc.addPage(); y = 20 }
 
-    y = sectionTitle(tr("Comparación vs mes anterior"), y) + 1
+    y = sectionTitle(tr("Comparación vs mes anterior"), y, tr("Si el número es negativo en egresos, ¡gastaste menos!")) + 1
 
     const compData = [
       { label: tr("Ingresos"), current: current.ingresos, previous: previous.ingresos },
@@ -632,7 +648,7 @@ export async function exportToPdf(report: BalanceReport, filename = 'kiri-balanc
 
   if (y > 230) { doc.addPage(); y = 20 }
 
-  y = sectionTitle(tr("Detalle de transacciones"), y) + 1
+  y = sectionTitle(tr("Detalle de transacciones"), y, tr("Todo lo que se movió, del más reciente al más antiguo.")) + 1
 
   const txRows: string[][] = []
 
@@ -640,7 +656,7 @@ export async function exportToPdf(report: BalanceReport, filename = 'kiri-balanc
   for (const r of (report.incomeRecords ?? [])) {
     txRows.push([
       fmtDate(r.createdAt as string),
-      (r.tipo as string) === 'salario' ? 'Sueldo' : tr("Ingreso Extra"),
+      (r.tipo as string) === 'salario' ? tr("Sueldo") : tr("Ingreso Extra"),
       (r.tipo as string) === 'salario' ? tr("Salario registrado") : tr("Ingreso extra"),
       `+${fmtMoney(num(r.monto))}`,
     ])
@@ -662,7 +678,7 @@ export async function exportToPdf(report: BalanceReport, filename = 'kiri-balanc
     txRows.push([
       fmtDate(p.createdAt as string),
       tr("Gasto fijo"),
-      p.nombre as string,
+      limpio(p.nombre),
       `-${fmtMoney(num(p.montoPagado))}`,
     ])
   }
@@ -672,7 +688,7 @@ export async function exportToPdf(report: BalanceReport, filename = 'kiri-balanc
     txRows.push([
       fmtDate(e.createdAt as string),
       tr("Gasto hormiga"),
-      `${e.nombre as string} (${e.categoria as string})`,
+      `${limpio(e.nombre)} (${limpio(e.categoriaNombre || e.categoria || tr("Otro"))})`,
       `-${fmtMoney(num(e.monto))}`,
     ])
   }

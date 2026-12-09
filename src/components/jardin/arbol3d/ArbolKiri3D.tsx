@@ -56,6 +56,11 @@ interface Props {
   cofre: TipoCofre3D | null
   /** Tocaron el cofre: la página lo abre en el servidor. true = se abrió (la tapa se abre), false = vuelve a esperar */
   onAbrirCofre: (tipo: TipoCofre3D) => Promise<boolean>
+  /** Capullos de la racha que cuelgan del árbol */
+  capullos?: number
+  /** Cambia → un capullo se abre y sale una mariposa (salvó la racha) */
+  capulloAbierto?: number
+  onCapullo?: () => void
   /** Capas encima del canvas (mensajes, combo, premio, sonido) */
   children?: ReactNode
 }
@@ -153,6 +158,7 @@ export function ArbolKiri3D(props: Props) {
             : tr("🐜 Hoy se fueron {0} en gastos hormiga", [propsRef.current.formatAmount(total)]), 3200),
           alCompletarCerca: () => mostrarAvisoRef.current(tr("¡Cerca completa! Los gastos hormiga ya no alcanzan tu árbol"), 3200),
           alTocarHabitante: clave => propsRef.current.onHabitante(clave),
+          alTocarCapullo: () => propsRef.current.onCapullo?.(),
           alTocarCofre: tipo => {
             propsRef.current.onAbrirCofre(tipo)
               .then(ok => { if (ok) motorRef.current?.abrirCofre(); else motorRef.current?.cancelarCofre() })
@@ -206,6 +212,17 @@ export function ArbolKiri3D(props: Props) {
   const { cofre } = props
   useEffect(() => { motorRef.current?.mostrarCofre(cofre) }, [listo, cofre])
 
+  const capullos = props.capullos ?? 0
+  useEffect(() => { motorRef.current?.ponerCapullos(capullos) }, [listo, capullos])
+  const capulloVisto = useRef(0)
+  useEffect(() => {
+    if (!listo || !datosListos || !props.capulloAbierto || props.capulloAbierto === capulloVisto.current) return
+    capulloVisto.current = props.capulloAbierto
+    // después de que el árbol aparece, para que se vea
+    const t = window.setTimeout(() => motorRef.current?.abrirCapullo(), 1200)
+    return () => window.clearTimeout(t)
+  }, [listo, datosListos, props.capulloAbierto])
+
   const claveHabitantes = props.habitantes.join(",")
   useEffect(() => {
     motorRef.current?.ponerHabitantes(props.habitantes)
@@ -255,7 +272,15 @@ export function ArbolKiri3D(props: Props) {
         role="img"
         aria-label={tr("Tu árbol en 3D. Toca el árbol para sacudirlo; toca el hormiguero para que salga una hormiga; arrastra a los lados para girar.")}
       />
-      {(!listo || !datosListos) && <div className="absolute inset-0 animate-pulse bg-gradient-to-b from-sky-200/60 to-teal-300/40 dark:from-slate-800/60 dark:to-emerald-900/30" />}
+      {/* Mientras se arma la escena: el mismo cielo del canvas con una isla
+          quieta (nada de destellos azules) que se desvanece al aparecer el árbol */}
+      <div aria-hidden className={`pointer-events-none absolute inset-0 flex items-end justify-center bg-[#cfe6e4] dark:bg-[#0f1a14] transition-opacity duration-500 ${listo && datosListos ? "opacity-0" : "opacity-100"}`}>
+        <div className="mb-[18%] flex flex-col items-center">
+          <span className="block h-14 w-3 rounded-full bg-[#7a5a3a] dark:bg-[#5c4430]" />
+          <span className="-mt-[86px] block h-20 w-20 rounded-full bg-[#5fa86f]/80 dark:bg-[#2f6b44]/80" style={{ animation: "kiriRespira 2.4s ease-in-out infinite" }} />
+          <span className="mt-2 block h-5 w-44 rounded-[50%] bg-[#a7c98f] dark:bg-[#24402c]" />
+        </div>
+      </div>
       {aviso && (
         <div
           key={aviso.id}

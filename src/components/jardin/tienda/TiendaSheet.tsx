@@ -297,17 +297,18 @@ export function TiendaSheet({ abierta, onAbierta, pestana, onPestana, estado, on
                 </div>
               </div>
             )}
-            <div className="shrink-0 overflow-x-auto px-4 pt-3">
-              <TabsList className="h-9 w-max min-w-full justify-start gap-0.5">
-                <TabsTrigger value="habitantes" className="gap-1 px-2.5 text-xs"><Sparkles className="h-3.5 w-3.5" />{tr("Habitantes")}</TabsTrigger>
-                <TabsTrigger value="arboles" className="gap-1 px-2.5 text-xs"><TreeDeciduous className="h-3.5 w-3.5" />{tr("Árboles")}</TabsTrigger>
-                <TabsTrigger value="colores" className="gap-1 px-2.5 text-xs"><Palette className="h-3.5 w-3.5" />{tr("Colores")}</TabsTrigger>
-                <TabsTrigger value="accesorios" className="gap-1 px-2.5 text-xs"><Fence className="h-3.5 w-3.5" />{tr("Accesorios")}</TabsTrigger>
-                <TabsTrigger value="cofres" className="gap-1 px-2.5 text-xs">
+            {/* Las 6 pestañas siempre caben: 3 por fila en celular y las 6 en una fila desde tablet (antes se salían por la derecha) */}
+            <div className="shrink-0 px-4 pt-3">
+              <TabsList className="grid h-auto w-full grid-cols-3 gap-0.5 sm:grid-cols-6">
+                <TabsTrigger value="habitantes" className="min-w-0 gap-1 px-1.5 text-xs"><Sparkles className="h-3.5 w-3.5" />{tr("Habitantes")}</TabsTrigger>
+                <TabsTrigger value="arboles" className="min-w-0 gap-1 px-1.5 text-xs"><TreeDeciduous className="h-3.5 w-3.5" />{tr("Árboles")}</TabsTrigger>
+                <TabsTrigger value="colores" className="min-w-0 gap-1 px-1.5 text-xs"><Palette className="h-3.5 w-3.5" />{tr("Colores")}</TabsTrigger>
+                <TabsTrigger value="accesorios" className="min-w-0 gap-1 px-1.5 text-xs"><Fence className="h-3.5 w-3.5" />{tr("Accesorios")}</TabsTrigger>
+                <TabsTrigger value="cofres" className="min-w-0 gap-1 px-1.5 text-xs">
                   <Gift className="h-3.5 w-3.5" />{tr("Cofres")}
                   {estado.cofres.length > 0 && <span className="ml-0.5 rounded-full bg-amber-500 px-1.5 text-[10px] font-black leading-4 text-white">{estado.cofres.length}</span>}
                 </TabsTrigger>
-                <TabsTrigger value="monedas" className="gap-1 px-2.5 text-xs"><Coins className="h-3.5 w-3.5" />{tr("Monedas")}</TabsTrigger>
+                <TabsTrigger value="monedas" className="min-w-0 gap-1 px-1.5 text-xs"><Coins className="h-3.5 w-3.5" />{tr("Monedas")}</TabsTrigger>
               </TabsList>
             </div>
 

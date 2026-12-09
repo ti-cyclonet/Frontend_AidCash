@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { gamificationApi } from "@/lib/api-client"
+import { gamificationApi, type EstadoCapullos } from "@/lib/api-client"
 import { useAuth } from "@/lib/auth-context"
 import { IncomeFrequency } from "@/lib/types"
 import { tr } from "@/lib/i18n"
@@ -44,12 +44,28 @@ export const BADGES: BadgeDefinition[] = [
     minStreak: 3,
   },
   {
+    id: 'racha_5',
+    nombre: tr("Calentando Motores"),
+    getDescripcion: () => tr("5 días seguidos: ya le estás cogiendo el ritmo."),
+    icono: '🔥',
+    getCondicion: () => tr("5 días en racha"),
+    minStreak: 5,
+  },
+  {
     id: 'tres_periodos',
     nombre: tr("Racha de una Semana"),
     getDescripcion: () => tr("7 días consecutivos con tus finanzas en orden."),
     icono: '🌻',
     getCondicion: () => tr("7 días en racha"),
     minStreak: 7,
+  },
+  {
+    id: 'racha_10',
+    nombre: tr("Diez de Diez"),
+    getDescripcion: () => tr("10 días sin fallarle a tu plata."),
+    icono: '✨',
+    getCondicion: () => tr("10 días en racha"),
+    minStreak: 10,
   },
   {
     id: 'cuatro_periodos',
@@ -60,6 +76,14 @@ export const BADGES: BadgeDefinition[] = [
     minStreak: 14,
   },
   {
+    id: 'racha_21',
+    nombre: tr("Hábito de Hierro"),
+    getDescripcion: () => tr("21 días: dicen que así se forma un hábito."),
+    icono: '💪',
+    getCondicion: () => tr("21 días en racha"),
+    minStreak: 21,
+  },
+  {
     id: 'seis_periodos',
     nombre: tr("Disciplina de Acero"),
     getDescripcion: () => tr("30 días seguidos. Tu jardín florece."),
@@ -68,12 +92,52 @@ export const BADGES: BadgeDefinition[] = [
     minStreak: 30,
   },
   {
+    id: 'racha_50',
+    nombre: tr("Medio Centenar"),
+    getDescripcion: () => tr("50 días seguidos. Ya es parte de tu vida."),
+    icono: '🌟',
+    getCondicion: () => tr("50 días en racha"),
+    minStreak: 50,
+  },
+  {
+    id: 'racha_60',
+    nombre: tr("Dos Meses Firmes"),
+    getDescripcion: () => tr("60 días: dos meses cuidando cada peso."),
+    icono: '🌙',
+    getCondicion: () => tr("60 días en racha"),
+    minStreak: 60,
+  },
+  {
     id: 'doce_periodos',
     nombre: tr("Leyenda Financiera"),
     getDescripcion: () => tr("100 días. Eres un ejemplo."),
     icono: '👑',
     getCondicion: () => tr("100 días en racha"),
     minStreak: 100,
+  },
+  {
+    id: 'racha_150',
+    nombre: tr("Imparable"),
+    getDescripcion: () => tr("150 días. Nada te frena."),
+    icono: '🚀',
+    getCondicion: () => tr("150 días en racha"),
+    minStreak: 150,
+  },
+  {
+    id: 'racha_200',
+    nombre: tr("Raíces Profundas"),
+    getDescripcion: () => tr("200 días. Tu árbol tiene raíces de verdad."),
+    icono: '🌲',
+    getCondicion: () => tr("200 días en racha"),
+    minStreak: 200,
+  },
+  {
+    id: 'racha_365',
+    nombre: tr("Un Año Contigo"),
+    getDescripcion: () => tr("365 días seguidos. Un año entero cuidando tu plata."),
+    icono: '🏅',
+    getCondicion: () => tr("365 días en racha"),
+    minStreak: 365,
   },
   {
     id: 'fin_semana_sin_gastos',
@@ -159,14 +223,46 @@ export interface StreakData {
   xpFromJardin: number
   /** XP acumulada por días de racha (no baja al perder la racha) */
   xpFromRacha: number
+  /** Capullos que salvan la racha si un día no entras */
+  capullos: EstadoCapullos
   loading: boolean
+}
+
+// Última racha conocida (por usuario): al volver al Jardín o a Misiones se
+// muestra al instante y se refresca por detrás, sin pantalla de carga.
+let cacheRacha: { userId: string; data: StreakData } | null = null
+const SIN_CAPULLOS: EstadoCapullos = { porSemana: 0, semana: 0, ganados: 0, total: 0, ultimoUso: null }
+
+type EstadoServidor = Awaited<ReturnType<typeof gamificationApi.getStatus>>['data']
+function aDatos(result: NonNullable<EstadoServidor>): StreakData {
+  return {
+    streakActual: result.streak.actual,
+    streakMejor: result.streak.mejor,
+    ultimoCheck: result.streak.ultimoCheck,
+    badgesDesbloqueados: (result.badges ?? []).map((b: Record<string, unknown>) => b.badgeId as string),
+    xpFromMissions: result.xpFromMissions ?? 0,
+    xpFromWatering: result.xpFromWatering ?? 0,
+    xpFromJardin: result.xpFromJardin ?? 0,
+    xpFromRacha: result.xpFromRacha ?? 0,
+    capullos: result.capullos ?? SIN_CAPULLOS,
+    loading: false,
+  }
+}
+
+/** Trae la racha antes de que el usuario abra el Jardín (lo llama el layout). */
+export async function precargarRacha(userId: string, forzar = false): Promise<void> {
+  if (!forzar && cacheRacha?.userId === userId) return
+  try {
+    const { data: result } = await gamificationApi.getStatus()
+    if (result) cacheRacha = { userId, data: aDatos(result) }
+  } catch { /* se intentará al abrir la página */ }
 }
 
 export function useStreaks(incomeFrequency: IncomeFrequency = 'mensual') {
   const { user: authUser } = useAuth()
   const userId = authUser?.id ?? null
 
-  const [data, setData] = useState<StreakData>({
+  const [data, setData] = useState<StreakData>(() => cacheRacha && cacheRacha.userId === userId ? cacheRacha.data : {
     streakActual: 0,
     streakMejor: 0,
     ultimoCheck: null,
@@ -175,6 +271,7 @@ export function useStreaks(incomeFrequency: IncomeFrequency = 'mensual') {
     xpFromWatering: 0,
     xpFromJardin: 0,
     xpFromRacha: 0,
+    capullos: SIN_CAPULLOS,
     loading: true,
   })
 
@@ -187,17 +284,9 @@ export function useStreaks(incomeFrequency: IncomeFrequency = 'mensual') {
       const { data: result } = await gamificationApi.getStatus()
 
       if (result) {
-        setData({
-          streakActual: result.streak.actual,
-          streakMejor: result.streak.mejor,
-          ultimoCheck: result.streak.ultimoCheck,
-          badgesDesbloqueados: (result.badges ?? []).map((b: Record<string, unknown>) => b.badgeId as string),
-          xpFromMissions: result.xpFromMissions ?? 0,
-          xpFromWatering: result.xpFromWatering ?? 0,
-          xpFromJardin: result.xpFromJardin ?? 0,
-          xpFromRacha: result.xpFromRacha ?? 0,
-          loading: false,
-        })
+        const nuevos = aDatos(result)
+        cacheRacha = { userId, data: nuevos }
+        setData(nuevos)
       } else {
         setData(prev => ({ ...prev, loading: false }))
       }

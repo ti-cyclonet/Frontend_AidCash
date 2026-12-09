@@ -1,6 +1,7 @@
 import * as THREE from "three"
 import { crearArbol, crearPiezasFruta, GX } from "./arbol"
 import { crearCerca, RADIO_CERCA } from "./cerca"
+import { crearCapullos } from "./capullos"
 import { crearCofre, type TipoCofre3D } from "./cofre"
 import { crearHabitantes, type ClaveHabitante, type FinanzasIsla } from "./habitantes"
 import { ACCESORIOS, EQUIPADO_INICIAL, type Equipado } from "./especies"
@@ -78,6 +79,8 @@ export interface OpcionesMotor {
   alTocarCofre: (tipo: TipoCofre3D) => void
   /** Tocaron un habitante (la app muestra lo que significa o abre su pantalla) */
   alTocarHabitante: (clave: ClaveHabitante) => void
+  /** Tocaron un capullo de la racha (la app explica qué son) */
+  alTocarCapullo?: () => void
 }
 
 export interface MotorArbol3D {
@@ -98,6 +101,10 @@ export interface MotorArbol3D {
   cancelarCofre: () => void
   /** Qué habitantes hay en la isla */
   ponerHabitantes: (lista: string[]) => void
+  /** Capullos de la racha que cuelgan del árbol (máx. 4 a la vista) */
+  ponerCapullos: (n: number) => void
+  /** Un capullo salvó la racha: se abre y sale una mariposa */
+  abrirCapullo: () => void
   destruir: () => void
 }
 
@@ -148,6 +155,7 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
   const cerca = crearCerca(world, isla.bd, efectos.chispas)
   cerca.ponerFondo(est.fondo); cerca.fijar()
   const cofre = crearCofre(world, efectos.estallido)
+  const capullos = crearCapullos(scene, world, arbol, efectos.chispas)
   const habitantes = crearHabitantes({ world, chispas: efectos.chispas, alturaArbol: () => arbol.treeTop(Gd), fuente })
   habitantes.poner(op.habitantes ?? ["chanchito"])
   await pausa()
@@ -250,6 +258,7 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
     if (fruto) { op.alCosechar(fruto.indice, fruto.dorado, cx, cy); return }
     const cofreTocado = cofre.tocar(ray)
     if (cofreTocado) { op.sonidos.pop(); op.alTocarCofre(cofreTocado); return }
+    if (capullos.tocar(ray)) { op.sonidos.pop(); op.alTocarCapullo?.(); return }
     const habitante = habitantes.tocar(ray)
     if (habitante) { op.sonidos.pop(); op.alTocarHabitante(habitante); return }
     if (weather !== "clear" && ray.intersectObjects(cloudHit, false).length) { clouds.forEach(c => { c.userData.bump = 1 }); op.alTocarNubes(); return }
@@ -298,7 +307,7 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
   function frame(now: number) {
     raf = requestAnimationFrame(frame)
     const intervalo = now - last
-    const turbo = intro || now < turboHasta || cur.rain > 0.25 || est.regando || flash > 0
+    const turbo = intro || now < turboHasta || cur.rain > 0.25 || est.regando || flash > 0 || capullos.activo
     /* pantallas de 90/120 Hz: tope de 60 fps aunque haya movimiento */
     if (intervalo < (turbo ? 1000 / 70 : 1000 / 31)) return
     if (turbo && !intro) ajustarCalidad(intervalo)
@@ -383,6 +392,7 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
       if (L.s <= 0.002 || !L.branch.pivot.visible) { L.g.visible = false; L.g.scale.setScalar(0.0001); continue }
       L.g.visible = true; L.g.scale.setScalar(L.s * (1 + shakeAmp * 0.07 * Math.sin(t * 31 + L.seed)))
     }
+    capullos.tick(dt, t, G, windS * motion)
     /* manzanas: crecen solas mientras hoy no se haya sacudido el árbol */
     for (const a of apples) { if (!est.manzanasArbol) a.grow = 0; else if (a.grow < 1) a.grow = Math.min(1, a.grow + dt / 22) }
     /* árbol seco: de vez en cuando se le cae una hoja café */
@@ -494,6 +504,8 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
     abrirCofre() { animar(5); cofre.abrir() },
     ponerHabitantes(lista) { animar(3); habitantes.poner(lista) },
     cancelarCofre() { cofre.cancelar() },
+    ponerCapullos(n) { animar(3); capullos.poner(n) },
+    abrirCapullo() { animar(10); capullos.abrir() },
     destruir() {
       vivo = false; pausar(); io.disconnect(); ro.disconnect(); document.removeEventListener("visibilitychange", vis)
       timers.forEach(id => window.clearTimeout(id)); timers.clear()

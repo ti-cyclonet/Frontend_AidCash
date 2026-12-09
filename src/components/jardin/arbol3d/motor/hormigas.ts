@@ -174,7 +174,7 @@ export function crearHormigas(world: THREE.Group, isla: Isla, arbol: Arbol, flow
   }
 
   /* --- ruta: boca del hormiguero → base del tronco → sube → baja → vuelve --- */
-  interface Viaje { m: Hormiga; g: GastoHormiga3D; type: string; t: number; s: number; wait: number; item: THREE.Group | null; step: number; a: number; side: THREE.Vector3; wig: number; B: THREE.Vector3; uTop: number; L0: number; L1: number; L2: number; bloqueada: boolean }
+  interface Viaje { m: Hormiga; g: GastoHormiga3D; type: string; t: number; s: number; wait: number; item: THREE.Group | null; step: number; a: number; side: THREE.Vector3; wig: number; B: THREE.Vector3; uTop: number; L0: number; L1: number; L2: number; bloqueada: boolean; W: THREE.Vector3 | null; LW: number }
   const ants: Viaje[] = [], antQueue: GastoHormiga3D[] = []
   let antTotal = 0, antPending = 0, antSpawnT = 0, frenados = 0
   const AV = new THREE.Vector3(), AN = new THREE.Vector3(), AF = new THREE.Vector3(), AX = new THREE.Vector3(), AP = new THREE.Vector3(), AM = new THREE.Matrix4()
@@ -192,8 +192,17 @@ export function crearHormigas(world: THREE.Group, isla: Isla, arbol: Arbol, flow
     if (s < L0) { const k = s / L0; out.copy(HILL).lerp(mouthP, 0.55 + 0.45 * k); out.y = lerp(0.03, 0.02, k); nrm.set(0, 1, 0); return out }
     s -= L0
     if (s < L1 || L2 <= 0.01) {
-      const k = clamp(s / L1)
-      out.copy(mouthP).lerp(A.B, k); out.x += A.side.x * Math.sin(Math.PI * k) * A.wig; out.z += A.side.z * Math.sin(Math.PI * k) * A.wig
+      if (A.W && s < A.LW) {
+        /* rodea la semilla: primero hasta un punto frente a ella... */
+        const k = clamp(s / A.LW)
+        out.copy(mouthP).lerp(A.W, k); out.x += A.side.x * Math.sin(Math.PI * k) * A.wig; out.z += A.side.z * Math.sin(Math.PI * k) * A.wig
+      } else if (A.W) {
+        /* ...y entra derecho por la abertura entre sus dos mitades */
+        out.copy(A.W).lerp(A.B, clamp((s - A.LW) / Math.max(0.001, L1 - A.LW)))
+      } else {
+        const k = clamp(s / L1)
+        out.copy(mouthP).lerp(A.B, k); out.x += A.side.x * Math.sin(Math.PI * k) * A.wig; out.z += A.side.z * Math.sin(Math.PI * k) * A.wig
+      }
       out.y = groundY(out.x, out.z); nrm.set(0, 1, 0)
       if (L2 > 0.01 && s > L1 - 0.18) { const e = smooth((s - (L1 - 0.18)) / 0.18); arbol.trunkPoint(A.a, 0.01, T1, T2); nrm.lerp(T2, e * 0.6).normalize() }
       return out
@@ -211,8 +220,15 @@ export function crearHormigas(world: THREE.Group, isla: Isla, arbol: Arbol, flow
       A.B = new THREE.Vector3(Math.cos(ang) * ra, 0, Math.sin(ang) * ra); A.L2 = 0; A.uTop = 0
     }
     else if (vis) { arbol.trunkPoint(A.a, 0.01, AV, AN); A.B = AV.clone().addScaledVector(AN, 0.04); A.B.y = 0; A.uTop = 0.62; arbol.trunkPoint(A.a, A.uTop, AP); A.L2 = AP.distanceTo(AV) }
-    else { A.B = new THREE.Vector3(Math.cos(A.a) * 0.42, 0, Math.sin(A.a) * 0.42); A.L2 = 0; A.uTop = 0 }
-    A.L0 = 0.5; A.L1 = mouthP.distanceTo(A.B)
+    /* solo la semilla: llega hasta su borde de adelante, sin meterse en ella */
+    else { A.B = new THREE.Vector3(A.wig * 0.15, 0, arbol.seedG.visible ? 0.68 : 0.42); A.L2 = 0; A.uTop = 0 }
+    A.L0 = 0.5
+    /* mientras la semilla está en el piso (cerrada o abierta en dos mitades a los lados)
+       la hormiga no la atraviesa: la rodea por delante y entra por la abertura */
+    if (!A.bloqueada && arbol.seedG.visible) {
+      A.W = new THREE.Vector3(A.B.x * 0.5, 0, 1.25)
+      A.LW = mouthP.distanceTo(A.W); A.L1 = A.LW + A.W.distanceTo(A.B)
+    } else { A.W = null; A.LW = 0; A.L1 = mouthP.distanceTo(A.B) }
   }
   function orientAnt(A: Viaje, s: number, dirSign: number) {
     antPath(A, s, AV, AN); antPath(A, clamp(s + 0.08 * dirSign, 0, A.L0 + A.L1 + A.L2), AP, AX)
@@ -226,7 +242,7 @@ export function crearHormigas(world: THREE.Group, isla: Isla, arbol: Arbol, flow
        coordenadas del tronco, que está girado con el árbol) para que se vea trepar */
     const haciaHormiguero = Math.atan2(mouthP.z, mouthP.x), haciaCamara = Math.atan2(Math.cos(0.28), Math.sin(0.28))
     const a = haciaHormiguero * 0.55 + haciaCamara * 0.45 + arbol.root.rotation.y + (Math.random() - .5) * 0.5
-    const A: Viaje = { m, g, type: objetoParaGasto(g.nombre), t: 0, s: 0, wait: 0, item: null, step: 0, a, side: new THREE.Vector3(-mouthP.z, 0, mouthP.x).normalize(), wig: (Math.random() - .5) * 0.6, B: new THREE.Vector3(), uTop: 0, L0: 0.5, L1: 1, L2: 0, bloqueada: op.cercaCompleta() }
+    const A: Viaje = { m, g, type: objetoParaGasto(g.nombre), t: 0, s: 0, wait: 0, item: null, step: 0, a, side: new THREE.Vector3(-mouthP.z, 0, mouthP.x).normalize(), wig: (Math.random() - .5) * 0.6, B: new THREE.Vector3(), uTop: 0, L0: 0.5, L1: 1, L2: 0, bloqueada: op.cercaCompleta(), W: null, LW: 0 }
     ants.push(A); return A
   }
   function gastoHormiga(lista: GastoHormiga3D[]) {

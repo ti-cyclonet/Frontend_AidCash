@@ -9,9 +9,8 @@ import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import {
   Plus, RefreshCw, Wallet, Zap,
-  Lock, CheckCircle2, Pencil, Trash2, ChevronDown, ChevronUp,
+  Lock, CheckCircle2,
 } from "lucide-react"
-import Link from "next/link"
 import { cn } from "@/lib/utils"
 import { OdometerAmount } from "@/components/ui/odometer-amount"
 import { useAppContext } from "@/lib/app-context"
@@ -19,15 +18,15 @@ import { useFinanceData, avisarCupo } from "@/hooks/use-finance-data"
 import { TarjetaOpcion } from "@/components/obligaciones/TarjetaOpcion"
 import { userApi, WalletState } from "@/lib/api-client"
 import { usePeriodBudget } from "@/hooks/use-period-budget"
-import { getCurrentQuincena, getPeriodRangeLabel, getNextPeriodLabel, isGenuinelyOverdue } from "@/lib/period-filter"
+import { getCurrentQuincena, getPeriodRangeLabel, getNextPeriodLabel } from "@/lib/period-filter"
 import { getIncomeQuincenaLabel } from "@/hooks/use-smart-alerts"
 import { useSocket, SOCKET_EVENTS } from "@/lib/socket-context"
 import { RecommendationModal, RecommendationType } from "./RecommendationModal"
 import { ConfigIngresoDialog } from "./ConfigIngresoDialog"
 import { PlanSemanalCard } from "./PlanSemanalCard"
+import { BilleteraPaneles } from "./BilleteraPaneles"
 import { diasDeQuincenas, ingresoDeQuincena, quincenasDistintas } from "@/lib/ingresos"
 import { calcularDistribucionReal, getDisplayAmount } from "@/lib/distribucion-billetera"
-import { fechaDelPrestamo } from "@/lib/obligaciones-pendientes"
 import { tr } from "@/lib/i18n"
 import { toast } from "@/hooks/use-toast"
 
@@ -157,27 +156,10 @@ export function BilleteraTab() {
   const distintas = quincenasDistintas(perfilIngreso)
   // Monto sugerido al registrar el sueldo: lo de ESTA quincena (o el mes). Con ingresos variables no hay sugerido.
   const sugeridoSueldo = variable ? 0 : ingresoPeriodo
-  const { debts, fixedExpenses, extraIncomes, addExtraIncome, removeExtraIncome, markPaid, markFixedPaid, refetch } = useFinanceData()
+  const { debts, fixedExpenses, extraIncomes, markPaid, markFixedPaid, refetch } = useFinanceData()
   const [wallet, setWallet] = useState<WalletState>({ cashBalance: 0, ahorro: 0, obligaciones: 0, libre: 0, endeudamiento: 0 })
   const [incomeOpen, setIncomeOpen] = useState(false)
   const [editIncomeOpen, setEditIncomeOpen] = useState(false)
-  const [obligationsExpanded, setObligationsExpanded] = useState(false)
-  const [frequencyExpanded, setFrequencyExpanded] = useState(false)
-
-  // Cerrar paneles desplegables al hacer clic fuera
-  useEffect(() => {
-    if (!frequencyExpanded && !obligationsExpanded) return
-    const handleClickOutside = (e: MouseEvent) => {
-      const target = e.target as HTMLElement
-      // Si el clic fue dentro de un panel desplegable o un dialog, no cerrar
-      if (target.closest('[data-panel="frequency"]') || target.closest('[data-panel="obligations"]') || target.closest('[role="dialog"]')) return
-      setFrequencyExpanded(false)
-      setObligationsExpanded(false)
-    }
-    // Pequeño delay para no interferir con el clic que abrió el panel
-    const timer = setTimeout(() => document.addEventListener('click', handleClickOutside), 100)
-    return () => { clearTimeout(timer); document.removeEventListener('click', handleClickOutside) }
-  }, [frequencyExpanded, obligationsExpanded])
   const [monto, setMonto] = useState("")
   const [tipo, setTipo] = useState<"salario" | "extra">("salario")
   const [extraSubMode, setExtraSubMode] = useState<"variado" | "sueldo_extra" | "avance">("variado")
@@ -193,43 +175,6 @@ export function BilleteraTab() {
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
   const [recommendationType, setRecommendationType] = useState<RecommendationType>(null)
   const [recommendationOpen, setRecommendationOpen] = useState(false)
-
-  // ── Extra income inline form state ──
-  const [extraIncomeFormOpen, setExtraIncomeFormOpen] = useState(false)
-  const [extraName, setExtraName] = useState("")
-  const [extraMonto, setExtraMonto] = useState("")
-  const [extraTemp, setExtraTemp] = useState<"una_vez" | "definido" | "indefinido">("una_vez")
-  const [extraFreq, setExtraFreq] = useState<"mensual" | "quincenal">("mensual")
-  const [extraMeses, setExtraMeses] = useState("")
-  const [extraDiaRecepcion, setExtraDiaRecepcion] = useState("")
-  const [savingExtra, setSavingExtra] = useState(false)
-
-  const handleAddExtraIncome = async () => {
-    if (!extraName || !extraMonto) return
-    setSavingExtra(true)
-    // Guardar monto tal cual — NO ajustar por frecuencia
-    await addExtraIncome({
-      nombre: extraName,
-      monto: Number(extraMonto),
-      temporalidad: extraTemp,
-      mesesRestantes: extraTemp === "definido" ? Number(extraMeses) || 1 : null,
-      fechaRecepcion: extraDiaRecepcion ? (() => {
-        const now = new Date()
-        const day = Number(extraDiaRecepcion)
-        const date = new Date(now.getFullYear(), now.getMonth(), day)
-        if (date < now) date.setMonth(date.getMonth() + 1)
-        return date.toISOString().split('T')[0]
-      })() : undefined,
-    })
-    setSavingExtra(false)
-    setExtraName("")
-    setExtraMonto("")
-    setExtraTemp("una_vez")
-    setExtraFreq("mensual")
-    setExtraMeses("")
-    setExtraDiaRecepcion("")
-    setExtraIncomeFormOpen(false)
-  }
 
   // Lo ahorrado en el periodo solo lo trae GET /users/wallet (las otras respuestas
   // traen la billetera sin ese dato), así que se guarda aparte.
@@ -251,7 +196,7 @@ export function BilleteraTab() {
   }, [])
 
   const { allocation, periodData, pendingObligations } = usePeriodBudget()
-  const { periodDebts, periodFixed, pendientePorId, prestamosDelPeriodo } = periodData
+  const { periodDebts, periodFixed } = periodData
   const { addNotification } = useSocket()
 
   const periodNum = incomeFrequency === "mensual" ? 1 : getCurrentQuincena(diasCobro)
@@ -390,6 +335,8 @@ export function BilleteraTab() {
     window.dispatchEvent(new Event("kiri:wallet-updated"))
   }
 
+  const abrirRegistroSueldo = () => { setTipo("salario"); setMonto(sugeridoSueldo > 0 ? String(sugeridoSueldo) : ""); setSelectedExtras([]); setIncomeOpen(true) }
+
   const handleReset = async () => {
     setResetConfirmOpen(false)
     setResetting(true)
@@ -436,7 +383,7 @@ export function BilleteraTab() {
           </BalanceAura>
           <p className="text-white/50 text-[9px]">{tr("Se actualiza conforme pagues tus obligaciones")}</p>
           <div className="flex items-center justify-center gap-3 pt-3">
-            <Button onClick={() => { setIncomeOpen(true); setTipo("salario"); setMonto(sugeridoSueldo > 0 ? String(sugeridoSueldo) : ""); setSelectedExtras([]) }} size="sm"
+            <Button onClick={abrirRegistroSueldo} size="sm"
               className="bg-white text-kiri-emerald hover:bg-white/90 font-bold rounded-xl gap-1.5 h-10 px-5 text-sm shadow-lg shadow-black/10">
               <Plus className="h-4 w-4" />{" "}{tr("Registrar Ingreso")}</Button>
             <Button variant="ghost" size="sm" onClick={() => setResetConfirmOpen(true)} disabled={resetting || total === 0}
@@ -460,240 +407,30 @@ export function BilleteraTab() {
         </DialogContent>
       </Dialog>
 
-      {/* ═══ SUELDO BASE + BALANCE OBLIGACIONES (lado a lado) ═══ */}
-      <div className="grid grid-cols-2 gap-3">
-        {/* Sueldo Base — con botón editar + flecha para frecuencia */}
-        <Card className="border-none bg-gray-900 dark:bg-gray-800 rounded-2xl">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <p className="text-white/50 text-[9px] font-bold uppercase tracking-wider">{variable ? tr("Ingreso variable") : tr("Sueldo Base del periodo")}</p>
-              <div className="flex items-center gap-2">
-                <button onClick={() => setEditIncomeOpen(true)} aria-label={tr("Cómo recibo mi plata")}
-                  className="h-8 w-8 rounded-lg flex items-center justify-center text-white/40 hover:text-white/80 hover:bg-white/10 transition-colors">
-                  <Pencil className="h-4 w-4" />
-                </button>
-                <button onClick={() => setFrequencyExpanded(v => !v)}
-                  className="h-8 w-8 rounded-lg flex items-center justify-center text-white/40 hover:text-white/80 hover:bg-white/10 transition-colors">
-                  {frequencyExpanded ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
-                </button>
-              </div>
-            </div>
-            <AnimatedAmount value={variable ? income : ingresoPeriodo} formatAmount={formatAmount} className="text-xl font-black text-white block mt-1" />
-            <p className="text-white/40 text-[8px] mt-0.5">{descripcionIngreso}</p>
-          </CardContent>
-        </Card>
+      {/* ═══ SUELDO BASE + BALANCE OBLIGACIONES (tarjetas que abren su panel) ═══ */}
+      <BilleteraPaneles
+        variable={variable}
+        sueldoPeriodo={variable ? income : ingresoPeriodo}
+        descripcionIngreso={descripcionIngreso}
+        saldo={total}
+        obligacionesTotal={displayObligationsTotal}
+        periodRange={periodRange}
+        periodData={periodData}
+        formatAmount={formatAmount}
+        onEditarIngreso={() => setEditIncomeOpen(true)}
+        onRegistrarSueldo={abrirRegistroSueldo}
+        onRegistrarExtra={(ids, valor) => {
+          setTipo("extra"); setExtraSubMode("sueldo_extra"); setSelectedExtras(ids); setMonto(String(valor)); setIncomeOpen(true)
+        }}
+      />
 
-        {/* Balance Obligaciones — con flecha desplegable */}
-        <Card className="border-none bg-gray-900 dark:bg-gray-800 rounded-2xl cursor-pointer hover:bg-gray-800 dark:hover:bg-gray-700 transition-colors"
-          onClick={() => setObligationsExpanded(v => !v)}>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <p className="text-amber-400 text-[9px] font-bold uppercase tracking-wider">{tr("Balance obligaciones")}</p>
-              {obligationsExpanded ? <ChevronUp className="h-3.5 w-3.5 text-amber-400/60" /> : <ChevronDown className="h-3.5 w-3.5 text-amber-400/60" />}
-            </div>
-            <AnimatedAmount value={displayObligationsTotal} formatAmount={formatAmount} className="text-xl font-black text-white block mt-1" />
-            <p className="text-amber-400/60 text-[8px] mt-0.5">{tr("Pendientes de pago")}</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* ═══ FRECUENCIA (desplegable, conectado al Sueldo Base) ═══ */}
-      {frequencyExpanded && (
-        <Card data-panel="frequency" className="border-none rounded-2xl animate-in slide-in-from-top-2 duration-200">
-          <CardContent className="p-4 space-y-3">
-            <p className="text-xs text-muted-foreground">{descripcionIngreso}</p>
-
-            {/* ── Ingresos Extra ── */}
-            <div className="border-t border-border/50 pt-3 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm">💰</span>
-                  <p className="text-xs font-bold">{tr("Ingresos extra")}</p>
-                </div>
-                {!extraIncomeFormOpen && (
-                  <button
-                    onClick={() => setExtraIncomeFormOpen(true)}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-kiri-emerald/10 text-kiri-emerald text-[10px] font-bold hover:bg-kiri-emerald/20 transition-colors"
-                  >
-                    <Plus className="h-3 w-3" />{" "}{tr("Agregar")}</button>
-                )}
-              </div>
-
-              {extraIncomeFormOpen && (
-                <Card className="border-2 border-kiri-emerald/30 rounded-xl shadow-sm">
-                  <CardContent className="p-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <p className="text-[10px] font-bold text-kiri-emerald">{tr("Nuevo ingreso extra")}</p>
-                      <button onClick={() => setExtraIncomeFormOpen(false)} className="text-[9px] text-muted-foreground hover:text-foreground">{tr("Cancelar")}</button>
-                    </div>
-                    <input
-                      placeholder={tr("Nombre (ej: Freelance, Bono)")}
-                      value={extraName}
-                      onChange={e => setExtraName(e.target.value)}
-                      className="w-full h-9 rounded-lg bg-background border border-border px-3 text-sm"
-                    />
-                    <MoneyInput
-                      value={extraMonto}
-                      onChange={v => setExtraMonto(v)}
-                      className="h-9 rounded-lg text-sm"
-                      placeholder={tr("Monto")}
-                    />
-                    <div className="space-y-1.5">
-                      <p className="text-[9px] font-bold text-muted-foreground">{tr("¿Cada cuánto recibes esto?")}</p>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <button onClick={() => setExtraFreq("mensual")}
-                          className={cn("h-8 rounded-lg text-[9px] font-bold border transition-colors",
-                            extraFreq === "mensual" ? "bg-kiri-emerald text-white border-kiri-emerald" : "border-muted text-muted-foreground")}>{tr("Mensual")}</button>
-                        <button onClick={() => setExtraFreq("quincenal")}
-                          className={cn("h-8 rounded-lg text-[9px] font-bold border transition-colors",
-                            extraFreq === "quincenal" ? "bg-kiri-emerald text-white border-kiri-emerald" : "border-muted text-muted-foreground")}>{tr("Quincenal")}</button>
-                      </div>
-                    </div>
-                    <div className="space-y-1.5">
-                      <p className="text-[9px] font-bold text-muted-foreground">{tr("¿Por cuánto tiempo recibirás esto?")}</p>
-                      <div className="grid grid-cols-3 gap-1.5">
-                        <button onClick={() => setExtraTemp("una_vez")}
-                          className={cn("h-8 rounded-lg text-[9px] font-bold border transition-colors",
-                            extraTemp === "una_vez" ? "bg-kiri-emerald text-white border-kiri-emerald" : "border-muted text-muted-foreground")}>{tr("Una vez")}</button>
-                        <button onClick={() => setExtraTemp("definido")}
-                          className={cn("h-8 rounded-lg text-[9px] font-bold border transition-colors",
-                            extraTemp === "definido" ? "bg-kiri-emerald text-white border-kiri-emerald" : "border-muted text-muted-foreground")}>{tr("Definido")}</button>
-                        <button onClick={() => setExtraTemp("indefinido")}
-                          className={cn("h-8 rounded-lg text-[9px] font-bold border transition-colors",
-                            extraTemp === "indefinido" ? "bg-kiri-emerald text-white border-kiri-emerald" : "border-muted text-muted-foreground")}>{tr("Siempre")}</button>
-                      </div>
-                      {extraTemp === "definido" && (
-                        <input
-                          type="number" min="1" max="60"
-                          placeholder={tr("¿Cuántos periodos?")}
-                          value={extraMeses}
-                          onChange={e => setExtraMeses(e.target.value)}
-                          className="w-full h-8 rounded-lg bg-background border border-border px-3 text-xs"
-                        />
-                      )}
-                    </div>
-                    {/* Día de recepción */}
-                    {extraTemp !== "una_vez" && (
-                      <div className="space-y-1.5">
-                        <p className="text-[9px] font-bold text-muted-foreground">{tr("¿Qué día del mes lo recibes?")}</p>
-                        <input
-                          type="number" min="1" max="31"
-                          placeholder={tr("Ej: 5, 15, 28...")}
-                          value={extraDiaRecepcion}
-                          onChange={e => setExtraDiaRecepcion(e.target.value)}
-                          className="w-full h-8 rounded-lg bg-background border border-border px-3 text-xs"
-                        />
-                        <p className="text-[8px] text-muted-foreground">{tr("Te notificaremos cuando se acerque este pago.")}</p>
-                      </div>
-                    )}
-                    <button
-                      onClick={handleAddExtraIncome}
-                      disabled={!extraName || !extraMonto || savingExtra}
-                      className="w-full h-9 rounded-lg bg-kiri-emerald text-white font-bold text-xs disabled:opacity-50"
-                    >
-                      {savingExtra ? "Guardando..." : tr("Registrar ingreso extra")}
-                    </button>
-                  </CardContent>
-                </Card>
-              )}
-
-              {/* Lista de extras activos */}
-              {extraIncomes.length > 0 && (
-                <div className="space-y-2 pt-1">
-                  {extraIncomes.map(e => (
-                    <div key={e.id} className="flex items-center gap-3 bg-kiri-emerald/5 rounded-xl px-3 py-2.5 border border-kiri-emerald/10 hover:border-kiri-emerald/30 transition-colors">
-                      <div className="h-8 w-8 rounded-lg bg-kiri-emerald/10 flex items-center justify-center shrink-0">
-                        <span className="text-sm">💰</span>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-bold truncate">{e.nombre}</p>
-                        <p className="text-[9px] text-muted-foreground">
-                          {e.temporalidad === "una_vez" ? tr("⏱ Una vez") : e.temporalidad === "definido" ? tr("📅 {0} periodos", [e.mesesRestantes]) : tr("♾️ Recurrente")}
-                          {(e as any).fechaRecepcion && tr(" · Día {0}", [new Date((e as any).fechaRecepcion).getDate()])}
-                        </p>
-                      </div>
-                      <span className="text-sm font-black text-kiri-emerald shrink-0">{formatAmount(e.monto)}</span>
-                      <button
-                        onClick={() => { setExtraName(e.nombre); setExtraMonto(String(e.monto)); setExtraTemp(e.temporalidad as any); setExtraMeses(e.mesesRestantes ? String(e.mesesRestantes) : ""); removeExtraIncome(e.id); setExtraIncomeFormOpen(true) }}
-                        className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground/50 hover:text-kiri-emerald hover:bg-kiri-emerald/10 transition-colors shrink-0"
-                        title={tr("Editar")}
-                      >
-                        <Pencil className="h-3 w-3" />
-                      </button>
-                      <button
-                        onClick={() => removeExtraIncome(e.id)}
-                        className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground/50 hover:text-red-500 hover:bg-red-500/10 transition-colors shrink-0"
-                        title={tr("Eliminar")}
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </div>
-                  ))}
-                  <div className="flex items-center justify-between pt-2 px-1">
-                    <span className="text-[10px] text-muted-foreground font-medium">{tr("Total extras activos")}</span>
-                    <span className="text-sm font-black text-kiri-emerald">{formatAmount(extraIncomes.reduce((a, e) => a + e.monto, 0))}</span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* ═══ OBLIGACIONES (desplegable, conectado al Balance) ═══ */}
-      {obligationsExpanded && (
-        <Card data-panel="obligations" className="border-none rounded-2xl animate-in slide-in-from-top-2 duration-200">
-          <CardContent className="p-4 space-y-3">
-            <h3 className="font-bold text-sm">{tr("Obligaciones del período actual")}<span className="text-muted-foreground font-normal text-xs ml-1">({periodRange})</span>
-            </h3>
-            <p className="text-[10px] text-muted-foreground bg-muted/30 rounded-lg px-3 py-1.5">{tr("Suma todo lo que vence en este periodo, lo vencido sin pagar y los préstamos de Social cuya fecha de pago llega.")}</p>
-            {periodDebts.length === 0 && periodFixed.length === 0 && prestamosDelPeriodo.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-4 text-center">{tr("🎉 No tienes obligaciones pendientes")}</p>
-            ) : (
-              <div className="divide-y divide-border/50">
-                {periodDebts.map(d => (
-                  <ObligationRow key={d.id} name={d.nombre} day={d.diasPago}
-                    amount={pendientePorId[d.id] ?? 0} fullAmount={d.cuotaPeriodo}
-                    isQuincenal={d.frecuenciaPago === "quincenal"}
-                    isOverdue={isGenuinelyOverdue(d) || (d.montoAtrasado ?? 0) > 0}
-                    paid={false} formatAmount={formatAmount} />
-                ))}
-                {periodFixed.map(f => (
-                  <ObligationRow key={f.id} name={f.nombre} day={f.fechaCorte}
-                    amount={pendientePorId[f.id] ?? 0} fullAmount={f.monto}
-                    isQuincenal={f.frecuencia === "quincenal"}
-                    isOverdue={isGenuinelyOverdue(f) || (f.montoAtrasado ?? 0) > 0}
-                    paid={false} formatAmount={formatAmount} />
-                ))}
-                {prestamosDelPeriodo.map(({ prestamo, monto }, i) => {
-                  const fecha = fechaDelPrestamo(prestamo)
-                  return (
-                    <ObligationRow key={`prestamo-${i}`} name={(prestamo as { descripcion?: string }).descripcion || tr("Préstamo en Social")}
-                      day={fecha ? String(fecha.getDate()) : ""}
-                      amount={monto} fullAmount={monto} isQuincenal={false}
-                      isOverdue={!!fecha && fecha < new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate())}
-                      paid={false} formatAmount={formatAmount} />
-                  )
-                })}
-              </div>
-            )}
-            <Link href="/obligaciones" className="block text-center text-kiri-emerald font-bold text-xs hover:underline">{tr("Ver todas las obligaciones")}</Link>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* ═══ PRÓXIMO PERIODO (congelado) ═══ */}
+      {/* ═══ PRÓXIMO PERIODO (congelado): una línea, no una tarjeta entera ═══ */}
       {incomeFrequency === "quincenal" && nextPeriodLabel && (
-        <Card className="border-none bg-muted/30 rounded-2xl opacity-80">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <h3 className="font-bold text-sm text-muted-foreground">{tr("Próximo período ({0})", [nextPeriodLabel])}</h3>
-              <p className="text-[10px] text-muted-foreground">{tr("Congeladas hasta el inicio del periodo")}</p>
-              {nextPeriodObligations.total > 0 && <p className="text-xs font-bold text-muted-foreground mt-1">{formatAmount(nextPeriodObligations.total)}</p>}
-            </div>
-            <Lock className="h-6 w-6 text-muted-foreground/50" />
-          </CardContent>
-        </Card>
+        <div className="flex items-center gap-2 rounded-full bg-muted/40 px-4 py-2 text-[11px] text-muted-foreground" title={tr("Congeladas hasta el inicio del periodo")}>
+          <Lock className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">{tr("Próximo período ({0})", [nextPeriodLabel])}</span>
+          {nextPeriodObligations.total > 0 && <strong className="ml-auto shrink-0 tabular-nums">{formatAmount(nextPeriodObligations.total)}</strong>}
+        </div>
       )}
 
       {/* ═══ BOLSILLOS PRESUPUESTO ═══ */}
@@ -790,9 +527,9 @@ export function BilleteraTab() {
                   </p>
                 </div>
                 {incomeFrequency === "quincenal" && !variable && (
-                  <div className="flex items-center gap-2 bg-kiri-mint/30 rounded-xl px-3 py-2">
-                    <CheckCircle2 className="h-4 w-4 text-kiri-emerald shrink-0" />
-                    <p className="text-xs text-kiri-forest font-medium">{tr("Ingreso asignado a")}{" "}<span className="font-bold">{tr("Quincena {0}", [periodNum])}</span> ({periodRange})
+                  <div className="flex items-center gap-2 bg-kiri-mint/30 dark:bg-kiri-emerald/20 rounded-xl px-3 py-2">
+                    <CheckCircle2 className="h-4 w-4 text-kiri-emerald dark:text-kiri-mint shrink-0" />
+                    <p className="text-xs text-kiri-forest dark:text-kiri-mint font-medium">{tr("Ingreso asignado a")}{" "}<span className="font-bold">{tr("Quincena {0}", [periodNum])}</span> ({periodRange})
                     </p>
                   </div>
                 )}
@@ -874,7 +611,7 @@ export function BilleteraTab() {
                   <div className="space-y-3">
                     <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{tr("Selecciona tus ingresos extra")}</Label>
                     {extraIncomes.length === 0 ? (
-                      <p className="text-xs text-muted-foreground text-center py-3">{tr("No tienes ingresos extra registrados. Agrégalos desde la sección de frecuencia.")}</p>
+                      <p className="text-xs text-muted-foreground text-center py-3">{tr("No tienes ingresos extra guardados. Agrégalos tocando tu Sueldo base en la Billetera.")}</p>
                     ) : (
                       <div className="space-y-2">
                         {extraIncomes.map(e => {
@@ -920,7 +657,7 @@ export function BilleteraTab() {
             <Button variant="ghost" onClick={() => { setIncomeOpen(false); setMonto(""); setExtraDesc(""); setSelectedExtras([]); resetAvance() }}>{tr("Cancelar")}</Button>
             <Button onClick={handleRegisterIncome} disabled={saving || !monto || Number(monto) <= 0 || (esAvance && !avanceTC)}
               className={cn("font-bold rounded-xl px-6", tipo === "salario" ? "bg-kiri-emerald text-white" : esAvance ? "bg-amber-500 text-white" : "bg-cyclon-lavender text-white")}>
-              {saving ? "Distribuyendo..." : tipo === "salario" ? (variable ? tr("Registrar ingreso") : tr("Sí, registrar mi Sueldo Base")) : esAvance ? tr("Registrar avance") : tr("Registrar")}
+              {saving ? tr("Distribuyendo...") : tipo === "salario" ? (variable ? tr("Registrar ingreso") : tr("Sí, registrar mi Sueldo Base")) : esAvance ? tr("Registrar avance") : tr("Registrar")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -935,39 +672,6 @@ export function BilleteraTab() {
 }
 
 // ─── Subcomponents ────────────────────────────────────────────────────────────
-
-function ObligationRow({ name, day, amount, fullAmount, isQuincenal, isOverdue, paid, formatAmount }: {
-  name: string; day: string; amount: number; fullAmount: number; isQuincenal: boolean; isOverdue: boolean; paid: boolean; formatAmount: (n: number) => string
-}) {
-  let dayLabel = day
-  if (day.includes("-")) { dayLabel = day.split("-").pop() || day }
-  return (
-    <div className="flex items-center justify-between py-2.5 gap-2">
-      <div className="flex-1 min-w-0">
-        <span className="text-sm font-medium truncate block">{name}</span>
-        {isQuincenal && (
-          <span className="text-[9px] text-muted-foreground">
-            {amount > fullAmount
-              ? tr("Quincenal · {0} cuotas de {1} en este periodo", [Math.round(amount / fullAmount), formatAmount(fullAmount)])
-              : tr("Quincenal · cuota de {0}", [formatAmount(fullAmount)])}
-          </span>
-        )}
-        {isOverdue && (
-          <span className="text-[9px] text-red-500 font-medium">{tr("Venció el día {0} de este mes", [dayLabel])}</span>
-        )}
-      </div>
-      <div className="flex items-center gap-2.5 shrink-0">
-        <span className="text-[10px] text-muted-foreground">{tr("Día {0}", [dayLabel])}</span>
-        <span className="text-sm font-bold">{formatAmount(amount)}</span>
-        <span className={cn("text-[10px] font-bold px-2 py-0.5 rounded-full",
-          paid ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"
-            : isOverdue ? "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300"
-            : "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
-        )}>{paid ? tr("Pagado") : isOverdue ? tr("Vencido") : tr("Pendiente")}</span>
-      </div>
-    </div>
-  )
-}
 
 function PocketCard({ pocket, amount, pct, formatAmount }: { pocket: typeof POCKETS[number]; amount: number; pct: number; formatAmount: (n: number) => string }) {
   const radius = 22; const circ = 2 * Math.PI * radius; const offset = circ - (pct / 100) * circ

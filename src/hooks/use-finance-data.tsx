@@ -160,6 +160,7 @@ function mapExtraIncome(row: Record<string, unknown>): ExtraIncome {
     monto: Number(row.monto ?? 0),
     temporalidad: (row.temporalidad as ExtraIncome['temporalidad']) ?? 'una_vez',
     mesesRestantes: (row.mesesRestantes ?? row.meses_restantes) as number | null,
+    fechaRecepcion: ((row.fechaRecepcion ?? row.fecha_recepcion) as string | null) ?? null,
   }
 }
 
@@ -598,7 +599,7 @@ function useFinanceDataInternal() {
 
   const updateExtraIncome = async (
     id: string,
-    data: Partial<Pick<ExtraIncome, 'nombre' | 'monto' | 'temporalidad' | 'mesesRestantes'>>
+    data: Partial<Pick<ExtraIncome, 'nombre' | 'monto' | 'temporalidad' | 'mesesRestantes' | 'fechaRecepcion'>>
   ) => {
     const { error } = await extraIncomesApi.update(id, data as Record<string, unknown>)
     if (error) { avisarError(tr("No se pudieron guardar los cambios"), error); return }

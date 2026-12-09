@@ -424,7 +424,9 @@ export interface BudgetAllocation {
 
 export type MissionKey =
   | 'gasto_hormiga' | 'pagar_obligacion' | 'categorizar' | 'racha_semanal'
-  | 'registrar_obligacion' | 'registrar_ingreso_real' | 'registrar_ahorro' | 'invitar_amigo';
+  | 'regar_arbol' | 'sacudir_50' | 'regar_amigo' | 'regalar_cofre' | 'nueva_conexion'
+  | 'registrar_obligacion' | 'registrar_ingreso_real' | 'registrar_ahorro' | 'invitar_amigo'
+  | 'primer_gasto' | 'primer_riego' | 'primera_conexion';
 export type RewardType = 'xp' | 'boost';
 
 export interface Mission {
@@ -435,14 +437,16 @@ export interface Mission {
   target: number;
   progress: number;
   claimed: boolean;
+  /** A dónde ir para hacerla */
+  href?: string;
 }
 
 export interface MissionsResponse {
   daily: Mission[];
   weekly: Mission;
+  /** "Racha perfecta" + regalar un cofre + conexión nueva */
+  semanales?: Mission[];
   onboarding: Mission[];
-  /** Traer gente nueva a Kiri con tu enlace: escalones de 1, 2 y 3 personas. */
-  invitaciones: { misiones: Mission[]; referidos: number };
 }
 
 export interface RewardResult {

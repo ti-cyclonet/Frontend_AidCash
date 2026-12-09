@@ -879,9 +879,12 @@ export interface EstadoTienda {
 }
 export interface PremioCofre { tipo: string; monedas: number; articulo: { tipo: TipoCosmetico; clave: string } | null }
 
+/** Capullos de la racha (ver backend lib/capullos.ts) */
+export interface EstadoCapullos { porSemana: number; semana: number; ganados: number; total: number; ultimoUso: string | null }
+
 export const gamificationApi = {
   async getStatus() {
-    return api<{ streak: { actual: number; mejor: number; ultimoCheck: string | null }; badges: Record<string, unknown>[]; xpFromMissions: number; xpFromWatering: number; xpFromJardin?: number; xpFromRacha?: number }>('/gamification/status')
+    return api<{ streak: { actual: number; mejor: number; ultimoCheck: string | null }; badges: Record<string, unknown>[]; xpFromMissions: number; xpFromWatering: number; xpFromJardin?: number; xpFromRacha?: number; capullos?: EstadoCapullos | null }>('/gamification/status')
   },
 
   /** Entrar a la app cuenta para la racha del día (y da la XP del día al árbol) */
@@ -1056,6 +1059,17 @@ export const missionsApi = {
 }
 
 // ─── Support API ────────────────────────────────────────────────────────────
+
+/** Kiri Coach te escribe: el resumen de la semana pasada (KIRI PLUS y PRO) */
+export interface ResumenCoach { id: string; semana: string; titulo: string; mensaje: string; consejo: string | null; fecha: string }
+export const resumenCoachApi = {
+  async actual() {
+    return api<{ resumen: ResumenCoach | null }>('/resumen-coach')
+  },
+  async visto(id: string) {
+    return api<{ ok: boolean }>(`/resumen-coach/${id}/visto`, { method: 'POST' })
+  },
+}
 
 export const supportApi = {
   /** `imagenesBase64` acepta hasta 3 imágenes — el backend las adjunta todas

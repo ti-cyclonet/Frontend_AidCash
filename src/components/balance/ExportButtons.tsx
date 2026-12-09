@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { FileText, Loader2, Download, Lock } from "lucide-react"
@@ -68,6 +68,16 @@ export function ExportButtons({ className }: ExportButtonsProps) {
   const puedePdf = hasFeature("advancedReports")
 
   const months = getLastMonths(Math.max(1, Math.min(12, limite("mesesHistorial") ?? 12)))
+
+  // Llegó desde el aviso "Tu balance de noviembre está listo" (?pdf=2026-11): abre el selector con ese mes marcado
+  useEffect(() => {
+    if (!puedePdf || typeof window === "undefined") return
+    const mes = new URLSearchParams(window.location.search).get("pdf")
+    if (!mes || !/^\d{4}-\d{2}$/.test(mes) || !months.some(m => m.value === mes)) return
+    setSelectedMonths(new Set([mes]))
+    setModalOpen(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [puedePdf])
 
   // Toggle selección de mes
   const toggleMonth = (value: string) => {
