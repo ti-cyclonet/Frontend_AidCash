@@ -1,8 +1,8 @@
 "use client"
 
 import Link from "next/link"
-import { useMemo } from "react"
-import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts"
+import { useMemo, useState } from "react"
+import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts"
 import { ArrowRight } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { useAppContext } from "@/lib/app-context"
@@ -25,6 +25,10 @@ export function CategoryDistributionCard({ verMas }: { verMas?: { href: string; 
     [resumen],
   )
   const total = data.reduce((a, c) => a + c.value, 0)
+  // La categoría tocada se muestra en el centro del anillo (antes salía un
+  // globito que tapaba el total y se veía montado encima de los números)
+  const [activa, setActiva] = useState<number | null>(null)
+  const sel = activa !== null ? data[activa] : null
 
   return (
     <Card className="border-none bg-card shadow-sm rounded-2xl">
@@ -41,40 +45,42 @@ export function CategoryDistributionCard({ verMas }: { verMas?: { href: string; 
           <div className="h-[150px] rounded-xl bg-muted/20 animate-pulse" />
         ) : data.length > 0 ? (
           <div className="grid grid-cols-2 gap-4 items-center">
-            <div className="h-[150px] relative">
+            <div className="h-[150px] relative [&_*:focus]:outline-none" onMouseLeave={() => setActiva(null)}>
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={data} dataKey="value" nameKey="name" innerRadius={40} outerRadius={60} paddingAngle={3}>
-                    {data.map((c, i) => <Cell key={i} fill={c.color} stroke="none" />)}
+                  <Pie data={data} dataKey="value" nameKey="name" innerRadius={44} outerRadius={62} paddingAngle={3}
+                    onMouseEnter={(_, i) => setActiva(i)} onClick={(_, i) => setActiva(v => (v === i ? null : i))}>
+                    {data.map((c, i) => (
+                      <Cell key={i} fill={c.color} stroke="none" opacity={activa === null || activa === i ? 1 : 0.35} style={{ cursor: "pointer", transition: "opacity .2s" }} />
+                    ))}
                   </Pie>
-                  <Tooltip
-                    content={({ active, payload }) => {
-                      if (!active || !payload?.length) return null
-                      const p = payload[0]
-                      return (
-                        <div className="bg-card border border-border rounded-lg px-2 py-1.5 shadow-lg text-[10px]">
-                          <p className="font-bold">{p.name}</p>
-                          <p className="text-muted-foreground">{formatAmount(Number(p.value))}</p>
-                        </div>
-                      )
-                    }}
-                  />
                 </PieChart>
               </ResponsiveContainer>
-              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                <span className="text-[8px] text-muted-foreground">{tr("Total")}</span>
-                <span className="text-xs font-black">{formatAmount(total)}</span>
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-8 text-center">
+                {sel ? (
+                  <>
+                    <span className="text-[9px] font-bold truncate max-w-full" style={{ color: sel.color }}>{sel.name}</span>
+                    <span className="text-xs font-black leading-tight">{formatAmount(sel.value)}</span>
+                    <span className="text-[9px] text-muted-foreground">{total > 0 ? Math.round((sel.value / total) * 100) : 0}%</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-[9px] text-muted-foreground">{tr("Total")}</span>
+                    <span className="text-xs font-black leading-tight">{formatAmount(total)}</span>
+                  </>
+                )}
               </div>
             </div>
             <div className="space-y-2">
-              {data.map(c => (
-                <div key={c.name} className="flex items-center gap-2">
+              {data.map((c, i) => (
+                <button type="button" key={c.name} onClick={() => setActiva(v => (v === i ? null : i))}
+                  className={`w-full flex items-center gap-2 text-left transition-opacity ${activa === null || activa === i ? "" : "opacity-40"}`}>
                   <div className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: c.color }} />
                   <div className="flex-1 min-w-0">
                     <p className="text-[10px] font-bold truncate">{c.name}</p>
                     <p className="text-[9px] text-muted-foreground">{formatAmount(c.value)}</p>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           </div>

@@ -101,6 +101,8 @@ export interface SharedDeposit {
 export interface SharedPocket {
   id: string;
   nombre: string;
+  /** Entre amigos, familiar o en pareja (decide quién puede estar) */
+  tipoGrupo?: "AMIGOS" | "FAMILIA" | "PAREJA";
   userAId: string;
   userBId: string;
   balance: number;
@@ -134,6 +136,17 @@ export interface Loan {
   /** Fecha en que se paga ("YYYY-MM-DD") y días que faltan (negativo = atrasado). */
   fechaCompromiso?: string | null;
   diasParaCompromiso?: number | null;
+  /** A cuotas: fechaCompromiso es la primera y las demás siguen cada quincena o mes. */
+  cuotas?: number;
+  frecuenciaCuotas?: "quincenal" | "mensual";
+  /** Lo que se repartió en cuotas (saldo al armar el plan); null = el monto */
+  baseCuotas?: number | null;
+  cuotasPagadas?: number;
+  /** Préstamo grupal: el mismo id en el préstamo de cada prestamista */
+  grupoId?: string | null;
+  grupoTipo?: 'AMIGOS' | 'FAMILIA' | 'PAREJA' | null;
+  /** La próxima cuota por pagar (fecha "YYYY-MM-DD") */
+  proximaCuota?: { numero: number; fecha: string | null; monto: number } | null;
   status: LoanStatus;
   /** Tasa de interés que el prestamista propuso (0-100). Solo tiene sentido
    * junto con montoOriginal mientras el préstamo espera confirmación del
@@ -261,6 +274,48 @@ export interface CuotaAtrasada {
 
 // Fila de Social > Deudas — visible tanto para el dueño de la deuda como
 // para su pareja/familiar, siempre relativa a quién la está viendo.
+/** Obligación compartida (Social > Obligaciones): deuda o gasto fijo repartido en %. */
+export interface MiembroObligacion {
+  userId: string;
+  nombre: string;
+  avatarUrl?: string | null;
+  porcentaje: number;
+  /** Lo que le toca este periodo */
+  parte: number;
+  esDueno: boolean;
+  pagado: number;
+  porConfirmar: number;
+  falta: number;
+}
+
+export interface ObligacionCompartida {
+  id: string;
+  tipo: 'deuda' | 'gasto_fijo';
+  itemId: string;
+  nombre: string;
+  dueno: { id: string; nombre: string; avatarUrl?: string | null };
+  soyDueno: boolean;
+  rol: 'PARTNER' | 'FAMILY';
+  /** Entre amigos, familiar o en pareja */
+  tipoGrupo?: 'AMIGOS' | 'FAMILIA' | 'PAREJA';
+  /** Mis abonos se confirman solos (soy la pareja del dueño) */
+  meConfirmaSolo?: boolean;
+  periodo: string;
+  frecuencia: string;
+  /** "YYYY-MM-DD" en que se paga en este periodo */
+  fechaVence: string | null;
+  cuota: number;
+  saldo: number | null;
+  total: number | null;
+  itemPagado: boolean;
+  miembros: MiembroObligacion[];
+  miParte: number;
+  miFalta: number;
+  miPorConfirmar: number;
+  porConfirmar: { id: string; userId: string; nombre: string; monto: number; periodo: string; nota?: string | null; createdAt: string }[];
+  createdAt: string;
+}
+
 export interface SharedDebt {
   id: string;
   nombre: string;

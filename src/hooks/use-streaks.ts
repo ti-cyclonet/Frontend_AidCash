@@ -19,7 +19,7 @@ export interface BadgeDefinition {
   pro?: boolean
 }
 
-// streakActual es una racha de DÍAS consecutivos con alguna acción financiera
+// streakActual es una racha de DÍAS consecutivos entrando a la app o con alguna acción
 // real (ver recordDailyStreak en el backend) — igual que ya la trata la
 // misión semanal "Racha perfecta" (tope en 7) y como siempre la etiquetó la
 // UI de Jardín/Misiones ("X días"). Estos tramos antes hablaban de "meses"/
@@ -207,25 +207,16 @@ export function useStreaks(incomeFrequency: IncomeFrequency = 'mensual') {
   }, [userId])
 
   useEffect(() => { fetchStreaks() }, [fetchStreaks])
-
-  // ── Verifica si la racha debe reiniciarse por inactividad ─────────────────
-  // streakActual es una racha de DÍAS: si falta más de un día completo desde
-  // el último check-in (ni hoy ni ayer), ya está rota — mostrarla en 0 antes
-  // de que el usuario haga alguna acción nueva, en vez de seguir enseñando un
-  // número que ya no es cierto. (Antes toleraba hasta 60 días de inactividad,
-  // heredado de cuando esto se pensaba como una racha de PERIODOS de pago.)
+  // Entrar a la app cuenta como día de racha (ver providers/RachaDiaria)
   useEffect(() => {
-    if (data.loading || !data.ultimoCheck || data.streakActual === 0) return
+    const alActualizar = () => { fetchStreaks() }
+    window.addEventListener("kiri:racha-actualizada", alActualizar)
+    return () => window.removeEventListener("kiri:racha-actualizada", alActualizar)
+  }, [fetchStreaks])
 
-    const lastCheck = new Date(data.ultimoCheck)
-    const now = new Date()
-    const daysSince = Math.floor((now.getTime() - lastCheck.getTime()) / (1000 * 60 * 60 * 24))
-
-    if (daysSince > 1) {
-      breakStreak()
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.loading, data.ultimoCheck])
+  // Ya no se rompe la racha desde aquí: entrar a la app registra el día en el
+  // servidor (POST /gamification/checkin), que la reinicia en 1 si hubo un
+  // hueco. Romperla aquí podía pisar ese check-in con un 0 si llegaba después.
 
   // ── Romper racha ──────────────────────────────────────────────────────────
   // OJO: no toca `ultimoCheck` — ni aquí ni en el backend (ver PATCH

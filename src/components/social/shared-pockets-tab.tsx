@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback, useMemo } from "react"
-import { PiggyBank, Plus, ArrowDownToLine, Loader2, ChevronDown, ChevronUp, Trash2, Target } from "lucide-react"
+import { PiggyBank, Plus, ArrowDownToLine, Loader2, ChevronDown, ChevronUp, Trash2, Target, Heart, Home } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { MoneyInput } from "@/components/ui/money-input"
@@ -19,6 +19,8 @@ import { useAppContext } from "@/lib/app-context"
 import type { SharedPocket, Connection } from "@/lib/types"
 import { tr } from "@/lib/i18n"
 import { AjustarMontoDialog } from "@/components/social/ajustar-monto-dialog"
+import { SelectorTipoGrupo, ETIQUETA_GRUPO } from "@/components/social/SelectorTipoGrupo"
+import { ajustarAlGrupo, cabeEnGrupo, type TipoGrupo } from "@/lib/grupos"
 import { agruparPorPersona, GrupoDePersona, useEnfocar, usePersonasAbiertas } from "@/components/social/PorPersona"
 
 // ─── Helper ───────────────────────────────────────────────────────────────────
@@ -50,6 +52,11 @@ interface SharedPocketsTabProps {
 // ─── Componente principal ─────────────────────────────────────────────────────
 
 export function SharedPocketsTab({ myId, acceptedConnections, focoId }: SharedPocketsTabProps) {
+  // Las conexiones con su rol, para escoger con quién según el tipo de ahorro
+  const personasAhorro = useMemo(() => acceptedConnections.map(c => {
+    const p = c.requesterId === myId ? c.addressee! : c.requester!
+    return { id: p.id, nombre: p.nombre, rol: c.role }
+  }), [acceptedConnections, myId])
   const { toast } = useToast()
   const { formatAmount } = useAppContext()
   const { socket } = useSocket()
@@ -76,7 +83,7 @@ export function SharedPocketsTab({ myId, acceptedConnections, focoId }: SharedPo
   const [metaPocket, setMetaPocket] = useState<SharedPocket | null>(null)
 
   // ── Formularios ────────────────────────────────────────────────────────────
-  const [createForm, setCreateForm] = useState({ partnerId: "", nombre: "", meta: "", yaTienen: false, montoInicial: "" })
+  const [createForm, setCreateForm] = useState({ tipoGrupo: "AMIGOS" as TipoGrupo, partnerIds: [] as string[], nombre: "", meta: "", yaTienen: false, montoInicial: "" })
   const [creating, setCreating]     = useState(false)
 
   const [depositForm, setDepositForm] = useState({ pocketId: "", monto: "", nota: "", yaAhorrado: false })
@@ -128,13 +135,14 @@ export function SharedPocketsTab({ myId, acceptedConnections, focoId }: SharedPo
 
   // ── Crear bolsillo ─────────────────────────────────────────────────────────
   const handleCreate = async () => {
-    if (!createForm.partnerId || !createForm.nombre.trim()) return
+    if (createForm.partnerIds.length === 0 || !createForm.nombre.trim()) return
     setCreating(true)
     const { error } = await sharedPocketsApi.create(
-      [createForm.partnerId],
+      createForm.partnerIds,
       createForm.nombre.trim(),
       createForm.meta ? Number(createForm.meta) : undefined,
       createForm.yaTienen && Number(createForm.montoInicial) > 0 ? Number(createForm.montoInicial) : undefined,
+      createForm.tipoGrupo,
     )
     setCreating(false)
     if (error) {
@@ -142,7 +150,7 @@ export function SharedPocketsTab({ myId, acceptedConnections, focoId }: SharedPo
     } else {
       toast({ title: tr("Ahorro compartido creado ✓") })
       setCreateOpen(false)
-      setCreateForm({ partnerId: "", nombre: "", meta: "", yaTienen: false, montoInicial: "" })
+      setCreateForm({ tipoGrupo: "AMIGOS", partnerIds: [], nombre: "", meta: "", yaTienen: false, montoInicial: "" })
       load()
     }
   }
@@ -246,7 +254,15 @@ export function SharedPocketsTab({ myId, acceptedConnections, focoId }: SharedPo
                     <PiggyBank className="h-6 w-6 text-cyclon-lavender" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="font-bold text-sm">{pocket.nombre}</p>
+                    <p className="font-bold text-sm flex items-center gap-1.5 min-w-0">
+                      <span className="truncate">{pocket.nombre}</span>
+                      {pocket.tipoGrupo && (
+                        <span className={cn("shrink-0 rounded-full px-1.5 py-px text-[9px] font-bold",
+                          pocket.tipoGrupo === "PAREJA" ? "bg-pink-500/10 text-pink-600" : pocket.tipoGrupo === "FAMILIA" ? "bg-amber-500/10 text-amber-600" : "bg-blue-500/10 text-blue-600")}>
+                          {ETIQUETA_GRUPO[pocket.tipoGrupo]}
+                        </span>
+                      )}
+                    </p>
                     <div className="mt-1.5 space-y-1">
                       <div className="flex justify-between text-[10px] font-bold">
                         <span>{formatAmount(pocket.balance)}</span>
@@ -262,6 +278,25 @@ export function SharedPocketsTab({ myId, acceptedConnections, focoId }: SharedPo
                     : <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
                   }
                 </button>
+
+                {/* Cuánto ha puesto cada uno */}
+                {isExpanded && Array.isArray((pocket as unknown as { members?: unknown[] }).members) && (
+                  <div className="border-t border-border/50 px-4 py-3 space-y-1.5">
+                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">{tr("Lo que ha puesto cada uno")}</p>
+                    {((pocket as unknown as { members: { id: string; nombre: string; aportado?: number }[] }).members).map(m => {
+                      const pct = pocket.balance > 0 ? Math.max(0, Math.min(100, Math.round(((m.aportado ?? 0) / pocket.balance) * 100))) : 0
+                      return (
+                        <div key={m.id} className="space-y-0.5">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-bold">{m.id === myId ? tr("Tú") : m.nombre.split(" ")[0]}</span>
+                            <span className="tabular-nums">{formatAmount(m.aportado ?? 0)}<span className="text-[10px] text-muted-foreground">{" · "}{pct}%</span></span>
+                          </div>
+                          <div className="h-1 rounded-full bg-muted overflow-hidden"><div className="h-full rounded-full bg-cyclon-lavender" style={{ width: `${pct}%` }} /></div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
 
                 {/* Acciones cuando está expandido */}
                 {isExpanded && (
@@ -371,23 +406,34 @@ export function SharedPocketsTab({ myId, acceptedConnections, focoId }: SharedPo
               <PiggyBank className="h-5 w-5 text-cyclon-lavender" />{" "}{tr("Nuevo bolsillo compartido")}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-1">
+            <div className="space-y-2">
+              <Label className="text-xs font-bold">{tr("¿Qué tipo de ahorro es?")}</Label>
+              <SelectorTipoGrupo
+                value={createForm.tipoGrupo}
+                deshabilitados={personasAhorro.some(p => p.rol === "PARTNER") ? [] : ["PAREJA"]}
+                onChange={t => setCreateForm(f => ({ ...f, tipoGrupo: t, partnerIds: ajustarAlGrupo(t, f.partnerIds, personasAhorro) }))}
+              />
+            </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold">{tr("Pareja / amigo")}</Label>
-              <Select value={createForm.partnerId} onValueChange={v => setCreateForm(f => ({ ...f, partnerId: v }))}>
-                <SelectTrigger className="h-11 rounded-2xl">
-                  <SelectValue placeholder={tr("Selecciona un contacto")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {acceptedConnections.map(conn => {
-                    const peer = conn.requesterId === myId ? conn.addressee! : conn.requester!
-                    return (
-                      <SelectItem key={peer.id} value={peer.id}>
-                        {peer.nombre}
-                      </SelectItem>
-                    )
-                  })}
-                </SelectContent>
-              </Select>
+              <Label className="text-xs font-bold">{tr("¿Con quién?")}</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {personasAhorro.filter(p => cabeEnGrupo(createForm.tipoGrupo, p.rol)).map(p => {
+                  const on = createForm.partnerIds.includes(p.id)
+                  return (
+                    <button key={p.id} type="button"
+                      onClick={() => setCreateForm(f => {
+                        if (on) return { ...f, partnerIds: f.partnerIds.filter(x => x !== p.id) }
+                        // En pareja son solo los dos
+                        return { ...f, partnerIds: f.tipoGrupo === "PAREJA" ? [p.id] : [...f.partnerIds, p.id] }
+                      })}
+                      className={cn("inline-flex items-center gap-1 rounded-full border-2 px-3 py-1 text-[11px] font-bold transition-all duration-200 animate-in fade-in zoom-in-95",
+                        on ? "border-cyclon-lavender bg-cyclon-lavender/10 text-cyclon-lavender scale-105" : "border-muted text-muted-foreground")}>
+                      {p.rol === "PARTNER" ? <Heart className="h-3 w-3" /> : p.rol === "FAMILY" ? <Home className="h-3 w-3" /> : null}
+                      {p.nombre.split(" ")[0]}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs font-bold">{tr("Nombre del bolsillo")}</Label>
@@ -417,7 +463,7 @@ export function SharedPocketsTab({ myId, acceptedConnections, focoId }: SharedPo
           <DialogFooter className="gap-2">
             <Button variant="ghost" onClick={() => setCreateOpen(false)} className="rounded-xl">{tr("Cancelar")}</Button>
             <Button
-              disabled={!createForm.partnerId || !createForm.nombre.trim() || creating}
+              disabled={createForm.partnerIds.length === 0 || !createForm.nombre.trim() || creating}
               onClick={handleCreate}
               className="rounded-xl bg-cyclon-lavender text-white font-bold px-6"
             >

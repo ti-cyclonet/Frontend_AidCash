@@ -27,7 +27,7 @@ const NIVELES = [
   { nombre: tr("Árbol floreciente"),    img: "/garden/arbol_grande.png" },
   { nombre: tr("Jardín próspero"),      img: "/garden/arbol_flores.png" },
 ]
-const nivelDe = (n?: number) => NIVELES[Math.min(NIVELES.length, Math.max(1, n ?? 1)) - 1]
+export const nivelDe = (n?: number) => NIVELES[Math.min(NIVELES.length, Math.max(1, n ?? 1)) - 1]
 
 /** Un árbol con poca salud se ve más seco (menos color, tono amarillento). */
 const filtroSalud = (health: number) => {
@@ -35,10 +35,10 @@ const filtroSalud = (health: number) => {
   return `saturate(${0.35 + h * 0.75}) sepia(${(1 - h) * 0.45}) brightness(${0.9 + h * 0.12})`
 }
 
-const colorSalud = (health: number) => health >= 70 ? "bg-kiri-emerald" : health >= 40 ? "bg-amber-500" : "bg-cyclon-pink"
+export const colorSalud = (health: number) => health >= 70 ? "bg-kiri-emerald" : health >= 40 ? "bg-amber-500" : "bg-cyclon-pink"
 
 /** Cielo + suelo + árbol del nivel. Es una imagen fija: liviana, sin 3D. */
-function VistaArbol({ f, grande }: { f: FriendGardenEntry; grande?: boolean }) {
+export function VistaArbol({ f, grande }: { f: Pick<FriendGardenEntry, "nivel" | "health">; grande?: boolean }) {
   const n = nivelDe(f.nivel)
   return (
     <div className={cn(

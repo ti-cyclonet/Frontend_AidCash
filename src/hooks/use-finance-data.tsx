@@ -9,8 +9,10 @@ import {
   impulseApi,
   userApi,
   loansApi,
+  sharedObligationsApi,
   UndoAlcance,
 } from "@/lib/api-client"
+import type { PrestamoParaPeriodo } from "@/lib/obligaciones-pendientes"
 import { Debt, FixedExpense, ExtraIncome, ImpulseExpense, ImpulseCategory, IncomeFrequency, PagosPeriodo, CuotaAtrasada, AvisoCupo, Loan } from "@/lib/types"
 import { useAuth } from "@/lib/auth-context"
 import { toast } from "@/hooks/use-toast"
@@ -192,6 +194,9 @@ function useFinanceDataInternal() {
   // Préstamos de Social donde el usuario DEBE (activos): suman a las obligaciones
   // del periodo solo cuando su fecha de pago llega (ver lib/obligaciones-pendientes.ts)
   const [prestamosQueDebo, setPrestamosQueDebo] = useState<Loan[]>([])
+  // Mi parte en obligaciones compartidas de otro (familia/pareja): suma igual
+  // que un préstamo, por la fecha en que se paga la obligación
+  const [partesCompartidas, setPartesCompartidas] = useState<PrestamoParaPeriodo[]>([])
   const [loading, setLoading] = useState(true)
   const [dbError, setDbError] = useState<string | null>(null)
 
@@ -217,6 +222,12 @@ function useFinanceDataInternal() {
       if (loansRes.data?.loans) {
         setPrestamosQueDebo((loansRes.data.loans as unknown as Loan[]).filter(l => l.status === "ACTIVE" && l.borrowerId === userId))
       }
+      sharedObligationsApi.list().then(({ data }) => {
+        if (!data) return
+        setPartesCompartidas(data.obligaciones
+          .filter(o => !o.soyDueno && o.miFalta > 0)
+          .map(o => ({ remainingAmount: o.miFalta, fechaCompromiso: o.fechaVence })))
+      }).catch(() => {})
 
       const firstError = debtsRes.error || fixedRes.error || savingsRes.error || extraRes.error || impulseRes.error
       if (firstError) {
@@ -730,6 +741,8 @@ function useFinanceDataInternal() {
   return {
     debts, fixedExpenses, savingsHistory, totalAhorrado,
     extraIncomes, totalExtraIncome, prestamosQueDebo,
+    // Lo que debo en Social y cuenta en el periodo: préstamos + mi parte de obligaciones compartidas
+    pagosSocialesQueDebo: [...prestamosQueDebo, ...partesCompartidas] as PrestamoParaPeriodo[],
     loading, dbError,
 
     impulseExpenses, impulseThisPeriod, totalImpulseThisPeriod,

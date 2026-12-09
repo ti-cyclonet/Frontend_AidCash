@@ -29,7 +29,7 @@ function RegisterContent() {
 
   // Llegó con un enlace de invitación: se guarda el código (el registro lo
   // envía) y se muestra quién lo invitó.
-  const [invitadoPor, setInvitadoPor] = useState<{ nombre: string; rol: string } | null>(null)
+  const [invitadoPor, setInvitadoPor] = useState<{ nombre: string; rol: string | null } | null>(null)
   useEffect(() => {
     let code = searchParams.get("invitacion")
     try {
@@ -38,7 +38,7 @@ function RegisterContent() {
     } catch { /* sin storage */ }
     if (!code) return
     inviteLinksApi.publico(code).then(({ data }) => {
-      if (data) setInvitadoPor({ nombre: data.inviter.nombre.split(" ")[0], rol: { FRIEND: "amigo", FAMILY: "familia", PARTNER: "pareja" }[data.role] })
+      if (data) setInvitadoPor({ nombre: data.inviter.nombre.split(" ")[0], rol: data.conectar === false ? null : { FRIEND: "amigo", FAMILY: "familia", PARTNER: "pareja" }[data.role] })
     })
   }, [searchParams])
 
@@ -140,7 +140,9 @@ function RegisterContent() {
           <div className="flex items-center gap-3 rounded-2xl border border-kiri-emerald/30 bg-kiri-emerald/5 px-4 py-3">
             <span className="text-xl">💌</span>
             <p className="text-xs">
-              <strong>{invitadoPor.nombre}</strong>{" "}{tr("te invitó a Kiri. Al crear tu cuenta quedarán conectados como")}{" "}<strong>{invitadoPor.rol}</strong>{". "}
+              <strong>{invitadoPor.nombre}</strong>{" "}{invitadoPor.rol
+                ? <>{tr("te invitó a Kiri. Al crear tu cuenta quedarán conectados como")}{" "}<strong>{invitadoPor.rol}</strong>{". "}</>
+                : <>{tr("te invitó a Kiri.")}{" "}</>}
               <strong className="text-amber-700 dark:text-amber-300">{tr("Tienes 30 días de KIRI PLUS gratis.")}</strong>
             </p>
           </div>

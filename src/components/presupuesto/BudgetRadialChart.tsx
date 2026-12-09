@@ -1,11 +1,13 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef, type ReactNode } from "react"
+import { AnimatePresence, motion } from "framer-motion"
+import { cn } from "@/lib/utils"
 import {
   Utensils, Car, Home, Wrench, Gift, Heart, ShoppingBag, MoreHorizontal,
-  Pencil, GraduationCap, PawPrint, Dumbbell, Plane, Gamepad2, Wifi, Baby, ReceiptText,
+  Pencil, GraduationCap, PawPrint, Dumbbell, Plane, Gamepad2, Wifi, Baby, ReceiptText, ChevronLeft,
 } from "lucide-react"
-import { useRouter } from "next/navigation"
+import { RegistrarGastoDialog } from "@/components/gastos/RegistrarGastoDialog"
 import { useAppContext } from "@/lib/app-context"
 import { getCategoryInsight } from "@/lib/budget-insights"
 import { tr } from "@/lib/i18n"
@@ -16,10 +18,13 @@ import { tr } from "@/lib/i18n"
  * ═══════════════════════════════════════════════════════════════════════════════
  *
  * Reemplaza la donut + tabla de categorías + vista detalle.
+ * Una galaxia: el sol (centro) es el total y cada planeta una categoría.
  * - Hover: muestra vistazo rápido en el centro (nombre, gastado, %)
- * - Click spoke: expande detalle inline (ring, presupuesto, consejo, desglose)
- * - Click centro: expande lista "Todas las categorías"
- * - Solo un panel expandido a la vez
+ * - Tocar un planeta: la galaxia hace zoom hacia él; abajo queda el planeta
+ *   como media bolita (nombre, gastado, %) y arriba su detalle — todo dentro
+ *   de la misma tarjeta, sin mandar la página hacia abajo
+ * - Tocar el sol: igual, con la lista de todas las categorías
+ * - La media bolita o "Todas las categorías" vuelven a la galaxia
  */
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -43,7 +48,9 @@ interface Props {
   onEdit: (catId: string) => void
   incomeFrequency: 'mensual' | 'quincenal'
   /** Callback cuando se selecciona una categoría o el centro. null = nada seleccionado */
-  onSelectionChange?: (selection: { type: 'category'; index: number } | { type: 'all' } | null) => void
+  onSelectionChange?: (selection: SeleccionRadial | null) => void
+  /** Lo que se ve arriba al acercarse a un planeta (detalle) o al sol (todas las categorías) */
+  renderDetalle?: (selection: SeleccionRadial, abrirCategoria: (index: number) => void) => ReactNode
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -112,21 +119,19 @@ function RingProgress({ ratio, color, size = 130 }: { ratio: number; color: stri
 }
 
 export function CategoryDetail({ cat, onEdit, frequency }: { cat: RadialCategory & { ratio: number }; onEdit: () => void; frequency: 'mensual' | 'quincenal' }) {
-  const router = useRouter()
   const { diasCobro } = useAppContext()
   const status = statusFor(cat.ratio)
   const totalItems = cat.items.reduce((s, it) => s + it.amount, 0) || 1
   const IconComp = resolveIcon(cat.icon)
 
-  // "Registrar gasto" no vive acá — Obligaciones ya tiene ese modal completo
-  // (con detección de gasto hormiga, tarjeta de crédito, etc.). En vez de
-  // duplicarlo, se navega ahí con la categoría pre-seleccionada.
-  const goRegisterExpense = () => {
-    router.push(`/obligaciones?registrarGasto=1&categoria=${encodeURIComponent(cat.name)}`)
-  }
+  // "Registrar gasto" abre aquí mismo el modal completo (el de Gestión >
+  // Gastos) con la categoría ya elegida, sin salir del presupuesto.
+  const [registrando, setRegistrando] = useState(false)
+  const goRegisterExpense = () => setRegistrando(true)
 
   return (
     <div className="space-y-4">
+      <RegistrarGastoDialog open={registrando} onOpenChange={setRegistrando} categoriaInicial={cat.name} />
       {/* Header: el nombre completo (antes se cortaba "Alimentaci…" por los dos
           botones grandes) y solo un ícono de editar, como en Obligaciones. */}
       <div className="flex items-start gap-3">
@@ -204,17 +209,26 @@ export function CategoryDetail({ cat, onEdit, frequency }: { cat: RadialCategory
   )
 }
 
-// Nota: la lista de "todas las categorías" y el detalle de una categoría
-// seleccionada NO se renderizan acá — este componente solo dibuja el gráfico.
-// PresupuestoTab.tsx es quien decide qué mostrar debajo, usando `CategoryDetail`
-// (exportado más abajo) directamente y su propia lista de categorías.
-
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export function BudgetRadialChart({ categories, onEdit, incomeFrequency, onSelectionChange }: Props) {
+/** Qué se ve en primer plano: una categoría (planeta) o todas (el sol del centro). */
+export type SeleccionRadial = { type: 'category'; index: number } | { type: 'all' }
+
+/** Desde dónde se hace el zoom (en % del gráfico) */
+type Origen = { x: number; y: number }
+
+// La galaxia se acerca al planeta tocado y se desvanece; al volver, se aleja desde él.
+const galaxia = {
+  visible: { scale: 1, opacity: 1, filter: 'blur(0px)', transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] } },
+  zoom: { scale: 2.6, opacity: 0, filter: 'blur(6px)', transition: { duration: 0.4, ease: [0.55, 0, 0.75, 0.2] } },
+}
+
+export function BudgetRadialChart({ categories, onEdit, incomeFrequency, onSelectionChange, renderDetalle }: Props) {
   const [hovered, setHovered] = useState<number | null>(null)
   const [view, setView] = useState<null | 'all' | number>(null)
+  const [origen, setOrigen] = useState<Origen>({ x: 50, y: 50 })
   const [mounted, setMounted] = useState(false)
+  const cardRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const t = setTimeout(() => setMounted(true), 80)
@@ -228,6 +242,15 @@ export function BudgetRadialChart({ categories, onEdit, incomeFrequency, onSelec
   const minLen = 76
   const maxLen = 140
   const n = categories.length
+
+  // Si se borra o se agrega una categoría, los índices cambian: se vuelve a la galaxia
+  const nAntes = useRef(n)
+  useEffect(() => {
+    if (nAntes.current === n) return
+    nAntes.current = n
+    if (typeof view === 'number') { setView(null); onSelectionChange?.(null) }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [n])
 
   if (n === 0) return null
 
@@ -251,117 +274,203 @@ export function BudgetRadialChart({ categories, onEdit, incomeFrequency, onSelec
 
   const shown = hovered !== null ? spokes[hovered] : null
 
-  const handlePick = (i: number) => {
-    const newView = view === i ? null : i
-    setView(newView)
-    onSelectionChange?.(newView !== null ? { type: 'category', index: newView as number } : null)
+  /** Deja la tarjeta justo debajo de la barra de arriba (sin saltar hasta abajo):
+   *  así el detalle queda arriba y la media bolita del planeta abajo en la pantalla */
+  const asomarTarjeta = () => {
+    window.setTimeout(() => {
+      const top = cardRef.current?.getBoundingClientRect().top
+      const destino = window.innerWidth >= 1024 ? 24 : 84
+      if (top !== undefined && Math.abs(top - destino) > 24) window.scrollBy({ top: top - destino, behavior: 'smooth' })
+    }, 380)
   }
-  const handleCenter = () => {
-    const newView = view === 'all' ? null : 'all'
-    setView(newView)
-    onSelectionChange?.(newView === 'all' ? { type: 'all' } : null)
+
+  const enfocar = (nuevo: null | 'all' | number) => {
+    if (nuevo === null) {
+      setView(null)
+      onSelectionChange?.(null)
+      return
+    }
+    setOrigen(nuevo === 'all' ? { x: 50, y: 50 } : { x: (spokes[nuevo].ix / size) * 100, y: (spokes[nuevo].iy / size) * 100 })
+    setHovered(null)
+    setView(nuevo)
+    onSelectionChange?.(nuevo === 'all' ? { type: 'all' } : { type: 'category', index: nuevo })
+    asomarTarjeta()
   }
+
+  const handlePick = (i: number) => enfocar(view === i ? null : i)
+  const handleCenter = () => enfocar(view === 'all' ? null : 'all')
+
+  const foco = typeof view === 'number' ? spokes[view] : null
+  const FocoIcon = foco ? resolveIcon(foco.icon) : null
 
   return (
     <div className="space-y-0">
       {/* Card principal */}
-      <div className="bg-card border border-border rounded-2xl p-5 relative overflow-hidden">
+      <div ref={cardRef} className="bg-card border border-border rounded-2xl p-5 pb-0 relative overflow-hidden scroll-mt-24">
         {/* Glow */}
         <div className="absolute -top-16 left-1/2 -translate-x-1/2 w-72 h-72 rounded-full bg-kiri-emerald/5 blur-3xl pointer-events-none" />
 
-        <h3 className="text-foreground text-lg font-bold relative">{tr("Distribución actual")}</h3>
-
-        {/* SVG Chart */}
-        <div className="relative w-full max-w-[380px] mx-auto aspect-square mt-1">
-          <svg width="100%" height="100%" viewBox={`0 0 ${size} ${size}`} className="overflow-visible">
-            {/* Guide circles */}
-            {[minLen, (minLen + maxLen) / 2, maxLen].map((r, i) => (
-              <circle key={i} cx={center} cy={center} r={r} fill="none" stroke="hsl(var(--border))" strokeWidth={1} strokeOpacity={0.3} />
-            ))}
-
-            {/* Spokes */}
-            {spokes.map((s, i) => {
-              const isHovered = hovered === i
-              const isSelected = view === i
-              const dim = (hovered !== null && !isHovered) || (view !== null && view !== 'all' && !isSelected)
-              const IconComp = resolveIcon(s.icon)
-
-              return (
-                <g
-                  key={s.id}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={tr("{0}, {1}% de {2}", [s.name, Math.round(s.ratio * 100), cop(s.limit)])}
-                  style={{ cursor: 'pointer', outline: 'none' }}
-                  onMouseEnter={() => setHovered(i)}
-                  onMouseLeave={() => setHovered(null)}
-                  onClick={() => handlePick(i)}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handlePick(i) }}
-                >
-                  <line
-                    x1={center} y1={center} x2={s.x2} y2={s.y2}
-                    stroke={s.color}
-                    strokeWidth={isHovered || isSelected ? 7 : 5}
-                    strokeLinecap="round"
-                    opacity={dim ? 0.28 : 1}
-                    strokeDasharray={s.lineLen}
-                    strokeDashoffset={mounted ? 0 : s.lineLen}
-                    style={{ transition: `stroke-dashoffset .8s cubic-bezier(.22,1,.36,1) ${i * 55}ms, stroke-width .25s ease, opacity .3s ease` }}
-                  />
-                  <circle
-                    cx={s.ix} cy={s.iy} r={isHovered || isSelected ? 18 : 15}
-                    fill="hsl(var(--card))" stroke={s.color} strokeWidth={2}
-                    opacity={mounted ? (dim ? 0.28 : 1) : 0}
-                    style={{ transition: `opacity .4s ease ${i * 55 + 300}ms` }}
-                  />
-                  <foreignObject
-                    x={s.ix - 10} y={s.iy - 10} width={20} height={20}
-                    style={{ pointerEvents: 'none', opacity: mounted ? (dim ? 0.28 : 1) : 0, transition: `opacity .4s ease ${i * 55 + 300}ms` }}
-                  >
-                    <div className="flex items-center justify-center w-full h-full">
-                      <IconComp size={12} color={s.color} />
-                    </div>
-                  </foreignObject>
-                </g>
-              )
-            })}
-
-            {/* Hub */}
-            <circle
-              cx={center} cy={center} r={hubR}
-              fill="hsl(var(--card))" stroke="#22c55e" strokeWidth={2}
-              style={{ cursor: 'pointer' }}
-              onClick={handleCenter}
-              role="button"
-              tabIndex={0}
-              aria-label={tr("Ver todas las categorías")}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleCenter() }}
-            />
-          </svg>
-
-          {/* Center text overlay */}
-          <div
-            onClick={handleCenter}
-            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-center cursor-pointer flex flex-col items-center justify-center gap-0.5"
-            style={{ width: hubR * 1.6 }}
-          >
-            {!shown ? (
-              <>
-                <span className="text-muted-foreground text-[10px]">{tr("Total gastado")}</span>
-                <span className="text-foreground text-base font-bold">{cop(total)}</span>
-                <span className="text-kiri-emerald text-xs font-semibold">{tr("{0}% usado", [pct])}</span>
-              </>
-            ) : (
-              <>
-                <span className="text-muted-foreground text-[10px]">{shown.name}</span>
-                <span className="text-foreground text-sm font-bold">{cop(shown.spent)}</span>
-                <span className="text-xs font-semibold" style={{ color: shown.color }}>{tr("{0}% del límite", [Math.round(shown.ratio * 100)])}</span>
-              </>
-            )}
-          </div>
+        <div className="relative flex items-center justify-between gap-2 min-h-[28px]">
+          {view === null ? (
+            <h3 className="text-foreground text-lg font-bold">{tr("Distribución actual")}</h3>
+          ) : (
+            <button type="button" onClick={() => enfocar(null)}
+              className="flex items-center gap-1 text-xs font-bold text-muted-foreground hover:text-foreground transition-colors">
+              <ChevronLeft size={16} />{tr("Todas las categorías")}
+            </button>
+          )}
         </div>
 
-        <p className="text-center text-muted-foreground text-xs mt-2">{tr("Toca una categoría o el centro para ver el detalle")}</p>
+        <AnimatePresence mode="wait" initial={false}>
+          {view === null ? (
+            <motion.div key="galaxia" variants={galaxia} initial="zoom" animate="visible" exit="zoom"
+              style={{ transformOrigin: `${origen.x}% ${origen.y}%` }} className="pb-5">
+              {/* SVG Chart */}
+              <div className="relative w-full max-w-[380px] mx-auto aspect-square mt-1">
+                <svg width="100%" height="100%" viewBox={`0 0 ${size} ${size}`} className="overflow-visible">
+                  {/* Guide circles */}
+                  {[minLen, (minLen + maxLen) / 2, maxLen].map((r, i) => (
+                    <circle key={i} cx={center} cy={center} r={r} fill="none" stroke="hsl(var(--border))" strokeWidth={1} strokeOpacity={0.3} />
+                  ))}
+
+                  {/* Spokes */}
+                  {spokes.map((s, i) => {
+                    const isHovered = hovered === i
+                    const dim = hovered !== null && !isHovered
+                    const IconComp = resolveIcon(s.icon)
+
+                    return (
+                      <g
+                        key={s.id}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={tr("{0}, {1}% de {2}", [s.name, Math.round(s.ratio * 100), cop(s.limit)])}
+                        style={{ cursor: 'pointer', outline: 'none' }}
+                        onMouseEnter={() => setHovered(i)}
+                        onMouseLeave={() => setHovered(null)}
+                        onClick={() => handlePick(i)}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handlePick(i) }}
+                      >
+                        <line
+                          x1={center} y1={center} x2={s.x2} y2={s.y2}
+                          stroke={s.color}
+                          strokeWidth={isHovered ? 7 : 5}
+                          strokeLinecap="round"
+                          opacity={dim ? 0.28 : 1}
+                          strokeDasharray={s.lineLen}
+                          strokeDashoffset={mounted ? 0 : s.lineLen}
+                          style={{ transition: `stroke-dashoffset .8s cubic-bezier(.22,1,.36,1) ${i * 55}ms, stroke-width .25s ease, opacity .3s ease` }}
+                        />
+                        <circle
+                          cx={s.ix} cy={s.iy} r={isHovered ? 18 : 15}
+                          fill="hsl(var(--card))" stroke={s.color} strokeWidth={2}
+                          opacity={mounted ? (dim ? 0.28 : 1) : 0}
+                          style={{ transition: `opacity .4s ease ${i * 55 + 300}ms` }}
+                        />
+                        <foreignObject
+                          x={s.ix - 10} y={s.iy - 10} width={20} height={20}
+                          style={{ pointerEvents: 'none', opacity: mounted ? (dim ? 0.28 : 1) : 0, transition: `opacity .4s ease ${i * 55 + 300}ms` }}
+                        >
+                          <div className="flex items-center justify-center w-full h-full">
+                            <IconComp size={12} color={s.color} />
+                          </div>
+                        </foreignObject>
+                      </g>
+                    )
+                  })}
+
+                  {/* Hub */}
+                  <circle
+                    cx={center} cy={center} r={hubR}
+                    fill="hsl(var(--card))" stroke="#22c55e" strokeWidth={2}
+                    style={{ cursor: 'pointer' }}
+                    onClick={handleCenter}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={tr("Ver todas las categorías")}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleCenter() }}
+                  />
+                </svg>
+
+                {/* Center text overlay */}
+                <div
+                  onClick={handleCenter}
+                  className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-center cursor-pointer flex flex-col items-center justify-center gap-0.5"
+                  style={{ width: hubR * 1.6 }}
+                >
+                  {!shown ? (
+                    <>
+                      <span className="text-muted-foreground text-[10px]">{tr("Total gastado")}</span>
+                      <span className="text-foreground text-base font-bold">{cop(total)}</span>
+                      <span className="text-kiri-emerald text-xs font-semibold">{tr("{0}% usado", [pct])}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-muted-foreground text-[10px] truncate max-w-full">{shown.name}</span>
+                      <span className="text-foreground text-sm font-bold">{cop(shown.spent)}</span>
+                      <span className="text-xs font-semibold" style={{ color: shown.color }}>{tr("{0}% del límite", [Math.round(shown.ratio * 100)])}</span>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <p className="text-center text-muted-foreground text-xs mt-2">{tr("Toca una categoría o el centro para ver el detalle")}</p>
+            </motion.div>
+          ) : (
+            <motion.div key={`foco-${view}`} className="relative"
+              initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.25 } }}
+              exit={{ opacity: 0, scale: 0.97, transition: { duration: 0.22 } }}>
+              {/* Arriba: el detalle */}
+              <motion.div className="pt-3"
+                initial={{ y: -18, opacity: 0 }} animate={{ y: 0, opacity: 1, transition: { delay: 0.12, duration: 0.4, ease: [0.22, 1, 0.36, 1] } }}>
+                {renderDetalle?.(view === 'all' ? { type: 'all' } : { type: 'category', index: view }, i => enfocar(i))}
+              </motion.div>
+
+              {/* Los otros planetas, para saltar de uno a otro sin volver */}
+              <motion.div className="flex items-center justify-center gap-2 flex-wrap pt-5 pb-3"
+                initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.3 } }}>
+                {spokes.map((s, i) => {
+                  const Icon = resolveIcon(s.icon)
+                  const activo = view === i
+                  return (
+                    <button key={s.id} type="button" onClick={() => enfocar(i)} aria-label={s.name} title={s.name}
+                      className={cn("h-8 w-8 rounded-full flex items-center justify-center border-2 transition-all",
+                        activo ? "scale-110 shadow-md" : "opacity-60 hover:opacity-100")}
+                      style={{ borderColor: s.color, background: activo ? `${s.color}22` : 'hsl(var(--card))' }}>
+                      <Icon size={13} color={s.color} />
+                    </button>
+                  )
+                })}
+              </motion.div>
+
+              {/* Abajo: media bolita con el planeta (o el sol) en primer plano; tocarla vuelve a la galaxia */}
+              <motion.button type="button" onClick={() => enfocar(null)} aria-label={tr("Volver a todas las categorías")}
+                className="relative mx-auto block w-[230px] h-[115px] rounded-t-full overflow-hidden"
+                style={{
+                  background: foco ? `radial-gradient(circle at 50% 100%, ${foco.color}33, ${foco.color}10 60%, transparent 75%)` : 'radial-gradient(circle at 50% 100%, #22c55e33, #22c55e10 60%, transparent 75%)',
+                  borderTop: `3px solid ${foco ? foco.color : '#22c55e'}`, borderLeft: `3px solid ${foco ? foco.color : '#22c55e'}`, borderRight: `3px solid ${foco ? foco.color : '#22c55e'}`,
+                }}
+                initial={{ y: 120, scale: 0.6 }} animate={{ y: 0, scale: 1, transition: { type: 'spring', stiffness: 170, damping: 20, delay: 0.05 } }}>
+                <span className="absolute inset-x-0 top-5 flex flex-col items-center gap-0.5 text-center px-6">
+                  {foco && FocoIcon ? (
+                    <>
+                      <FocoIcon size={18} color={foco.color} />
+                      <span className="text-xs font-bold text-foreground truncate max-w-full">{foco.name}</span>
+                      <span className="text-base font-black text-foreground leading-tight">{cop(foco.spent)}</span>
+                      <span className="text-[11px] font-semibold" style={{ color: foco.color }}>{tr("{0}% del límite", [Math.round(foco.ratio * 100)])}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-[10px] text-muted-foreground mt-1">{tr("Total gastado")}</span>
+                      <span className="text-base font-black text-foreground leading-tight">{cop(total)}</span>
+                      <span className="text-[11px] font-semibold text-kiri-emerald">{tr("{0}% usado", [pct])}</span>
+                    </>
+                  )}
+                </span>
+              </motion.button>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </div>
   )

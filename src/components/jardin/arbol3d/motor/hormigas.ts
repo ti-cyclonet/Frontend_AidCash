@@ -4,6 +4,7 @@ import type { AspectoHormiguero } from "./especies"
 import type { Isla } from "./isla"
 import { Hgt, HILL_XZ } from "./terreno"
 import { backOut, clamp, hash3, lerp, rng, smooth, vnoise } from "./utilidades"
+import { objetoParaGasto } from "@/lib/hormiga"
 
 /** Hormiguero, hormigas de plastilina y lo que cargan por cada gasto hormiga. */
 
@@ -82,20 +83,8 @@ const ITEMS: Record<string, () => THREE.Group> = {
   },
 }
 
-const norm = (s: string) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
 /** Qué objeto carga la hormiga según el nombre del gasto. */
-export function objetoParaGasto(nombre: string) {
-  const n = norm(nombre), has = (l: string[]) => l.some(k => new RegExp("(^|[^a-z])" + k).test(n))
-  if (has(["domicilio", "rappi", "ifood", "uber eats", "didi food"])) return "domicilio"
-  if (has(["cafe", "tinto", "starbucks", "capuchino", "latte", "espresso", "juan valdez"])) return "cafe"
-  if (has(["pizza"])) return "pizza"
-  if (has(["hamburguesa", "almuerzo", "desayuno", "perro", "sandwich", "arepa", "empanada", "comida", "bunuelo"])) return "hamburguesa"
-  if (has(["uber", "indriver", "in driver", "didi", "cabify", "picap", "taxi", "bus", "transmilenio", "metro", "pasaje", "parqueadero", "peaje", "gasolina"])) return "carro"
-  if (has(["gaseosa", "jugo", "cerveza", "trago", "agua", "bebida", "coca"])) return "gaseosa"
-  if (has(["helado", "postre", "dulce", "chocolate", "galleta", "chicle", "golosina", "snack", "papas", "antojo"])) return "helado"
-  if (has(["cine", "boleta", "cover", "netflix", "spotify", "juego"])) return "boleta"
-  return "domicilio"
-}
+export { objetoParaGasto }
 
 export interface OpcionesHormigas {
   formatear: (monto: number) => string

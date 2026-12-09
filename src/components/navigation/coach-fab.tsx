@@ -140,7 +140,7 @@ export function CoachFab() {
   const router = useRouter()
   const pathname = usePathname()
   const { income, ingresoPeriodo, incomeFrequency, diasCobro, formatAmount, user } = useAppContext()
-  const { debts, fixedExpenses, extraIncomes, prestamosQueDebo } = useFinanceData()
+  const { debts, fixedExpenses, extraIncomes, pagosSocialesQueDebo: prestamosQueDebo } = useFinanceData()
   const { ejecutar } = useEjecutarAcciones()
 
   const [isOpen, setIsOpen] = useState(false)

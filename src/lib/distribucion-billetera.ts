@@ -49,8 +49,13 @@ function ahorroSugerido(saldo: number, obligaciones: number): number {
  * baja y se volvía a pedir un % del saldo nuevo. Con la meta cumplida el
  * bolsillo de ahorro queda en 0 y todo lo demás va a gasto libre. Misma regla
  * que el plan semanal (Backend lib/plan-semanal.ts → disponibleParaGastar).
+ *
+ * `metaIngresos` (GET /users/wallet → metaAhorroIngresos) = suma del ahorro
+ * sugerido de cada ingreso del periodo. Si ya se cumplió la meta y luego se
+ * gastó, la fórmula sobre el saldo daba 0 aunque entrara plata nueva: con la
+ * suma por ingreso, cada ingreso vuelve a pedir su parte.
  */
-export function calcularDistribucionReal(realIncome: number, realObligations: number, yaAhorrado = 0): DistribucionReal {
+export function calcularDistribucionReal(realIncome: number, realObligations: number, yaAhorrado = 0, metaIngresos = 0): DistribucionReal {
   // Sin saldo real → todo en 0, solo obligaciones muestra lo pendiente
   if (realIncome <= 0) return { obligationsPct: 0, savingsPct: 0, freePct: 0, debtCapPct: 0, obligationsAmount: realObligations, savingsAmount: 0, freeAmount: 0, debtCapAmount: 0, isOverloaded: realObligations > 0, isTight: false }
 
@@ -65,7 +70,7 @@ export function calcularDistribucionReal(realIncome: number, realObligations: nu
 
   // Lo que FALTA ahorrar del periodo
   const ahorrado = Math.max(0, yaAhorrado)
-  const metaAhorro = ahorroSugerido(realIncome + ahorrado, realObligations)
+  const metaAhorro = Math.max(ahorroSugerido(realIncome + ahorrado, realObligations), Math.max(0, metaIngresos))
   const savingsAmount = Math.min(Math.max(0, metaAhorro - ahorrado), remanente)
   const savingsPct = (savingsAmount / realIncome) * 100
 

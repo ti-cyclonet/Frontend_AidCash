@@ -422,7 +422,7 @@ export default function JardinPage() {
           : tr("El chanchito tiene hambre: registra tu primer ahorro del mes"))
         break
       case "gnomo":
-        decirIsla(f.racha > 0 ? tr("Llevas {0} días de racha. ¡No la rompas!", [f.racha]) : tr("Tu racha está en cero. Registra algo hoy para despertar a Don Gnomo"))
+        decirIsla(f.racha > 0 ? tr("Llevas {0} días de racha. ¡No la rompas!", [f.racha]) : tr("Tu racha está en cero. Entra cada día para despertar a Don Gnomo"))
         break
       case "pajaros":
         decirIsla(tr("Los pájaros cantan cada vez que registras un ingreso"))

@@ -234,10 +234,12 @@ export function BilleteraTab() {
   // Lo ahorrado en el periodo solo lo trae GET /users/wallet (las otras respuestas
   // traen la billetera sin ese dato), así que se guarda aparte.
   const [ahorradoPeriodo, setAhorradoPeriodo] = useState(0)
+  const [metaAhorroIngresos, setMetaAhorroIngresos] = useState(0)
   const cargarWallet = () => userApi.getWallet().then(({ data }) => {
     if (!data) return
     setWallet(data.wallet)
     setAhorradoPeriodo(data.wallet.ahorradoPeriodo ?? 0)
+    setMetaAhorroIngresos(data.wallet.metaAhorroIngresos ?? 0)
   })
   useEffect(() => { cargarWallet() }, [])
 
@@ -310,9 +312,12 @@ export function BilleteraTab() {
     const descripcion = tipo !== 'extra' ? undefined
       : extraSubMode === 'variado' ? extraDesc
       : extraIncomes.filter(x => selectedExtras.includes(x.id)).map(x => x.nombre).join(', ')
-    const { data } = await userApi.walletIncome(Number(monto), tipo, descripcion)
+    const { data } = await userApi.walletIncome(Number(monto), tipo, descripcion, { obligaciones: displayObligationsTotal })
     if (data) {
       setWallet(data.wallet)
+      // Cada ingreso pide su parte de ahorro: la meta sube aunque ya hubiera ahorrado
+      if (data.wallet.ahorradoPeriodo != null) setAhorradoPeriodo(data.wallet.ahorradoPeriodo)
+      if (data.wallet.metaAhorroIngresos != null) setMetaAhorroIngresos(data.wallet.metaAhorroIngresos)
       if (tipo === 'salario') {
         const label = getIncomeQuincenaLabel(incomeFrequency, diasCobro)
         if (label) addNotification(SOCKET_EVENTS.ALERT_PERIOD_ASSIGNED, { message: label, action: "info" })
@@ -403,7 +408,7 @@ export function BilleteraTab() {
 
   // Calcular distribución real basada en lo que HAY disponible
   // Mismo cálculo que usan "Me deben" y Presupuesto (ver lib/distribucion-billetera.ts).
-  const realAllocation = useMemo(() => calcularDistribucionReal(realIncome, realObligations, ahorradoPeriodo), [realIncome, realObligations, ahorradoPeriodo])
+  const realAllocation = useMemo(() => calcularDistribucionReal(realIncome, realObligations, ahorradoPeriodo, metaAhorroIngresos), [realIncome, realObligations, ahorradoPeriodo, metaAhorroIngresos])
 
   const pocketValues: Record<string, number> = {
     ahorro: Math.round(realAllocation.savingsAmount),

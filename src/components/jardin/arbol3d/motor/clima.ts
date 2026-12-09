@@ -3,14 +3,18 @@ import { lerp, rng, smooth, type Rng } from "./utilidades"
 
 /** Clima del jardín: nubes tocables, presets de cielo/luz, lluvia y rayos. */
 
-export type ClimaWX = "clear" | "rain" | "storm"
+export type ClimaWX = "clear" | "cloudy" | "rain" | "storm"
 
 interface PresetWX { top: string; bottom: string; cloud: string; sunCol: string; sun: number; hemi: number; wind: number; rain: number; glow: number; cover: number }
 const BASE: Record<ClimaWX, PresetWX> = {
   clear: { top: "#4a9bd4", bottom: "#d6ecee", cloud: "#ffffff", sunCol: "#fff0d2", sun: 1.05, hemi: .7, wind: .35, rain: 0, glow: 1, cover: 0 },
+  /* obligaciones por vencer: sigue siendo de día y con sol, pero con nubes
+     grises que "quieren llover" (sin lluvia); tocarlas muestra cuáles son */
+  cloudy: { top: "#5e9cc8", bottom: "#d0e0e6", cloud: "#9ba7af", sunCol: "#fff0d6", sun: .95, hemi: .74, wind: .55, rain: 0, glow: .7, cover: .42 },
   rain: { top: "#76909f", bottom: "#b6c6cb", cloud: "#aab6bc", sunCol: "#dfe7ee", sun: .32, hemi: .6, wind: .8, rain: .65, glow: .08, cover: .75 },
-  /* más clara que en el prototipo: con la tormenta el árbol tiene que seguir viéndose */
-  storm: { top: "#3c4c5a", bottom: "#76868f", cloud: "#59626b", sunCol: "#c9d4e0", sun: .42, hemi: .82, wind: 1.9, rain: .85, glow: 0, cover: 1 },
+  /* solo con obligaciones vencidas. Más clara que antes: en el celular se veía
+     casi negra y no se apreciaba el paisaje; el árbol tiene que seguir viéndose */
+  storm: { top: "#5a6d7e", bottom: "#a3b1b9", cloud: "#6f7a84", sunCol: "#dbe4ee", sun: .62, hemi: 1.02, wind: 1.6, rain: .7, glow: 0, cover: 1 },
 }
 export interface WXColores { cTop: THREE.Color; cBot: THREE.Color; cCloud: THREE.Color; cSun: THREE.Color; sun: number; hemi: number; wind: number; rain: number; glow: number; cover: number }
 export const WX = Object.fromEntries((Object.keys(BASE) as ClimaWX[]).map(k => {

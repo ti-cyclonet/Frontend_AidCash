@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Heart, Home, HandHeart, Search, Check, ChevronLeft, UserPlus } from "lucide-react"
+import { Heart, Home, HandHeart, Search, Check, ChevronLeft, UserPlus, Send } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -19,7 +19,7 @@ const TYPE_META: Record<ConnectionRole, { label: string; color: string; icon: ty
 }
 
 type Method = "username" | "correo"
-type Step = "type" | "search" | "sent"
+type Step = "type" | "search" | "sent" | "solo"
 
 interface AddConnectionModalProps {
   open: boolean
@@ -90,6 +90,19 @@ export function AddConnectionModal({ open, onClose, onInvited }: AddConnectionMo
                   </div>
                 </button>
               ))}
+              {/* Invitarlo a Kiri sin agregarlo a tu Social */}
+              <button
+                onClick={() => setStep("solo")}
+                className="flex items-center gap-3 text-left border border-dashed border-border rounded-2xl px-3.5 py-3 hover:bg-muted/50 transition-colors"
+              >
+                <div className="h-9 w-9 rounded-xl flex items-center justify-center shrink-0 border text-kiri-emerald border-kiri-emerald/40 bg-kiri-emerald/5">
+                  <Send className="h-4 w-4" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold">{tr("Solo invitar a Kiri")}</p>
+                  <p className="text-[10.5px] text-muted-foreground leading-snug">{tr("Le llega tu enlace, pero no aparece en tu Social")}</p>
+                </div>
+              </button>
             </div>
           </>
         )}
@@ -160,6 +173,21 @@ export function AddConnectionModal({ open, onClose, onInvited }: AddConnectionMo
               <p className="text-xs font-bold">{tr("¿Todavía no usa Kiri? Envíale tu enlace")}</p>
               <InviteLinkPanel role={role} compact />
             </div>
+          </>
+        )}
+
+        {step === "solo" && (
+          <>
+            <button
+              onClick={() => setStep("type")}
+              className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mb-1"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />{" "}{tr("Volver")}</button>
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2"><Send className="h-5 w-5 text-kiri-emerald" />{" "}{tr("Invitar a Kiri")}</DialogTitle>
+              <DialogDescription>{tr("Si cambias de idea, escoge cómo quieres que quede en tu Social.")}</DialogDescription>
+            </DialogHeader>
+            <InviteLinkPanel conectar={false} />
           </>
         )}
 

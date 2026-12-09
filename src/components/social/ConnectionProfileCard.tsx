@@ -6,15 +6,17 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import {
   X, PiggyBank, Coins, Loader2, ChevronRight, 
-  Heart, Users, Home, Sparkles, ArrowRightLeft, Check, Gift,
+  Heart, Users, Home, Sparkles, ArrowRightLeft, Check, Gift, Droplet, Eye,
 } from "lucide-react"
+import { useRouter } from "next/navigation"
+import { VistaArbol, nivelDe, colorSalud } from "@/components/social/NeighborGardens"
 import { RegalarCofre } from "@/components/jardin/tienda/RegalarCofre"
 import { cn } from "@/lib/utils"
 import { connectionsApi } from "@/lib/api-client"
 import { useAppContext } from "@/lib/app-context"
 import { useToast } from "@/hooks/use-toast"
 import { UserAvatar } from "@/components/social/UserAvatar"
-import type { ConnectionSharedResponse, ConnectionRole } from "@/lib/types"
+import type { ConnectionSharedResponse, ConnectionRole, FriendGardenEntry } from "@/lib/types"
 import { tr, localeFecha } from "@/lib/i18n"
 
 const ROLE_LABEL: Record<ConnectionRole, string> = { FRIEND: tr("Amigo"), FAMILY: tr("Familia"), PARTNER: tr("Pareja") }
@@ -77,10 +79,15 @@ interface Props {
   /** Se llama después de pedir/responder un cambio de rol, para que la lista
    * de conexiones que abrió esta tarjeta también se refresque. */
   onChanged?: () => void
+  /** Su jardín (de "Jardines vecinos"), para la vista previa de su árbol */
+  jardin?: FriendGardenEntry | null
+  onRegar?: (connectionId: string) => Promise<number | null>
 }
 
-export function ConnectionProfileCard({ connectionId, myId, open, onClose, onChanged }: Props) {
+export function ConnectionProfileCard({ connectionId, myId, open, onClose, onChanged, jardin, onRegar }: Props) {
   const { formatAmount } = useAppContext()
+  const router = useRouter()
+  const [regando, setRegando] = useState(false)
   const { toast } = useToast()
   const [loading, setLoading] = useState(true)
   const [updatingRole, setUpdatingRole] = useState(false)
@@ -276,100 +283,62 @@ export function ConnectionProfileCard({ connectionId, myId, open, onClose, onCha
             </CardContent>
           </Card>
 
-          {/* Bolsillos + Préstamos (2 columnas) */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Bolsillos compartidos */}
-            <Card className="border-none bg-card rounded-2xl shadow-sm">
-              <CardContent className="p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <PiggyBank className={cn("h-4 w-4", t.text)} />
-                    <span className="text-sm font-bold">{tr("Ahorros compartidos")}</span>
-                    <span className={cn("text-[8px] font-bold px-1.5 py-0.5 rounded-full", t.softBg, t.text)}>{data.pockets.length}</span>
-                  </div>
-                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+          {/* Lo que comparten: solo cuántos hay; el detalle vive en su pestaña */}
+          {(() => {
+            const prestamosActivos = data.loans.filter(l => l.status !== "PAID" && l.status !== "REJECTED").length
+            const ir = (href: string) => { onClose(); router.push(href) }
+            const items = [
+              { icon: PiggyBank, label: tr("Ahorros"), n: data.pockets.length, href: "/social?tab=pockets", color: t.text },
+              { icon: Coins, label: tr("Préstamos"), n: prestamosActivos, href: `/social?tab=loans&persona=${data.peer.id}`, color: "text-amber-500" },
+            ]
+            return (
+              <div className="grid grid-cols-2 gap-2">
+                {items.map(it => (
+                  <button key={it.label} type="button" onClick={() => ir(it.href)}
+                    className="flex items-center gap-2 rounded-2xl bg-muted/40 hover:bg-muted/60 px-3 py-3 text-left transition-colors">
+                    <it.icon className={cn("h-4 w-4 shrink-0", it.color)} />
+                    <span className={cn("text-base font-black tabular-nums leading-none", it.color)}>{it.n}</span>
+                    <span className="flex-1 min-w-0 text-xs font-bold">{it.label}</span>
+                    <ChevronRight className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                  </button>
+                ))}
+              </div>
+            )
+          })()}
+
+          {/* Su árbol (vista previa, solo para mirar) */}
+          {jardin && (
+            <Card className="border-none bg-card rounded-2xl shadow-sm overflow-hidden">
+              <CardContent className="p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-bold">{tr("El árbol de {0}", [data.peer.nombre.split(" ")[0]])}</p>
+                  <span className="text-[10px] text-muted-foreground flex items-center gap-1"><Eye className="h-3 w-3" />{tr("Solo para mirar")}</span>
                 </div>
-                <p className="text-[9px] text-muted-foreground">{tr("Metas que construyen juntos")}</p>
-
-                {data.pockets.length === 0 ? (
-                  <p className="text-[10px] text-muted-foreground text-center py-3">{tr("Sin ahorros compartidos aún")}</p>
-                ) : (
-                  <div className="space-y-3">
-                    {data.pockets.slice(0, 2).map(p => {
-                      const pct = p.meta > 0 ? Math.round((p.balance / p.meta) * 100) : 0
-                      return (
-                        <div key={p.id} className="space-y-1">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold">{p.nombre}</span>
-                            <span className={cn("text-[10px] font-bold", t.text)}>{pct}%</span>
-                          </div>
-                          <div className="h-2 rounded-full bg-muted/30 overflow-hidden">
-                            <div className={cn("h-full rounded-full transition-all", t.barra)} style={{ width: `${Math.min(pct, 100)}%` }} />
-                          </div>
-                          <p className="text-[8px] text-muted-foreground">{formatAmount(p.balance)} / {formatAmount(p.meta)}</p>
-                        </div>
-                      )
-                    })}
+                <VistaArbol f={jardin} grande />
+                <div className="flex items-center gap-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-bold truncate">{tr("Nivel {0} · {1}", [Math.max(1, jardin.nivel ?? 1), nivelDe(jardin.nivel).nombre])}</p>
+                    <div className="mt-1 h-1.5 rounded-full bg-muted overflow-hidden">
+                      <div className={cn("h-full rounded-full", colorSalud(jardin.health))} style={{ width: `${Math.max(4, jardin.health)}%` }} />
+                    </div>
+                    <p className="text-[9px] text-muted-foreground mt-0.5">{tr("Salud {0}%", [jardin.health])}</p>
                   </div>
-                )}
-
-                {data.pockets.length > 0 && (
-                  <button className={cn("w-full text-center text-[10px] font-bold hover:underline pt-1", t.text)}>{tr("Ver todos los ahorros")}</button>
-                )}
+                  {onRegar && (
+                    <Button size="sm" disabled={jardin.wateredByMeToday || regando}
+                      onClick={async () => {
+                        setRegando(true)
+                        const xp = await onRegar(jardin.connectionId)
+                        setRegando(false)
+                        if (xp != null) toast({ title: tr("Le diste +{0} XP al árbol de {1}", [xp, data.peer.nombre]) })
+                      }}
+                      className="gap-1 rounded-lg font-bold bg-emerald-500 hover:bg-emerald-600 text-white disabled:bg-transparent disabled:text-muted-foreground disabled:border disabled:border-border h-8 text-[11px] shrink-0">
+                      <Droplet className="h-3 w-3" /> {jardin.wateredByMeToday ? tr("Regado hoy") : regando ? "..." : tr("Regar")}
+                    </Button>
+                  )}
+                </div>
               </CardContent>
             </Card>
-
-            {/* Préstamos */}
-            <Card className="border-none bg-card rounded-2xl shadow-sm">
-              <CardContent className="p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Coins className="h-4 w-4 text-amber-500" />
-                    <span className="text-sm font-bold">{tr("Préstamos entre ustedes")}</span>
-                    <span className="text-[8px] font-bold bg-amber-500/10 text-amber-500 px-1.5 py-0.5 rounded-full">{data.loans.length}</span>
-                  </div>
-                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                </div>
-                <p className="text-[9px] text-muted-foreground">{tr("Control de préstamos y pagos")}</p>
-
-                {data.loans.length === 0 ? (
-                  <p className="text-[10px] text-muted-foreground text-center py-3">{tr("Sin préstamos activos")}</p>
-                ) : (
-                  <div className="space-y-3">
-                    {data.loans.slice(0, 2).map(l => {
-                      const isPaid = l.status === 'PAID'
-                      const pct = l.amount > 0 ? Math.round(((l.amount - l.remainingAmount) / l.amount) * 100) : 0
-                      const paid = l.amount - l.remainingAmount
-                      return (
-                        <div key={l.id} className="space-y-1.5">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold truncate flex-1">{l.descripcion || tr("Préstamo")}</span>
-                            <span className={cn("text-[8px] font-bold px-1.5 py-0.5 rounded-full",
-                              isPaid ? "bg-kiri-emerald/10 text-kiri-emerald" : "bg-amber-500/10 text-amber-500"
-                            )}>
-                              {isPaid ? tr("Pagado") : tr("Activo")}
-                            </span>
-                          </div>
-                          <p className="text-sm font-black">{formatAmount(l.amount)}</p>
-                          <div className="h-1.5 rounded-full bg-muted/30 overflow-hidden">
-                            <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, backgroundColor: isPaid ? "#10b981" : "#f59e0b" }} />
-                          </div>
-                          <div className="flex justify-between text-[8px] text-muted-foreground">
-                            <span>{tr("Pagado: {0}", [formatAmount(paid)])}</span>
-                            <span>{tr("Falta: {0}", [formatAmount(l.remainingAmount)])}</span>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-
-                {data.loans.length > 0 && (
-                  <button className="w-full text-center text-[10px] font-bold text-amber-500 hover:underline pt-1">{tr("Ver todos los préstamos")}</button>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+          )}
 
           {/* Creciendo juntos — con datos reales y recomendaciones */}
           <Card className={cn("bg-gradient-to-r rounded-2xl shadow-sm border", t.creciendo)}>

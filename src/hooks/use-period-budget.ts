@@ -1,11 +1,12 @@
 "use client"
 
-import { useMemo } from "react"
+import { useEffect, useMemo } from "react"
 import { useAppContext } from "@/lib/app-context"
 import { useFinanceData } from "@/hooks/use-finance-data"
 import { calculateBudgetAllocation } from "@/lib/budget-logic"
 import { getPeriodData, PeriodInfo } from "@/lib/period-filter"
 import { BudgetAllocation } from "@/lib/types"
+import { guardarObligacionesPendientes } from "@/lib/obligaciones-actuales"
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════════
@@ -54,7 +55,7 @@ export interface PeriodBudgetResult {
 
 export function usePeriodBudget(): PeriodBudgetResult {
   const { income, ingresoPeriodo, incomeFrequency, diasCobro } = useAppContext()
-  const { debts, fixedExpenses, extraIncomes, prestamosQueDebo } = useFinanceData()
+  const { debts, fixedExpenses, extraIncomes, pagosSocialesQueDebo: prestamosQueDebo } = useFinanceData()
 
   const totalExtraIncome = useMemo(
     () => extraIncomes.reduce((acc, e) => acc + e.monto, 0),
@@ -70,6 +71,9 @@ export function usePeriodBudget(): PeriodBudgetResult {
     () => getPeriodData(income, totalExtraIncome, debts, fixedExpenses, incomeFrequency, diasCobro, ingresoPeriodo, prestamosQueDebo),
     [income, ingresoPeriodo, totalExtraIncome, debts, fixedExpenses, incomeFrequency, diasCobro, prestamosQueDebo]
   )
+
+  // Para registrar ingresos desde fuera de un componente (ver lib/obligaciones-actuales.ts)
+  useEffect(() => { guardarObligacionesPendientes(periodData.totalObligations) }, [periodData.totalObligations])
 
   // ═══ PASO 2: "El Cerebro" calcula la distribución con datos dinámicos ═══
   // ingresoDelPeriodo = effectiveIncome (ya ajustado por frecuencia)

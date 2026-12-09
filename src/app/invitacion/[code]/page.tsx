@@ -71,8 +71,12 @@ export default function InvitacionPage() {
               <UserAvatar nombre={info.inviter.nombre} avatarUrl={info.inviter.avatarUrl} className="h-20 w-20 mx-auto ring-4 ring-kiri-emerald/20" fallbackClassName="text-xl" />
               <div className="space-y-1">
                 <h2 className="text-2xl font-black">{tr("{0} te invitó a Kiri 🌱", [nombre])}</h2>
-                <p className="text-sm text-muted-foreground">{tr("Organiza tu plata, ahorra y cuida tu jardín financiero. Quedarán conectados como")}{" "}<strong className="text-foreground">{ROLE_TEXTO[info.role]}</strong>.
-                </p>
+                {info.conectar === false ? (
+                  <p className="text-sm text-muted-foreground">{tr("Organiza tu plata, ahorra y cuida tu jardín financiero.")}</p>
+                ) : (
+                  <p className="text-sm text-muted-foreground">{tr("Organiza tu plata, ahorra y cuida tu jardín financiero. Quedarán conectados como")}{" "}<strong className="text-foreground">{ROLE_TEXTO[info.role]}</strong>.
+                  </p>
+                )}
               </div>
               {!user && !propio && (
                 <div className="rounded-2xl border border-amber-400/50 bg-amber-400/10 px-4 py-3 text-left flex items-center gap-3">
@@ -89,6 +93,8 @@ export default function InvitacionPage() {
                 </div>
               ) : propio ? (
                 <p className="text-sm text-muted-foreground">{tr("Este es tu propio enlace. Compártelo con quien quieras invitar.")}</p>
+              ) : user && info.conectar === false ? (
+                <Button onClick={() => router.push("/dashboard")} className="w-full h-12 rounded-2xl bg-kiri-emerald hover:bg-kiri-emerald/90 text-white font-bold">{tr("Ir a Kiri")}</Button>
               ) : user ? (
                 <div className="space-y-2">
                   <Button onClick={aceptar} disabled={aceptando} className="w-full h-12 rounded-2xl bg-kiri-emerald hover:bg-kiri-emerald/90 text-white font-bold">

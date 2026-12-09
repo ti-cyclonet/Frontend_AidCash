@@ -43,7 +43,7 @@ export function GrupoDePersona({ persona, resumen, detalle, abierto, onToggle, c
   children: ReactNode
 }) {
   return (
-    <Card className="border-none bg-card rounded-3xl shadow-sm overflow-hidden">
+    <Card id={`social-persona-${persona.id}`} className="border-none bg-card rounded-3xl shadow-sm overflow-hidden scroll-mt-24">
       <CardContent className="p-0">
         <button type="button" onClick={onToggle} aria-expanded={abierto}
           className="w-full p-4 flex items-center gap-3 text-left hover:bg-muted/30 transition-colors">
@@ -104,4 +104,19 @@ export function useEnfocar(focoId: string | null | undefined, listo: boolean, pe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focoId, listo])
   return resaltado
+}
+
+/**
+ * Llega con una persona (`/social?tab=loans&persona=...`, desde Obligaciones):
+ * cuando ya cargó la lista abre el grupo de esa persona y lo lleva a la vista.
+ */
+export function useEnfocarPersona(personaId: string | null | undefined, listo: boolean, abrir: (personaId: string) => void) {
+  const hecho = useRef<string | null>(null)
+  useEffect(() => {
+    if (!personaId || !listo || hecho.current === personaId) return
+    hecho.current = personaId
+    abrir(personaId)
+    window.setTimeout(() => document.getElementById(`social-persona-${personaId}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 250)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [personaId, listo])
 }
