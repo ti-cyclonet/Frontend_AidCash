@@ -187,6 +187,11 @@ export default function MiPlanPage() {
   const cambioPendiente = factonet?.cambioPlan
   const factura = factonet?.facturaPendiente
   const mostrarFactonet = tienePlanPago || !!cambioPendiente || !!factura
+  // Sin doble cobro: quien paga su plan con la tienda del celular no contrata
+  // otro por la web (el backend también lo frena), y quien lo paga con su
+  // contrato no compra otro en la tienda. En la app el texto es neutro (Apple 3.1.1).
+  const pagaConTienda = plan?.fuente === "tienda"
+  const pagaConContrato = (plan?.fuente === "contrato" && !!plan?.isBillable) || (esPrestado && !!plan?.tierContrato)
 
   const abrirFactonet = () => { if (factonet?.url) window.open(factonet.url, "_blank", "noopener") }
   // Directo al pago de la factura (FactoNet la abre al entrar; con PSE, tarjeta o Nequi si está el pago en línea)
@@ -448,6 +453,10 @@ export default function MiPlanPage() {
                     <p className="text-[11px] text-muted-foreground text-center">{tr("Ya no hay plan gratis: elige KIRI BÁSICO, PLUS o PRO.")}</p>
                   ) : tierDe(nombre) === "FREE" && tienePlanPago ? (
                     <p className="text-[11px] text-muted-foreground text-center">{tr("Para bajarte a KIRI BÁSICO, escríbenos desde Perfil → Soporte.")}</p>
+                  ) : nativo && pagaConContrato ? (
+                    <p className="text-[11px] text-muted-foreground text-center">{tr("Tu plan ya está activo en tu cuenta. Para cambiarlo, escríbenos desde Perfil → Soporte.")}</p>
+                  ) : !nativo && pagaConTienda ? (
+                    <p className="text-[11px] text-muted-foreground text-center">{tr("Tu plan se paga con la tienda de tu celular: cámbialo desde la app de Kiri en tu celular.")}</p>
                   ) : nativo ? (
                     comprasDisponibles() && tierTienda(p) ? (
                       <Button onClick={() => suscribirConTienda(p)} disabled={enviando} className={cn("w-full gap-2", p.isHighlighted && "bg-amber-500 hover:bg-amber-600 text-white")}>

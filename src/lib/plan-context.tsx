@@ -16,8 +16,8 @@ import { tr } from "@/lib/i18n"
 
 /** "FREE" es KIRI BÁSICO (desde 2026-12-10 no hay plan gratis; la clave se conserva) */
 export type PlanTier = "FREE" | "PLUS" | "PRO"
-/** De dónde sale el plan: contrato pagado, gratis, prestado (prueba de invitado o meses ganados invitando), acceso interno o sin conexión con Authoriza. */
-export type PlanFuente = "contrato" | "gratis" | "prueba" | "acceso" | "sin_conexion"
+/** De dónde sale el plan: contrato pagado, suscripción de la tienda del celular, gratis, prestado (prueba de invitado o meses ganados invitando), acceso interno o sin conexión con Authoriza. */
+export type PlanFuente = "contrato" | "tienda" | "gratis" | "prueba" | "acceso" | "sin_conexion"
 
 export interface PlanData {
   planName: string

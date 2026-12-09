@@ -8,17 +8,37 @@
  *
  * En la app de las tiendas no se enlaza a FactoNet (allá se compra con la
  * tienda, regla 3.1.1 de Apple): las facturas se ven pero sin botón de pago.
+ *
+ * También salen los pagos hechos con App Store o Google Play (registrados en
+ * Authoriza): esos los cobra y los factura Apple o Google, así que su recibo
+ * dice dónde se pagó y dónde se administra la suscripción.
  */
 import { useEffect, useState } from "react"
-import { ChevronRight, ExternalLink, FileText, LogIn, Receipt, RefreshCw, Sprout } from "lucide-react"
+import { ChevronRight, Coins, ExternalLink, FileText, LogIn, Receipt, RefreshCw, Smartphone, Sprout } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
-import { planApi, type EstadoFacturaKiri, type FacturaKiri } from "@/lib/api-client"
+import { planApi, type EstadoFacturaKiri, type FacturaKiri, type PagoTiendaKiri } from "@/lib/api-client"
 import { tr, localeFecha } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 const formatCOP = (value: number) =>
   new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(Math.round(value))
+
+/** Valor en la moneda en que pagó en la tienda (casi siempre pesos) */
+const formatMoneda = (value: number, moneda?: string | null) => {
+  const m = moneda || "COP"
+  try {
+    return new Intl.NumberFormat("es-CO", { style: "currency", currency: m, maximumFractionDigits: m === "COP" ? 0 : 2 }).format(value)
+  } catch {
+    return `${m} ${value}`
+  }
+}
+
+/** Fecha de un instante (ISO completo), no de un día suelto */
+const fechaDe = (iso?: string | null, opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" }) =>
+  iso ? new Date(iso).toLocaleDateString(localeFecha(), opts) : null
+
+const nombreTienda = (p: PagoTiendaKiri) => p.tienda === "app_store" ? "App Store" : p.tienda === "play_store" ? "Google Play" : tr("la tienda")
 
 const fecha = (f?: string | null, opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" }) =>
   f ? new Date(`${f}T12:00:00`).toLocaleDateString(localeFecha(), opts) : null
@@ -187,6 +207,81 @@ function VistaFactura({ f, nativo }: { f: FacturaKiri; nativo: boolean }) {
   )
 }
 
+/** Recibo de un pago con la tienda (lo cobró y lo facturó Apple o Google) */
+function VistaPagoTienda({ p }: { p: PagoTiendaKiri }) {
+  const reembolsado = p.estado === "reembolsado"
+  const largo: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", year: "numeric" }
+  const renovacion = p.tipo !== "suscripcion" || reembolsado || !p.hasta ? null
+    : p.renovacion === "activa" ? tr("Se renueva sola el {0}", [fechaDe(p.hasta, largo)])
+    : p.renovacion === "cancelada" ? tr("Cancelaste la renovación: tu plan sigue hasta el {0}", [fechaDe(p.hasta, largo)])
+    : p.renovacion === "vencida" ? tr("Terminó el {0}", [fechaDe(p.hasta, largo)])
+    : p.renovacion === "renovada" ? tr("Cubrió hasta el {0} y luego se renovó", [fechaDe(p.hasta, largo)])
+    : null
+  const nota = p.tienda === "app_store"
+    ? tr("Apple cobró este pago y te envió el recibo al correo de tu cuenta de Apple. Tu suscripción se administra o se cancela en Ajustes → tu nombre → Suscripciones.")
+    : p.tienda === "play_store"
+      ? tr("Google Play cobró este pago y te envió el recibo al correo de tu cuenta de Google. Tu suscripción se administra o se cancela en Google Play → Pagos y suscripciones.")
+      : tr("La tienda de tu celular cobró este pago y te envió el recibo.")
+
+  return (
+    <div className="overflow-hidden rounded-3xl border border-border bg-card">
+      <div className="relative bg-gradient-to-br from-kiri-emerald to-kiri-forest px-5 pt-5 pb-6 text-white">
+        <div className="pointer-events-none absolute -right-8 -top-10 h-36 w-36 rounded-full bg-white/10" />
+        <div className="relative flex items-center justify-between gap-3 pr-9">
+          <div className="flex items-center gap-2">
+            <div className="h-9 w-9 rounded-xl bg-white/15 flex items-center justify-center">
+              <Sprout className="h-5 w-5" strokeWidth={2.2} />
+            </div>
+            <div className="leading-tight">
+              <p className="text-sm font-black">{tr("Kiri")}</p>
+              <p className="text-[11px] text-white/75">{tr("Pago en {0}", [nombreTienda(p)])}</p>
+            </div>
+          </div>
+          <PagoPill p={p} className="bg-white/90 dark:bg-white/90" />
+        </div>
+        <div className="relative mt-5">
+          <p className="text-xs text-white/75">{reembolsado ? tr("Reembolsado") : tr("Total pagado")}</p>
+          <p className="text-3xl font-black tabular-nums tracking-tight">{p.valor != null ? formatMoneda(p.valor, p.moneda) : "—"}</p>
+          <p className="mt-1 text-xs text-white/85">{tr("Pagado el {0}", [fechaDe(p.fecha, largo)])}</p>
+        </div>
+      </div>
+
+      <div className="px-5 pt-5 pb-5 space-y-4">
+        <div className="space-y-2.5">
+          <Linea label={p.tipo === "monedas" ? p.descripcion : tr("{0} · mensual", [p.descripcion])}
+            detalle={p.precioBienvenida ? tr("Precio de bienvenida del primer mes") : p.evento === "renovacion" ? tr("Renovación mensual") : null}
+            valor={p.valor != null ? formatMoneda(p.valor, p.moneda) : "—"} />
+          <div className="rounded-2xl bg-kiri-emerald/10 px-3 py-2.5">
+            <Linea label={tr("Total pagado")} valor={p.valor != null ? formatMoneda(p.valor, p.moneda) : "—"} fuerte />
+          </div>
+          {renovacion && <p className="text-xs font-semibold text-foreground/80">{renovacion}</p>}
+          {p.tipo === "monedas" && !reembolsado && <p className="text-xs font-semibold text-foreground/80">{tr("Las monedas ya están en tu jardín.")}</p>}
+          {reembolsado && <p className="text-xs font-semibold text-rose-600">{tr("La tienda te devolvió este pago.")}</p>}
+        </div>
+
+        <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
+          <Smartphone className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+          {nota}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function PagoPill({ p, className }: { p: PagoTiendaKiri; className?: string }) {
+  const reembolsado = p.estado === "reembolsado"
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap",
+      reembolsado ? "bg-rose-500/15 text-rose-700 dark:text-rose-300" : "bg-kiri-emerald/15 text-kiri-emerald", className)}>
+      <span className={cn("h-1.5 w-1.5 rounded-full", reembolsado ? "bg-rose-500" : "bg-kiri-emerald")} />
+      {reembolsado ? tr("Reembolsado") : tr("Pagado")}
+    </span>
+  )
+}
+
+/** Una fila de la lista: factura de FactoNet o pago con la tienda */
+type Item = { clave: string; cuando: number; factura?: FacturaKiri; pago?: PagoTiendaKiri }
+
 export function FacturasKiri({ correo, urlFactonet, nativo, conPlanPago }: {
   correo?: string | null
   urlFactonet?: string | null
@@ -194,21 +289,26 @@ export function FacturasKiri({ correo, urlFactonet, nativo, conPlanPago }: {
   /** Tiene (o pidió) un plan pago o una factura avisada: FactoNet ya le sirve */
   conPlanPago: boolean
 }) {
-  const [estado, setEstado] = useState<{ cargando: boolean; disponible: boolean; facturas: FacturaKiri[] }>({ cargando: true, disponible: true, facturas: [] })
-  const [abiertaId, setAbiertaId] = useState<number | null>(null)
+  const [estado, setEstado] = useState<{ cargando: boolean; disponible: boolean; facturas: FacturaKiri[]; pagos: PagoTiendaKiri[] }>({ cargando: true, disponible: true, facturas: [], pagos: [] })
+  const [abiertaId, setAbiertaId] = useState<string | null>(null)
   const [verTodas, setVerTodas] = useState(false)
 
   const cargar = () => {
     setEstado(e => ({ ...e, cargando: true }))
     planApi.facturas().then(({ data }) => {
-      setEstado({ cargando: false, disponible: data?.disponible ?? false, facturas: data?.facturas ?? [] })
+      setEstado({ cargando: false, disponible: data?.disponible ?? false, facturas: data?.facturas ?? [], pagos: data?.pagosTienda ?? [] })
     })
   }
   useEffect(cargar, [])
 
-  const { cargando, disponible, facturas } = estado
-  const seleccionada = facturas.find(f => f.id === abiertaId) ?? null
-  const visibles = verTodas ? facturas : facturas.slice(0, 4)
+  const { cargando, disponible, facturas, pagos } = estado
+  // Facturas y pagos con la tienda juntos, del más reciente al más antiguo
+  const items: Item[] = [
+    ...facturas.map(f => ({ clave: `f-${f.id}`, cuando: f.emitida ? new Date(`${f.emitida}T12:00:00`).getTime() : 0, factura: f })),
+    ...pagos.map(p => ({ clave: `t-${p.id}`, cuando: new Date(p.fecha).getTime(), pago: p })),
+  ].sort((a, b) => b.cuando - a.cuando)
+  const seleccionado = items.find(i => i.clave === abiertaId) ?? null
+  const visibles = verTodas ? items : items.slice(0, 4)
   const porPagar = facturas.filter(abierta)
   const totalPendiente = porPagar.reduce((s, f) => s + f.total, 0)
   // FactoNet solo sirve a quien tiene (o pidió) un plan pago o ya tiene facturas
@@ -224,7 +324,7 @@ export function FacturasKiri({ correo, urlFactonet, nativo, conPlanPago }: {
         <div className="flex-1 min-w-0">
           <h2 className="text-lg font-bold">{tr("Tus facturas")}</h2>
           <p className="text-sm text-muted-foreground">{nativo
-            ? tr("Las facturas de tu plan de Kiri. Toca una para verla.")
+            ? tr("Lo que has pagado por tu plan de Kiri. Toca un pago para verlo.")
             : tr("Toca una factura para verla. El detalle completo, tu contrato y el pago están en FactoNet, la plataforma de facturación de Cyclonet.")}</p>
         </div>
       </div>
@@ -235,7 +335,7 @@ export function FacturasKiri({ correo, urlFactonet, nativo, conPlanPago }: {
             <p className="text-xs text-muted-foreground">{porPagar.length === 1 ? tr("Tienes 1 factura por pagar") : tr("Tienes {0} facturas por pagar", [porPagar.length])}</p>
             <p className="text-xl font-black tabular-nums">{formatCOP(totalPendiente)}</p>
           </div>
-          <Button size="sm" onClick={() => setAbiertaId(porPagar[0].id)} className="shrink-0">{tr("Ver factura")}</Button>
+          <Button size="sm" onClick={() => setAbiertaId(`f-${porPagar[0].id}`)} className="shrink-0">{tr("Ver factura")}</Button>
         </div>
       )}
 
@@ -248,7 +348,7 @@ export function FacturasKiri({ correo, urlFactonet, nativo, conPlanPago }: {
           <p>{tr("No pudimos traer tus facturas en este momento.")}</p>
           <Button size="sm" variant="outline" onClick={cargar} className="gap-1.5 shrink-0"><RefreshCw className="h-3.5 w-3.5" />{tr("Reintentar")}</Button>
         </div>
-      ) : facturas.length === 0 ? (
+      ) : items.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border p-5 text-center">
           <FileText className="h-8 w-8 text-muted-foreground/60 mx-auto mb-2" />
           <p className="text-sm font-semibold">{tr("Aún no tienes facturas")}</p>
@@ -260,30 +360,49 @@ export function FacturasKiri({ correo, urlFactonet, nativo, conPlanPago }: {
         </div>
       ) : (
         <ul className="space-y-2">
-          {visibles.map(f => (
-            <li key={f.id}>
-              <button type="button" onClick={() => setAbiertaId(f.id)}
+          {visibles.map(({ clave, factura: f, pago: p }) => (
+            <li key={clave}>
+              <button type="button" onClick={() => setAbiertaId(clave)}
                 className="w-full rounded-2xl border border-border bg-card hover:border-kiri-emerald/50 hover:bg-kiri-emerald/5 transition-colors px-3.5 py-3 flex items-center gap-3 text-left">
-                <div className={cn("h-10 w-10 rounded-xl flex items-center justify-center shrink-0",
-                  f.estado === "pagada" ? "bg-kiri-emerald/10 text-kiri-emerald" : abierta(f) ? "bg-amber-500/10 text-amber-600" : "bg-sky-500/10 text-sky-600")}>
-                  <Receipt className="h-5 w-5" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold truncate first-letter:uppercase">{periodoTexto(f) ?? fecha(f.emitida) ?? f.codigo}</p>
-                  <p className="text-xs text-muted-foreground truncate">{f.plan?.nombre ?? f.concepto ?? tr("Plan Kiri")}{" · "}{f.codigo}</p>
-                </div>
-                <div className="text-right shrink-0">
-                  <p className="text-sm font-black tabular-nums">{formatCOP(f.total)}</p>
-                  <EstadoPill estado={f.estado} className="mt-0.5" />
-                </div>
+                {f ? (
+                  <>
+                    <div className={cn("h-10 w-10 rounded-xl flex items-center justify-center shrink-0",
+                      f.estado === "pagada" ? "bg-kiri-emerald/10 text-kiri-emerald" : abierta(f) ? "bg-amber-500/10 text-amber-600" : "bg-sky-500/10 text-sky-600")}>
+                      <Receipt className="h-5 w-5" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-bold truncate first-letter:uppercase">{periodoTexto(f) ?? fecha(f.emitida) ?? f.codigo}</p>
+                      <p className="text-xs text-muted-foreground truncate">{f.plan?.nombre ?? f.concepto ?? tr("Plan Kiri")}{" · "}{f.codigo}</p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-sm font-black tabular-nums">{formatCOP(f.total)}</p>
+                      <EstadoPill estado={f.estado} className="mt-0.5" />
+                    </div>
+                  </>
+                ) : p ? (
+                  <>
+                    <div className={cn("h-10 w-10 rounded-xl flex items-center justify-center shrink-0",
+                      p.estado === "reembolsado" ? "bg-rose-500/10 text-rose-600" : "bg-kiri-emerald/10 text-kiri-emerald")}>
+                      {p.tipo === "monedas" ? <Coins className="h-5 w-5" /> : <Smartphone className="h-5 w-5" />}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-bold truncate">{p.descripcion}</p>
+                      <p className="text-xs text-muted-foreground truncate">{tr("Pagado en {0}", [nombreTienda(p)])}{" · "}{fechaDe(p.fecha)}{p.prueba ? ` · ${tr("prueba")}` : ""}</p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-sm font-black tabular-nums">{p.valor != null ? formatMoneda(p.valor, p.moneda) : "—"}</p>
+                      <PagoPill p={p} className="mt-0.5" />
+                    </div>
+                  </>
+                ) : null}
                 <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
               </button>
             </li>
           ))}
-          {facturas.length > 4 && (
+          {items.length > 4 && (
             <li>
               <button type="button" onClick={() => setVerTodas(v => !v)} className="w-full text-center text-xs font-semibold text-kiri-emerald py-1.5">
-                {verTodas ? tr("Ver menos") : tr("Ver las {0} facturas", [facturas.length])}
+                {verTodas ? tr("Ver menos") : tr("Ver todo ({0})", [items.length])}
               </button>
             </li>
           )}
@@ -306,11 +425,12 @@ export function FacturasKiri({ correo, urlFactonet, nativo, conPlanPago }: {
         </div>
       )}
 
-      <Dialog open={!!seleccionada} onOpenChange={o => { if (!o) setAbiertaId(null) }}>
+      <Dialog open={!!seleccionado} onOpenChange={o => { if (!o) setAbiertaId(null) }}>
         <DialogContent className="max-w-md p-0 border-0 bg-transparent shadow-none max-h-[92dvh] overflow-y-auto [&>button:last-child]:text-white [&>button:last-child]:opacity-90 [&>button:last-child]:z-10">
-          <DialogTitle className="sr-only">{seleccionada ? tr("Factura {0}", [seleccionada.codigo]) : tr("Factura")}</DialogTitle>
-          <DialogDescription className="sr-only">{tr("Vista previa de tu factura de Kiri")}</DialogDescription>
-          {seleccionada && <VistaFactura f={seleccionada} nativo={nativo} />}
+          <DialogTitle className="sr-only">{seleccionado?.factura ? tr("Factura {0}", [seleccionado.factura.codigo]) : seleccionado?.pago ? tr("Pago en {0}", [nombreTienda(seleccionado.pago)]) : tr("Factura")}</DialogTitle>
+          <DialogDescription className="sr-only">{seleccionado?.pago ? tr("Recibo de tu pago con la tienda") : tr("Vista previa de tu factura de Kiri")}</DialogDescription>
+          {seleccionado?.factura && <VistaFactura f={seleccionado.factura} nativo={nativo} />}
+          {seleccionado?.pago && <VistaPagoTienda p={seleccionado.pago} />}
         </DialogContent>
       </Dialog>
     </>

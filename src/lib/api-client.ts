@@ -1478,6 +1478,24 @@ export interface FacturaKiri {
   urlFactonet: string
 }
 
+/** Lo pagado con App Store o Google Play (lo factura Apple o Google; registrado en Authoriza). */
+export interface PagoTiendaKiri {
+  id: string
+  tienda: 'app_store' | 'play_store' | 'otra'
+  /** Compra de prueba (sandbox) */
+  prueba: boolean
+  tipo: 'suscripcion' | 'monedas'
+  descripcion: string
+  evento: 'compra' | 'renovacion'
+  precioBienvenida: boolean
+  valor: number | null
+  moneda: string | null
+  fecha: string
+  hasta: string | null
+  estado: 'pagado' | 'reembolsado'
+  renovacion: 'activa' | 'cancelada' | 'vencida' | 'renovada' | null
+}
+
 /** Términos y Condiciones y autorización de tratamiento de datos. */
 export const legalApi = {
   estado: () => api<{ pendiente: boolean; vigentes: { terms: string; habeasData: string }; aceptadas: { terms: string | null; habeasData: string | null; fecha: string | null } }>('/auth/consentimiento'),
@@ -1491,7 +1509,7 @@ export const planApi = {
   disponibles: () => api<PlanDisponible[]>('/plan/available'),
   factonet: () => api<FactonetInfo>('/plan/factonet'),
   /** Facturas del plan (vista previa con diseño Kiri; el detalle completo está en FactoNet) */
-  facturas: () => api<{ disponible: boolean; facturas: FacturaKiri[]; urlFactonet: string }>('/plan/facturas'),
+  facturas: () => api<{ disponible: boolean; facturas: FacturaKiri[]; pagosTienda?: PagoTiendaKiri[]; urlFactonet: string }>('/plan/facturas'),
   /** Cambio de plan: Authoriza valida la contraseña, crea el contrato y da acceso a FactoNet */
   cambiar: (data: { packageId: string; packageName: string; password?: string; acceptTerms: boolean; acceptHabeasData: boolean; billingCycle?: 'monthly' | 'annual'; origen?: string }) =>
     api<{ success: boolean; message?: string }>('/plan/upgrade', { method: 'POST', body: data }),
