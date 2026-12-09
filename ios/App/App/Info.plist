@@ -5,7 +5,12 @@
   <key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>en</string>
+	<string>es</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>es</string>
+		<string>en</string>
+	</array>
 	<key>CFBundleDisplayName</key>
         <string>Kiri Finance</string>
 	<key>CFBundleExecutable</key>
@@ -49,13 +54,11 @@
 	<string>Main</string>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
-		<string>armv7</string>
+		<string>arm64</string>
 	</array>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>UISupportedInterfaceOrientations~ipad</key>
 	<array>
@@ -72,6 +75,10 @@
 	<string>Kiri abre tus fotos para leer un recibo o elegir tu foto de perfil.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Kiri usa el micrófono cuando le dictas tus gastos e ingresos.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Kiri guarda en tus fotos la imagen de un logro cuando eliges guardarla.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Kiri convierte lo que dictas en texto para registrar tus movimientos.</string>
 </dict>

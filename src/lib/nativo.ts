@@ -105,6 +105,20 @@ export async function preciosTienda(userId: string, ids: string[]): Promise<Reco
   } catch { return {} }
 }
 
+/**
+ * Precio de cada plan en la tienda y su precio de bienvenida (oferta
+ * introductoria) si la tienda lo tiene configurado. En la app se muestra este
+ * precio y no el de la web: Apple pide que el precio visible sea el que cobra.
+ */
+export async function preciosPlanesTienda(userId: string): Promise<Record<string, { precio: string; intro: string | null }>> {
+  if (!comprasDisponibles()) return {}
+  try {
+    const P = await compras(userId)
+    const { products } = await P.getProducts({ productIdentifiers: Object.values(PRODUCTOS.planes) })
+    return Object.fromEntries(products.map(p => [p.identifier, { precio: p.priceString, intro: p.introPrice?.priceString ?? null }]))
+  } catch { return {} }
+}
+
 export type ResultadoCompra = "ok" | "cancelada" | "error"
 /** Compra un producto con la tienda. "ok" = la tienda cobró; las monedas o el plan los abona el servidor. */
 export async function comprarEnTienda(userId: string, productId: string): Promise<ResultadoCompra> {

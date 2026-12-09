@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { usePlan } from "@/lib/plan-context"
 import {
-  Check, Sparkles, Crown, ExternalLink, FileSignature, LogIn, AlertTriangle,
+  Check, Sparkles, Crown, ExternalLink, FileSignature, AlertTriangle,
   Loader2, CheckCircle2, Clock, Gift, Gauge, Infinity as InfinityIcon, MessageCircle,
 } from "lucide-react"
 import { CapulloIcono } from "@/components/racha/CapulloIcono"
@@ -16,7 +16,8 @@ import { planApi, type FactonetInfo, type PlanDisponible, type UsoPlan } from "@
 import { TutorialSlider, useTutorialFirstTime } from "@/components/tutorial/TutorialSlider"
 import { InvitaYGana } from "@/components/referidos/InvitaYGana"
 import { tr, localeFecha } from "@/lib/i18n"
-import { comprarEnTienda, comprasDisponibles, esNativo, PRODUCTOS, restaurarCompras } from "@/lib/nativo"
+import { FacturasKiri } from "@/components/plan/FacturasKiri"
+import { comprarEnTienda, comprasDisponibles, esNativo, PRODUCTOS, preciosPlanesTienda, restaurarCompras } from "@/lib/nativo"
 
 /* Plan de Authoriza → producto de suscripción en las tiendas (mismo criterio que tierDe) */
 const tierTienda = (p: PlanDisponible): "BASICO" | "PLUS" | "PRO" | null => { const t = `${p.name} ${p.displayName ?? ""}`; return /pro|cyclon/i.test(t) ? "PRO" : /plus/i.test(t) ? "PLUS" : /b[aá]sico/i.test(t) ? "BASICO" : null }
@@ -78,6 +79,10 @@ export default function MiPlanPage() {
   /* En la app nativa los planes se compran con la tienda (App Store / Google Play): nada de enlaces de pago externos */
   const [nativo, setNativo] = useState(false)
   useEffect(() => { setNativo(esNativo()) }, [])
+  // Precios de la tienda (los que cobra Apple / Google) para mostrarlos en vez de los de la web
+  const [preciosTienda, setPreciosTienda] = useState<Record<string, { precio: string; intro: string | null }>>({})
+  useEffect(() => { if (nativo) preciosPlanesTienda(idUsuario()).then(setPreciosTienda) }, [nativo])
+  const tiendaDe = (p: PlanDisponible) => { const t = tierTienda(p); return t ? preciosTienda[PRODUCTOS.planes[t]] : undefined }
   const suscribirConTienda = async (p: PlanDisponible) => {
     const tier = tierTienda(p)
     if (!tier) return
@@ -175,7 +180,8 @@ export default function MiPlanPage() {
   const diasPrueba = esPrestado && plan?.pruebaHasta
     ? Math.max(0, Math.ceil((new Date(plan.pruebaHasta).getTime() - Date.now()) / 86_400_000))
     : null
-  const hayAnual = !!planes?.some(p => (p.annualPrice ?? 0) > 0)
+  // En la app solo hay suscripción mensual en la tienda
+  const hayAnual = !nativo && !!planes?.some(p => (p.annualPrice ?? 0) > 0)
   const precioDe = (p: PlanDisponible) => ciclo === "annual" && (p.annualPrice ?? 0) > 0 ? p.annualPrice! : p.price
   const ahorroAnual = (p: PlanDisponible) => p.price > 0 && (p.annualPrice ?? 0) > 0 ? Math.round((1 - p.annualPrice! / (p.price * 12)) * 100) : 0
   const cambioPendiente = factonet?.cambioPlan
@@ -275,7 +281,7 @@ export default function MiPlanPage() {
       )}
 
       {/* Precio de bienvenida del primer mes (desaparece al suscribirse; ese mes se recuerda abajo) */}
-      {plan?.precioPrimerMes && !tienePlanPago && !cambioPendiente && !listo && (
+      {plan?.precioPrimerMes && !nativo && !tienePlanPago && !cambioPendiente && !listo && (
         <div className="rounded-2xl border border-amber-400/50 bg-amber-400/10 p-4 flex flex-col sm:flex-row sm:items-center gap-3">
           <div className="h-11 w-11 rounded-xl bg-amber-400/20 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0"><Gift className="h-5 w-5" /></div>
           <div className="flex-1 min-w-0">
@@ -339,7 +345,7 @@ export default function MiPlanPage() {
         <DialogContent className="max-w-[388px] sm:max-w-2xl lg:max-w-5xl max-h-[90vh]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2"><Crown className="h-5 w-5 text-amber-500" />{" "}{tr("Cambiar de plan")}</DialogTitle>
-            <DialogDescription>{tr("Mira lo que trae cada plan. Al elegir uno se activa al instante; la factura te llega después y la pagas en FactoNet.")}</DialogDescription>
+            <DialogDescription>{nativo ? tr("Mira lo que trae cada plan. La suscripción se cobra en tu cuenta de la tienda y se activa en unos segundos.") : tr("Mira lo que trae cada plan. Al elegir uno se activa al instante; la factura te llega después y la pagas en FactoNet.")}</DialogDescription>
           </DialogHeader>
       <section className="space-y-3">
         {hayAnual && (
@@ -372,7 +378,8 @@ export default function MiPlanPage() {
               const pendiente = cambioPendiente?.packageId === p.packageId
               const probando = loEstaProbando(p)
               const esPro = tierDe(nombre) === "PRO"
-              const anual = ciclo === "annual" && (p.annualPrice ?? 0) > 0
+              const anual = !nativo && ciclo === "annual" && (p.annualPrice ?? 0) > 0
+              const tienda = nativo ? tiendaDe(p) : undefined
               return (
                 <div key={p.packageId} className={cn("relative rounded-2xl border-2 p-5 flex flex-col gap-4 bg-card",
                   actual || probando ? "border-kiri-emerald" : p.isHighlighted ? "border-amber-400/60" : esPro ? "border-amber-500/40" : "border-border")}>
@@ -390,18 +397,23 @@ export default function MiPlanPage() {
                     </p>
                     <p className="text-2xl font-black mt-1">
                       {p.price > 0
-                        ? <>{formatCOP(precioDe(p))}<span className="text-xs font-medium text-muted-foreground"> / {anual ? tr("año") : "mes"}</span></>
+                        ? <>{tienda?.precio ?? formatCOP(anual ? precioDe(p) : p.price)}<span className="text-xs font-medium text-muted-foreground"> / {anual ? tr("año") : "mes"}</span></>
                         : tr("Gratis")}
                     </p>
                     {anual && (
                       <p className="text-[11px] text-kiri-emerald font-bold">{tr("Equivale a {0} al mes · más de 2 meses gratis", [formatCOP(Math.round(p.annualPrice! / 12))])}</p>
                     )}
-                    {!anual && p.price > 0 && (p.annualPrice ?? 0) > 0 && (
+                    {!anual && !nativo && p.price > 0 && (p.annualPrice ?? 0) > 0 && (
                       <button type="button" onClick={() => setCiclo("annual")} className="text-[11px] font-bold text-kiri-emerald underline-offset-2 hover:underline">
                         {tr("o {0} al mes pagando el año", [formatCOP(Math.round(p.annualPrice! / 12))])}
                       </button>
                     )}
-                    {primerDe(p) > 0 && !actual && (
+                    {nativo && tienda?.intro && !actual && !tienePlanPago && (
+                      <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-400/15 rounded-lg px-2 py-1 mt-1 inline-block">
+                        {tr("Primer mes: {0} si es tu primera suscripción", [tienda.intro])}
+                      </p>
+                    )}
+                    {!nativo && primerDe(p) > 0 && !actual && (
                       <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-400/15 rounded-lg px-2 py-1 mt-1 inline-block">
                         {tr("Tu primer mes: {0}", [formatCOP(primerDe(p))])}
                       </p>
@@ -431,7 +443,7 @@ export default function MiPlanPage() {
                   {actual ? (
                     <Button disabled variant="outline" className="w-full gap-2"><CheckCircle2 className="h-4 w-4" />{" "}{tr("Es tu plan")}</Button>
                   ) : pendiente ? (
-                    <Button onClick={abrirFactonet} variant="outline" className="w-full gap-2"><Clock className="h-4 w-4" />{" "}{tr("Pendiente de firma")}</Button>
+                    <Button onClick={abrirFactonet} disabled={nativo} variant="outline" className="w-full gap-2"><Clock className="h-4 w-4" />{" "}{tr("Pendiente de firma")}</Button>
                   ) : p.price === 0 ? (
                     <p className="text-[11px] text-muted-foreground text-center">{tr("Ya no hay plan gratis: elige KIRI BÁSICO, PLUS o PRO.")}</p>
                   ) : tierDe(nombre) === "FREE" && tienePlanPago ? (
@@ -454,6 +466,17 @@ export default function MiPlanPage() {
             })}
           </div>
         )}
+        {/* Apple (3.1.2) y Google piden, junto a la compra, cómo se cobra y renueva la suscripción y los enlaces a los términos y a la privacidad */}
+        {nativo && (
+          <div className="rounded-xl bg-muted/40 p-3 text-[11px] leading-relaxed text-muted-foreground space-y-1.5">
+            <p>{tr("Suscripción mensual con renovación automática. El pago se cobra a tu cuenta de la tienda al confirmar la compra y se renueva cada mes al mismo precio, salvo que la canceles al menos 24 horas antes de que termine el periodo. Puedes administrarla o cancelarla en los ajustes de tu cuenta de la tienda.")}</p>
+            <p className="flex flex-wrap gap-x-3 gap-y-1">
+              <a href="/legal/terminos" className="font-semibold text-kiri-emerald underline-offset-2 hover:underline">{tr("Términos de uso")}</a>
+              <a href="/legal/datos" className="font-semibold text-kiri-emerald underline-offset-2 hover:underline">{tr("Política de privacidad")}</a>
+              <button type="button" onClick={restaurar} className="font-semibold text-kiri-emerald underline-offset-2 hover:underline">{tr("Restaurar compras")}</button>
+            </p>
+          </div>
+        )}
       </section>
         </DialogContent>
       </Dialog>
@@ -461,51 +484,13 @@ export default function MiPlanPage() {
       {/* Invita y gana: premios cuando tu amigo usa Kiri y cuando se suscribe, niveles sin tope */}
       {referidos?.niveles && <InvitaYGana referidos={referidos} />}
 
-      {/* Acceso a FactoNet */}
+      {/* Tus facturas (vista previa con diseño Kiri) y acceso a FactoNet */}
       <section id="factonet" ref={factonetRef}
         className={cn("rounded-2xl border-2 p-5 space-y-4 scroll-mt-20 transition-shadow",
           resaltar ? "border-kiri-emerald shadow-[0_0_0_6px_rgba(16,185,129,0.15)]" : "border-border")}>
-        <div className="flex items-start gap-3">
-          <div className="h-12 w-12 rounded-2xl bg-sky-500/10 overflow-hidden shrink-0">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logos/factonet.png" alt="FactoNet" className="h-full w-full object-cover" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <h2 className="text-lg font-bold">{tr("Tu contrato y tus facturas: FactoNet")}</h2>
-            <p className="text-sm text-muted-foreground">{tr("FactoNet es la plataforma de facturación de Cyclonet. Ahí ves tu contrato, lo firmas, consultas tus facturas y reportas tus pagos.")}</p>
-          </div>
-        </div>
-
-        <div className="rounded-xl bg-muted/40 p-3 flex items-start gap-2 text-sm">
-          <LogIn className="h-4 w-4 text-kiri-emerald shrink-0 mt-0.5" />
-          <p>{tr("Inicia sesión con")}{" "}<strong>{tr("los mismos datos con los que entras a Kiri")}</strong>
-            {factonet?.correo && <>{tr(": tu correo")}{" "}<strong className="break-all">{factonet.correo}</strong>{" "}{tr("y tu contraseña de Kiri")}</>}.
-          </p>
-        </div>
-
-        {mostrarFactonet ? (
-          <ol className="grid gap-2 sm:grid-cols-3 text-xs">
-            {[
-              { n: 1, t: tr("Entra a FactoNet"), d: tr("Con tu correo y contraseña de Kiri.") },
-              { n: 2, t: tr("Contratos"), d: tr("Revisa y firma el contrato de tu plan.") },
-              { n: 3, t: tr("Facturas"), d: tr("Mira tu factura, descárgala y reporta tu pago.") },
-            ].map(p => (
-              <li key={p.n} className="rounded-xl border border-border p-3">
-                <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-kiri-emerald text-white text-[10px] font-black mr-1.5">{p.n}</span>
-                <strong>{p.t}</strong>
-                <p className="text-muted-foreground mt-1">{p.d}</p>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="text-xs text-muted-foreground">{tr("Cuando te cambies a un plan pago, aquí tendrás el acceso a tu contrato y a tus facturas.")}</p>
-        )}
-
-        {nativo ? (
-          <Button onClick={restaurar} variant="outline" className="gap-2">{tr("Restaurar compras")}</Button>
-        ) : (
-          <Button onClick={abrirFactonet} disabled={!factonet?.url || !mostrarFactonet} className="gap-2">{tr("Ir a FactoNet")}{" "}<ExternalLink className="h-3.5 w-3.5" />
-          </Button>
+        <FacturasKiri correo={factonet?.correo} urlFactonet={factonet?.url} nativo={nativo} conPlanPago={mostrarFactonet} />
+        {nativo && (
+          <Button onClick={restaurar} variant="outline" className="w-full gap-2">{tr("Restaurar compras")}</Button>
         )}
       </section>
 
