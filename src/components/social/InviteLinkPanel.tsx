@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Check, Copy, Heart, HandHeart, Home, Share2, Users } from "lucide-react"
+import { Check, Copy, Heart, HandHeart, Home, Send, Share2, Users } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -18,7 +18,8 @@ export const ROLE_OPTIONS: { value: ConnectionRole; label: string; icon: typeof 
 const ROLE_TEXTO: Record<ConnectionRole, string> = { FRIEND: "amigo", FAMILY: "familia", PARTNER: "pareja" }
 
 /** Mensaje de invitación ya escrito, con lo que gana quien llega con el enlace. */
-export function mensajeInvitacion(rol = "amigo"): string {
+export function mensajeInvitacion(rol: string | null = "amigo"): string {
+  if (rol === null) return tr("¡Únete a Kiri Finance! Organizo mi plata, ahorro y cuido mi jardín financiero ahí 🌱 Entra con mi enlace: tienes 30 días de KIRI PLUS gratis.")
   return tr("¡Únete a Kiri Finance! Organizo mi plata, ahorro y cuido mi jardín financiero ahí 🌱 Entra con mi enlace: tienes 30 días de KIRI PLUS gratis y quedamos conectados como {0}.", [rol])
 }
 
@@ -35,10 +36,13 @@ export function WhatsAppIcon({ className }: { className?: string }) {
  * Enlace de invitación a Kiri: quien se registre con él queda conectado
  * contigo en Social (ya aceptado, con el tipo de relación elegido) y cuenta
  * para tus misiones de invitar. `role` fijo = sin selector (Social ya lo
- * eligió antes); sin `role` = el usuario elige Amigo / Familia / Pareja.
+ * eligió antes); sin `role` = el usuario elige Amigo / Familia / Pareja o
+ * "Solo a Kiri" (se une y cuenta como invitado, pero no queda en tu Social).
  */
-export function InviteLinkPanel({ role: roleFijo, compact = false }: { role?: ConnectionRole; compact?: boolean }) {
+export function InviteLinkPanel({ role: roleFijo, compact = false, conectar: conectarInicial = true }: { role?: ConnectionRole; compact?: boolean; conectar?: boolean }) {
   const [role, setRole] = useState<ConnectionRole>(roleFijo ?? "FRIEND")
+  const [conectar, setConectar] = useState(conectarInicial)
+  useEffect(() => { setConectar(conectarInicial) }, [conectarInicial])
   const [code, setCode] = useState<string | null>(null)
   const [referidos, setReferidos] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -49,16 +53,16 @@ export function InviteLinkPanel({ role: roleFijo, compact = false }: { role?: Co
   useEffect(() => {
     let vigente = true
     setCode(null); setError(null)
-    inviteLinksApi.get(role).then(({ data, error: err }) => {
+    inviteLinksApi.get(role, conectar).then(({ data, error: err }) => {
       if (!vigente) return
       if (err || !data) { setError(err ?? tr("No se pudo generar tu enlace")); return }
       setCode(data.code); setReferidos(data.referidos)
     })
     return () => { vigente = false }
-  }, [role])
+  }, [role, conectar])
 
   const url = code ? urlInvitacion(code) : ""
-  const mensaje = mensajeInvitacion(ROLE_TEXTO[role])
+  const mensaje = mensajeInvitacion(conectar ? ROLE_TEXTO[role] : null)
 
   // WhatsApp directo con el mensaje ya escrito (en Colombia es por donde se comparte todo)
   const whatsapp = () => {
@@ -95,22 +99,51 @@ export function InviteLinkPanel({ role: roleFijo, compact = false }: { role?: Co
       {!roleFijo && (
         <div className="space-y-1.5">
           <p className="text-[11px] font-bold">{tr("¿Qué es esta persona para ti?")}</p>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-4 gap-1.5">
             {ROLE_OPTIONS.map(o => (
               <button
                 key={o.value}
                 type="button"
-                onClick={() => setRole(o.value)}
+                onClick={() => { setRole(o.value); setConectar(true) }}
                 className={cn(
-                  "flex flex-col items-center gap-1 rounded-xl border-2 py-2 text-[11px] font-bold transition-colors",
-                  role === o.value ? o.color : "border-border text-muted-foreground hover:bg-muted/50"
+                  "flex flex-col items-center gap-1 rounded-xl border-2 py-2 text-[11px] font-bold transition-all duration-200",
+                  conectar && role === o.value ? cn(o.color, "scale-[1.03]") : "border-border text-muted-foreground hover:bg-muted/50"
                 )}
               >
                 <o.icon className="h-4 w-4" /> {o.label}
               </button>
             ))}
+            {/* Solo invitarlo a Kiri: no queda en tu Social */}
+            <button
+              type="button"
+              onClick={() => setConectar(false)}
+              className={cn(
+                "flex flex-col items-center gap-1 rounded-xl border-2 py-2 text-[11px] font-bold leading-tight transition-all duration-200",
+                !conectar ? "text-kiri-emerald border-kiri-emerald/50 bg-kiri-emerald/10 scale-[1.03]" : "border-border text-muted-foreground hover:bg-muted/50"
+              )}
+            >
+              <Send className="h-4 w-4" /> {tr("Solo a Kiri")}
+            </button>
           </div>
         </div>
+      )}
+
+      {/* Con el tipo ya elegido (Social): ¿agregarlo o solo invitarlo? */}
+      {roleFijo && (
+        <button
+          type="button"
+          onClick={() => setConectar(v => !v)}
+          className={cn("w-full flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors",
+            conectar ? "border-kiri-emerald/40 bg-kiri-emerald/5" : "border-border")}
+        >
+          <span className="min-w-0">
+            <span className="block text-[11px] font-bold">{tr("Agregarlo a mi Social como {0}", [ROLE_TEXTO[role]])}</span>
+            <span className="block text-[10px] text-muted-foreground">{conectar ? tr("Quedan conectados apenas se registre") : tr("Solo le llega la invitación a Kiri")}</span>
+          </span>
+          <span className={cn("relative h-5 w-9 shrink-0 rounded-full transition-colors", conectar ? "bg-kiri-emerald" : "bg-muted")}>
+            <span className={cn("absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform", conectar && "translate-x-4")} />
+          </span>
+        </button>
       )}
 
       <div className="flex items-center gap-2">
@@ -131,7 +164,9 @@ export function InviteLinkPanel({ role: roleFijo, compact = false }: { role?: Co
       <Button type="button" onClick={whatsapp} disabled={!code} className="w-full h-11 rounded-xl gap-2 font-bold text-sm bg-[#25D366] hover:bg-[#1ebe5b] text-white">
         <WhatsAppIcon className="h-4 w-4" />{" "}{tr("Enviar por WhatsApp")}</Button>
 
-      <p className="text-[10.5px] text-muted-foreground leading-snug">{tr("Cuando se registre con este enlace, aparecerán conectados en Social como")}{" "}<strong>{ROLE_TEXTO[role]}</strong>{". "}{tr("Tiene 30 días de KIRI PLUS gratis. Cuando registre sus primeros movimientos, los dos ganan más mensajes con Kiri Coach, y si se suscribe, tú ganas 1 mes gratis de tu plan.")}{referidos > 0 && <> <span className="inline-flex items-center gap-1 font-bold text-kiri-emerald"><Users className="h-3 w-3" />{" "}{tr("{0} {1} con tus enlaces.", [referidos, referidos === 1 ? tr("persona se ha unido") : tr("personas se han unido")])}</span></>}
+      <p className="text-[10.5px] text-muted-foreground leading-snug">{conectar
+        ? <>{tr("Cuando se registre con este enlace, aparecerán conectados en Social como")}{" "}<strong>{ROLE_TEXTO[role]}</strong>{". "}</>
+        : <>{tr("No aparecerá en tu Social, pero igual cuenta como invitado tuyo.")}{" "}</>}{tr("Tiene 30 días de KIRI PLUS gratis. Cuando registre sus primeros movimientos, los dos ganan más mensajes con Kiri Coach, y si se suscribe, tú ganas 1 mes gratis de tu plan.")}{referidos > 0 && <> <span className="inline-flex items-center gap-1 font-bold text-kiri-emerald"><Users className="h-3 w-3" />{" "}{tr("{0} {1} con tus enlaces.", [referidos, referidos === 1 ? tr("persona se ha unido") : tr("personas se han unido")])}</span></>}
       </p>
     </div>
   )

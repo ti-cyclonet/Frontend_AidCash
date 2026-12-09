@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react"
 import {
   Coins, Plus, Check, XCircle, Loader2, ChevronDown, ChevronUp,
-  ArrowUpRight, ArrowDownLeft, Clock, AlertCircle, CalendarClock, History, PencilLine,
+  ArrowUpRight, ArrowDownLeft, Clock, AlertCircle, CalendarClock, History, PencilLine, Users, Heart, Home,
 } from "lucide-react"
 import { MoneyInput } from "@/components/ui/money-input"
 import { Button } from "@/components/ui/button"
@@ -21,7 +21,10 @@ import { useAppContext } from "@/lib/app-context"
 import type { Loan, Connection } from "@/lib/types"
 import { tr, localeFecha } from "@/lib/i18n"
 import { AjustarMontoDialog } from "@/components/social/ajustar-monto-dialog"
-import { agruparPorPersona, GrupoDePersona, useEnfocar, usePersonasAbiertas } from "@/components/social/PorPersona"
+import { agruparPorPersona, GrupoDePersona, useEnfocar, useEnfocarPersona, usePersonasAbiertas } from "@/components/social/PorPersona"
+import { SelectorTipoGrupo, ETIQUETA_GRUPO } from "@/components/social/SelectorTipoGrupo"
+import { cabeEnGrupo, type TipoGrupo } from "@/lib/grupos"
+import { cuotasDelPlan, type FrecuenciaCuotas } from "@/lib/prestamo-cuotas"
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -48,7 +51,7 @@ function estadoFecha(loan: Loan): { label: string; className: string } | null {
   if (d < 0) return { label: tr("Vencido {0} día{1}", [-d, d === -1 ? "" : "s"]), className: "text-red-500 bg-red-500/10" }
   if (d === 0) return { label: tr("Se paga hoy"), className: "text-amber-600 bg-amber-500/10" }
   if (d <= 3) return { label: tr("Vence en {0} día{1}", [d, d === 1 ? "" : "s"]), className: "text-amber-600 bg-amber-500/10" }
-  return { label: tr("Paga el {0}", [fmtFecha(loan.fechaCompromiso)]), className: "text-muted-foreground bg-muted/40" }
+  return { label: tr("Paga el {0}", [fmtFecha(loan.proximaCuota?.fecha ?? loan.fechaCompromiso)]), className: "text-muted-foreground bg-muted/40" }
 }
 
 /** Atajos de fecha + selector (solicitud y cambio de fecha). */
@@ -71,6 +74,52 @@ function SelectorFecha({ value, onChange }: { value: string; onChange: (v: strin
         ))}
       </div>
       <Input type="date" min={enDias(0)} value={value} onChange={e => onChange(e.target.value)} className="h-10 rounded-xl" />
+    </div>
+  )
+}
+
+/** Pagar de una vez o a cuotas (cada quincena o cada mes), con la vista previa del plan. */
+function SelectorCuotas({ cuotas, frecuencia, onChange, monto, primera, formatAmount }: {
+  cuotas: number
+  frecuencia: FrecuenciaCuotas
+  onChange: (cuotas: number, frecuencia: FrecuenciaCuotas) => void
+  monto: number
+  primera: string
+  formatAmount: (n: number) => string
+}) {
+  const plan = monto > 0 && cuotas > 1 ? cuotasDelPlan(monto, cuotas, frecuencia, primera || null) : []
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-6 gap-1.5">
+        {[1, 2, 3, 4, 6, 12].map(n => (
+          <button key={n} type="button" onClick={() => onChange(n, frecuencia)}
+            className={cn("h-9 rounded-xl text-xs font-bold border-2 transition-colors",
+              cuotas === n ? "border-cyclon-lavender bg-cyclon-lavender/10 text-cyclon-lavender" : "border-muted text-muted-foreground hover:border-cyclon-lavender/40")}>
+            {n}
+          </button>
+        ))}
+      </div>
+      {cuotas > 1 && (
+        <div className="grid grid-cols-2 gap-1.5">
+          {(["quincenal", "mensual"] as const).map(f => (
+            <button key={f} type="button" onClick={() => onChange(cuotas, f)}
+              className={cn("h-8 rounded-xl text-[11px] font-bold border transition-colors",
+                frecuencia === f ? "border-cyclon-lavender bg-cyclon-lavender/10 text-cyclon-lavender" : "border-muted text-muted-foreground")}>
+              {f === "quincenal" ? tr("Cada quincena") : tr("Cada mes")}
+            </button>
+          ))}
+        </div>
+      )}
+      {plan.length > 0 && (
+        <div className="rounded-xl bg-muted/40 px-3 py-2 space-y-0.5">
+          <p className="text-[11px] font-bold">{tr("{0} cuotas de {1}", [plan.length, formatAmount(plan[0].monto)])}</p>
+          <p className="text-[10px] text-muted-foreground">
+            {plan.slice(0, 4).map(c => c.fecha ? c.fecha.toLocaleDateString(localeFecha(), { day: "numeric", month: "short" }) : "").filter(Boolean).join(" · ")}
+            {plan.length > 4 ? " …" : ""}
+          </p>
+        </div>
+      )}
+      {cuotas === 1 && <p className="text-[10px] text-muted-foreground">{tr("Todo en un solo pago.")}</p>}
     </div>
   )
 }
@@ -104,13 +153,17 @@ interface LoansTabProps {
   acceptedConnections: Connection[]
   /** Id de un préstamo para abrirlo de una (llega desde Obligaciones) */
   focoId?: string | null
+  /** Id de una persona para abrir sus préstamos (llega desde Obligaciones) */
+  focoPersona?: string | null
 }
 
 // ─── Componente principal ─────────────────────────────────────────────────────
 
-export function LoansTab({ myId, acceptedConnections, focoId }: LoansTabProps) {
+export function LoansTab({ myId, acceptedConnections, focoId, focoPersona }: LoansTabProps) {
   const { toast } = useToast()
-  const { formatAmount } = useAppContext()
+  const { formatAmount, incomeFrequency } = useAppContext()
+  // Las cuotas siguen el periodo de cobro del usuario por defecto
+  const freqPorDefecto: FrecuenciaCuotas = incomeFrequency === "quincenal" ? "quincenal" : "mensual"
   const { socket } = useSocket()
 
   const [loans, setLoans]           = useState<Loan[]>([])
@@ -129,11 +182,11 @@ export function LoansTab({ myId, acceptedConnections, focoId }: LoansTabProps) {
   const [selectedLoan, setSelectedLoan] = useState<Loan | null>(null)
 
   // ── Formularios ────────────────────────────────────────────────────────────
-  const [reqForm, setReqForm] = useState({ lenderId: "", amount: "", descripcion: "", fechaCompromiso: enDias(15) })
+  const [reqForm, setReqForm] = useState({ lenderId: "", amount: "", descripcion: "", fechaCompromiso: enDias(15), cuotas: 1, frecuenciaCuotas: "mensual" as FrecuenciaCuotas })
 
   // Préstamo que ya existía (no mueve plata)
   const [existenteOpen, setExistenteOpen] = useState(false)
-  const formExistenteVacio = { otroId: "", rol: "yo_preste" as "yo_preste" | "me_prestaron", monto: "", pendiente: "", abonado: false, descripcion: "", fechaCompromiso: "" }
+  const formExistenteVacio = { otroId: "", rol: "yo_preste" as "yo_preste" | "me_prestaron", monto: "", pendiente: "", abonado: false, descripcion: "", fechaCompromiso: "", cuotas: 1, frecuenciaCuotas: freqPorDefecto }
   const [exForm, setExForm] = useState(formExistenteVacio)
   const [registrando, setRegistrando] = useState(false)
   const exMonto = Number(exForm.monto) || 0
@@ -146,6 +199,7 @@ export function LoansTab({ myId, acceptedConnections, focoId }: LoansTabProps) {
     const { error } = await loansApi.existente({
       otroId: exForm.otroId, rol: exForm.rol, monto: exMonto, pendiente: exPendiente,
       descripcion: exForm.descripcion.trim() || undefined, fechaCompromiso: exForm.fechaCompromiso || null,
+      ...(exForm.fechaCompromiso && exForm.cuotas > 1 ? { cuotas: exForm.cuotas, frecuenciaCuotas: exForm.frecuenciaCuotas } : {}),
     })
     setRegistrando(false)
     if (error) { toast({ title: error, variant: "destructive" }); return }
@@ -160,14 +214,22 @@ export function LoansTab({ myId, acceptedConnections, focoId }: LoansTabProps) {
   // Subir/bajar lo que se debe sin crear otro préstamo
   const [ajusteLoan, setAjusteLoan] = useState<Loan | null>(null)
   const [fechaValue, setFechaValue] = useState("")
+  const [fechaCuotas, setFechaCuotas] = useState<{ cuotas: number; frecuencia: FrecuenciaCuotas }>({ cuotas: 1, frecuencia: "mensual" })
   const [guardandoFecha, setGuardandoFecha] = useState(false)
+  const abrirFecha = (loan: Loan) => {
+    setFechaLoan(loan)
+    setFechaValue(loan.fechaCompromiso ?? "")
+    setFechaCuotas({ cuotas: loan.cuotas ?? 1, frecuencia: (loan.cuotas ?? 1) > 1 && loan.frecuenciaCuotas ? loan.frecuenciaCuotas : freqPorDefecto })
+  }
   const guardarFecha = async () => {
     if (!fechaLoan) return
     setGuardandoFecha(true)
-    const { error } = await loansApi.cambiarFecha(fechaLoan.id, fechaValue || null)
+    // Cambiar las cuotas reparte lo que falta hoy entre las cuotas nuevas
+    const cambiaPlan = fechaCuotas.cuotas !== (fechaLoan.cuotas ?? 1) || (fechaCuotas.cuotas > 1 && fechaCuotas.frecuencia !== fechaLoan.frecuenciaCuotas)
+    const { error } = await loansApi.cambiarFecha(fechaLoan.id, fechaValue || null, fechaValue && cambiaPlan ? { cuotas: fechaCuotas.cuotas, frecuenciaCuotas: fechaCuotas.frecuencia } : undefined)
     setGuardandoFecha(false)
     if (error) { toast({ title: error, variant: "destructive" }); return }
-    toast({ title: tr("Fecha actualizada"), description: tr("Le avisamos a la otra persona.") })
+    toast({ title: fechaCuotas.cuotas > 1 ? tr("Plan de cuotas guardado") : tr("Fecha actualizada"), description: tr("Le avisamos a la otra persona.") })
     setFechaLoan(null)
     load()
   }
@@ -201,6 +263,7 @@ export function LoansTab({ myId, acceptedConnections, focoId }: LoansTabProps) {
     const l = loans.find(x => x.id === focoId)
     return l ? (l.borrowerId === myId ? l.lenderId : l.borrowerId) : null
   }, abrir, id => setExpandedId(id))
+  useEnfocarPersona(focoPersona, !loading, abrir)
 
   // ── Socket: recargar al recibir eventos de préstamos ───────────────────────
   useEffect(() => {
@@ -223,7 +286,44 @@ export function LoansTab({ myId, acceptedConnections, focoId }: LoansTabProps) {
   }, [socket, load])
 
   // ── Solicitar préstamo ─────────────────────────────────────────────────────
+  // Préstamo grupal: pedirle a varias personas a la vez, entre amigos
+  // (cualquiera de tus conexiones) o en familia (solo familia y pareja)
+  const [varios, setVarios] = useState(false)
+  const [tipoGrupo, setTipoGrupo] = useState<TipoGrupo>("AMIGOS")
+  const [montosGrupo, setMontosGrupo] = useState<Record<string, string>>({})
+  const conexiones = useMemo(() => acceptedConnections
+    .map(c => ({ ...(c.requesterId === myId ? c.addressee! : c.requester!), rol: c.role })), [acceptedConnections, myId])
+  const familiares = useMemo(() => conexiones.filter(p => cabeEnGrupo(tipoGrupo, p.rol)), [conexiones, tipoGrupo])
+  const totalGrupo = Object.values(montosGrupo).reduce((a, v) => a + (Number(v) || 0), 0)
+  const grupoValido = Object.keys(montosGrupo).length >= 2 && Object.values(montosGrupo).every(v => Number(v) > 0)
+  const montoSolicitud = varios ? totalGrupo : Number(reqForm.amount) || 0
+  const solicitudValida = varios ? grupoValido : (!!reqForm.lenderId && Number(reqForm.amount) > 0)
+
+  const handleRequestGrupo = async () => {
+    if (!grupoValido) return
+    setRequesting(true)
+    const grupoId = crypto.randomUUID()
+    const plan = reqForm.fechaCompromiso && reqForm.cuotas > 1 ? { cuotas: reqForm.cuotas, frecuenciaCuotas: reqForm.frecuenciaCuotas } : {}
+    const errores: string[] = []
+    for (const [lenderId, monto] of Object.entries(montosGrupo)) {
+      const { error } = await loansApi.request({
+        lenderId, amount: Number(monto), descripcion: reqForm.descripcion || undefined,
+        fechaCompromiso: reqForm.fechaCompromiso || null, grupoId, grupoTipo: tipoGrupo === "FAMILIA" ? "FAMILIA" : "AMIGOS", ...plan,
+      })
+      if (error) errores.push(error)
+    }
+    setRequesting(false)
+    if (errores.length) { toast({ title: errores[0], variant: "destructive" }); load(); return }
+    toast({ title: tr("Solicitudes enviadas a {0} personas", [Object.keys(montosGrupo).length]) })
+    setRequestOpen(false)
+    setVarios(false)
+    setMontosGrupo({})
+    setReqForm({ lenderId: "", amount: "", descripcion: "", fechaCompromiso: enDias(15), cuotas: 1, frecuenciaCuotas: freqPorDefecto })
+    load()
+  }
+
   const handleRequest = async () => {
+    if (varios) return handleRequestGrupo()
     if (!reqForm.lenderId || !reqForm.amount || Number(reqForm.amount) <= 0) return
     setRequesting(true)
     const { error } = await loansApi.request({
@@ -231,6 +331,7 @@ export function LoansTab({ myId, acceptedConnections, focoId }: LoansTabProps) {
       amount:      Number(reqForm.amount),
       descripcion: reqForm.descripcion || undefined,
       fechaCompromiso: reqForm.fechaCompromiso || null,
+      ...(reqForm.fechaCompromiso && reqForm.cuotas > 1 ? { cuotas: reqForm.cuotas, frecuenciaCuotas: reqForm.frecuenciaCuotas } : {}),
     })
     setRequesting(false)
     if (error) {
@@ -238,7 +339,7 @@ export function LoansTab({ myId, acceptedConnections, focoId }: LoansTabProps) {
     } else {
       toast({ title: tr("Solicitud enviada — el prestamista recibirá una notificación") })
       setRequestOpen(false)
-      setReqForm({ lenderId: "", amount: "", descripcion: "", fechaCompromiso: enDias(15) })
+      setReqForm({ lenderId: "", amount: "", descripcion: "", fechaCompromiso: enDias(15), cuotas: 1, frecuenciaCuotas: freqPorDefecto })
       load()
     }
   }
@@ -355,50 +456,46 @@ export function LoansTab({ myId, acceptedConnections, focoId }: LoansTabProps) {
                   className="w-full p-4 flex items-center gap-3 text-left hover:bg-muted/30 transition-colors"
                   onClick={() => setExpandedId(isExpanded ? null : loan.id)}
                 >
+                  {/* El nombre ya está en el grupo de la persona: aquí va qué fue, cuánto falta y cuándo se paga */}
                   <div className={cn(
-                    "h-12 w-12 rounded-2xl flex items-center justify-center shrink-0",
+                    "h-9 w-9 rounded-xl flex items-center justify-center shrink-0",
                     isBorrower ? "bg-cyclon-pink/10" : "bg-cyclon-sky/10"
                   )}>
                     {isBorrower
-                      ? <ArrowUpRight className="h-6 w-6 text-cyclon-pink" />
-                      : <ArrowDownLeft className="h-6 w-6 text-cyclon-sky" />
+                      ? <ArrowUpRight className="h-4 w-4 text-cyclon-pink" />
+                      : <ArrowDownLeft className="h-4 w-4 text-cyclon-sky" />
                     }
                   </div>
 
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="font-bold text-sm truncate">
-                        {isBorrower ? tr("Le debo a {0}", [peer?.nombre]) : tr("Me debe {0}", [peer?.nombre])}
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-bold text-sm truncate flex items-center gap-1.5">
+                        <span className="truncate">{loan.descripcion || (isBorrower ? tr("Le debo a {0}", [peer?.nombre.split(" ")[0]]) : tr("Me debe {0}", [peer?.nombre.split(" ")[0]]))}</span>
+                        {pendingPayments.length > 0 && <AlertCircle className="h-3.5 w-3.5 text-yellow-500 shrink-0" />}
+                        {isBorrower && loan.status === "PENDING_BORROWER_CONFIRMATION" && <AlertCircle className="h-3.5 w-3.5 text-cyclon-lavender shrink-0" />}
                       </p>
-                      {pendingPayments.length > 0 && (
-                        <AlertCircle className="h-3.5 w-3.5 text-yellow-500 shrink-0" />
-                      )}
-                      {isBorrower && loan.status === "PENDING_BORROWER_CONFIRMATION" && (
-                        <AlertCircle className="h-3.5 w-3.5 text-cyclon-lavender shrink-0" />
-                      )}
+                      <p className={cn("text-sm font-black tabular-nums shrink-0", isBorrower ? "text-cyclon-pink" : "text-cyclon-sky")}>{formatAmount(loan.remainingAmount)}</p>
                     </div>
-                    {loan.descripcion && (
-                      <p className="text-xs text-muted-foreground truncate">{loan.descripcion}</p>
-                    )}
-                    <div className="mt-1.5 flex items-center gap-3">
-                      <span className={cn("text-[9px] font-black px-2 py-0.5 rounded-lg", STATUS_COLOR[loan.status])}>
-                        {loan.sinDesembolso && (loan.status === "PENDING_APPROVAL" || loan.status === "PENDING_BORROWER_CONFIRMATION") ? tr("Por confirmar") : STATUS_LABEL[loan.status]}
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                      <span className="truncate">
+                        {(loan.cuotas ?? 1) > 1 && loan.proximaCuota
+                          ? tr("Cuota {0}/{1} · {2}", [loan.proximaCuota.numero, loan.cuotas ?? 1, formatAmount(loan.proximaCuota.monto)])
+                          : loan.status === "ACTIVE" && loan.remainingAmount < loan.amount
+                            ? tr("de {0}", [formatAmount(loan.amount)])
+                            : isBorrower ? tr("Le debes") : tr("Te debe")}
                       </span>
-                      {loan.sinDesembolso && (
-                        <span className="text-[9px] font-black px-2 py-0.5 rounded-lg bg-muted text-muted-foreground" title={tr("Préstamo que ya existía: no movió plata de ninguna billetera")}>{tr("Previo")}</span>
-                      )}
                       {(() => {
+                        // Una sola etiqueta: el estado si no está activo, si no la fecha del próximo pago
+                        if (loan.status !== "ACTIVE") {
+                          const label = loan.sinDesembolso && (loan.status === "PENDING_APPROVAL" || loan.status === "PENDING_BORROWER_CONFIRMATION") ? tr("Por confirmar") : STATUS_LABEL[loan.status]
+                          return <span className={cn("text-[10px] font-bold px-2 py-0.5 rounded-lg whitespace-nowrap shrink-0", STATUS_COLOR[loan.status])}>{label}</span>
+                        }
                         const est = estadoFecha(loan)
-                        return est ? <span className={cn("text-[9px] font-black px-2 py-0.5 rounded-lg", est.className)}>{est.label}</span> : null
+                        return est ? <span className={cn("text-[10px] font-bold px-2 py-0.5 rounded-lg whitespace-nowrap shrink-0", est.className)}>{est.label}</span> : null
                       })()}
-                      <span className="text-xs font-bold">{formatAmount(loan.remainingAmount)}</span>
-                      {loan.status === "ACTIVE" && loan.amount > 0 && (
-                        <span className="text-[10px] text-muted-foreground">{tr("de")}{" "}{formatAmount(loan.amount)}
-                        </span>
-                      )}
                     </div>
                     {loan.status === "ACTIVE" && (
-                      <Progress value={paid} className="h-1 mt-1.5 bg-muted" indicatorClassName={cn(isBorrower ? "bg-cyclon-pink" : "bg-cyclon-sky")} />
+                      <Progress value={paid} className="h-1 bg-muted" indicatorClassName={cn(isBorrower ? "bg-cyclon-pink" : "bg-cyclon-sky")} />
                     )}
                   </div>
                   {isExpanded
@@ -628,12 +725,26 @@ export function LoansTab({ myId, acceptedConnections, focoId }: LoansTabProps) {
                       </div>
                     )}
 
+                    {/* Préstamo grupal: con quién más se pidió */}
+                    {loan.grupoId && (() => {
+                      const otros = loans.filter(x => x.grupoId === loan.grupoId && x.id !== loan.id)
+                        .map(x => (isBorrower ? x.lender?.nombre : x.borrower?.nombre)?.split(" ")[0]).filter(Boolean)
+                      return otros.length > 0 ? (
+                        <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+                          <Users className="h-3.5 w-3.5 shrink-0" />{tr("Préstamo grupal: también {0}", [otros.join(", ")])}
+                          {loan.grupoTipo && <span className="text-[9px] font-bold rounded-full bg-muted px-1.5 py-px">{ETIQUETA_GRUPO[loan.grupoTipo]}</span>}
+                        </p>
+                      ) : null
+                    })()}
+
                     {/* Info extra */}
                     {loan.status !== "PAID" && loan.status !== "REJECTED" && (
                       <div className="flex items-center gap-2 text-xs text-muted-foreground">
                         <Clock className="h-3.5 w-3.5 shrink-0" />
                         <span className="flex-1">
-                          {loan.fechaCompromiso
+                          {(loan.cuotas ?? 1) > 1 && loan.proximaCuota
+                            ? tr("Cuota {0} de {1}: {2} el {3} · faltan {4}", [loan.proximaCuota.numero, loan.cuotas ?? 1, formatAmount(loan.proximaCuota.monto), loan.proximaCuota.fecha ? fmtFecha(loan.proximaCuota.fecha) : "—", formatAmount(loan.remainingAmount)])
+                            : loan.fechaCompromiso
                             ? tr("{0} el {1} · pendiente {2}", [isBorrower ? tr("Pagas") : tr("Te paga"), fmtFecha(loan.fechaCompromiso), formatAmount(loan.remainingAmount)])
                             : loan.dueDate
                               ? tr("Vence: {0}", [loan.dueDate])
@@ -641,10 +752,10 @@ export function LoansTab({ myId, acceptedConnections, focoId }: LoansTabProps) {
                         </span>
                         <button
                           type="button"
-                          onClick={() => { setFechaLoan(loan); setFechaValue(loan.fechaCompromiso ?? "") }}
+                          onClick={() => abrirFecha(loan)}
                           className="inline-flex items-center gap-1 text-[10px] font-bold text-cyclon-lavender hover:underline shrink-0"
                         >
-                          <CalendarClock className="h-3 w-3" /> {loan.fechaCompromiso ? tr("Cambiar fecha") : tr("Poner fecha")}
+                          <CalendarClock className="h-3 w-3" /> {loan.fechaCompromiso ? tr("Fecha o cuotas") : tr("Poner fecha")}
                         </button>
                       </div>
                     )}
@@ -750,11 +861,21 @@ export function LoansTab({ myId, acceptedConnections, focoId }: LoansTabProps) {
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <CalendarClock className="h-5 w-5 text-cyclon-lavender" />{" "}{tr("Fecha de pago")}</DialogTitle>
+              <CalendarClock className="h-5 w-5 text-cyclon-lavender" />{" "}{tr("Fecha y cuotas")}</DialogTitle>
           </DialogHeader>
-          <div className="space-y-2 py-1">
-            <SelectorFecha value={fechaValue} onChange={setFechaValue} />
-            <p className="text-[10px] text-muted-foreground">{tr("La otra persona recibe un aviso con la nueva fecha.")}</p>
+          <div className="space-y-4 py-1">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-bold">{fechaCuotas.cuotas > 1 ? tr("Primera cuota") : tr("Fecha de pago")}</Label>
+              <SelectorFecha value={fechaValue} onChange={setFechaValue} />
+            </div>
+            {fechaValue && (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-bold">{tr("¿En cuántas cuotas? (lo que falta: {0})", [formatAmount(fechaLoan?.remainingAmount ?? 0)])}</Label>
+                <SelectorCuotas cuotas={fechaCuotas.cuotas} frecuencia={fechaCuotas.frecuencia} monto={fechaLoan?.remainingAmount ?? 0} primera={fechaValue} formatAmount={formatAmount}
+                  onChange={(c, f) => setFechaCuotas({ cuotas: c, frecuencia: f })} />
+              </div>
+            )}
+            <p className="text-[10px] text-muted-foreground">{tr("La otra persona recibe un aviso con el cambio, y Kiri les recuerda cada pago.")}</p>
           </div>
           <DialogFooter className="gap-2">
             {fechaLoan?.fechaCompromiso && (
@@ -775,6 +896,59 @@ export function LoansTab({ myId, acceptedConnections, focoId }: LoansTabProps) {
               <Coins className="h-5 w-5 text-cyclon-lavender" />{" "}{tr("Solicitar préstamo")}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-1">
+            {conexiones.length >= 2 && (
+              <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-muted/40 p-1">
+                {[false, true].map(v => (
+                  <button key={String(v)} type="button" onClick={() => setVarios(v)}
+                    className={cn("h-8 rounded-xl text-[11px] font-bold transition-colors", varios === v ? "bg-card shadow-sm text-foreground" : "text-muted-foreground")}>
+                    {v ? tr("A varias personas") : tr("A una persona")}
+                  </button>
+                ))}
+              </div>
+            )}
+            {varios ? (
+              <div className="space-y-2 animate-in fade-in slide-in-from-top-1 duration-200">
+                <SelectorTipoGrupo
+                  value={tipoGrupo}
+                  tipos={["AMIGOS", "FAMILIA"]}
+                  onChange={t => {
+                    setTipoGrupo(t)
+                    // Quien ya no cabe en el tipo sale de la lista
+                    setMontosGrupo(m => Object.fromEntries(Object.entries(m).filter(([id]) => {
+                      const p = conexiones.find(x => x.id === id)
+                      return p ? cabeEnGrupo(t, p.rol) : false
+                    })))
+                  }}
+                />
+                <Label className="text-xs font-bold">{tr("¿Quiénes y cuánto pone cada uno?")}</Label>
+                <div className="flex flex-wrap gap-1.5">
+                  {familiares.map(p => {
+                    const on = p.id in montosGrupo
+                    return (
+                      <button key={p.id} type="button"
+                        onClick={() => setMontosGrupo(m => { const n = { ...m }; if (on) delete n[p.id]; else n[p.id] = ""; return n })}
+                        className={cn("inline-flex items-center gap-1 rounded-full border-2 px-3 py-1 text-[11px] font-bold transition-all duration-200 animate-in fade-in zoom-in-95",
+                          on ? "border-cyclon-lavender bg-cyclon-lavender/10 text-cyclon-lavender scale-105" : "border-muted text-muted-foreground")}>
+                        {p.rol === "PARTNER" ? <Heart className="h-3 w-3" /> : p.rol === "FAMILY" ? <Home className="h-3 w-3" /> : null}
+                        {p.nombre.split(" ")[0]}
+                      </button>
+                    )
+                  })}
+                </div>
+                {familiares.filter(p => p.id in montosGrupo).map(p => (
+                  <div key={p.id} className="flex items-center gap-2">
+                    <span className="w-24 text-xs font-bold truncate">{p.nombre.split(" ")[0]}</span>
+                    <MoneyInput value={montosGrupo[p.id]} onChange={v => setMontosGrupo(m => ({ ...m, [p.id]: v }))} className="h-10 rounded-xl font-bold flex-1" placeholder="0" />
+                  </div>
+                ))}
+                <p className="text-[10px] text-muted-foreground">
+                  {Object.keys(montosGrupo).length < 2
+                    ? tr("Escoge al menos dos personas.")
+                    : tr("En total {0}. A cada uno le llega su propia solicitud y le pagas aparte.", [formatAmount(totalGrupo)])}
+                </p>
+              </div>
+            ) : (
+            <>
             <div className="space-y-1.5">
               <Label className="text-xs font-bold">{tr("Prestamista")}</Label>
               <Select value={reqForm.lenderId} onValueChange={v => setReqForm(f => ({ ...f, lenderId: v }))}>
@@ -802,6 +976,8 @@ export function LoansTab({ myId, acceptedConnections, focoId }: LoansTabProps) {
                 placeholder="0"
               />
             </div>
+            </>
+            )}
             <div className="space-y-1.5">
               <Label className="text-xs font-bold">{tr("Descripción (opcional)")}</Label>
               <Input
@@ -812,15 +988,20 @@ export function LoansTab({ myId, acceptedConnections, focoId }: LoansTabProps) {
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold">{tr("¿Cuándo lo pagarás?")}</Label>
+              <Label className="text-xs font-bold">{reqForm.cuotas > 1 ? tr("¿Cuándo pagas la primera cuota?") : tr("¿Cuándo lo pagarás?")}</Label>
               <SelectorFecha value={reqForm.fechaCompromiso} onChange={v => setReqForm(f => ({ ...f, fechaCompromiso: v }))} />
-              <p className="text-[10px] text-muted-foreground">{tr("A los dos les avisamos un día antes, el día del pago y si se atrasa.")}</p>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-bold">{tr("¿En cuántas cuotas?")}</Label>
+              <SelectorCuotas cuotas={reqForm.cuotas} frecuencia={reqForm.frecuenciaCuotas} monto={montoSolicitud} primera={reqForm.fechaCompromiso} formatAmount={formatAmount}
+                onChange={(c, f) => setReqForm(x => ({ ...x, cuotas: c, frecuenciaCuotas: f }))} />
+              <p className="text-[10px] text-muted-foreground">{tr("A los dos les avisamos un día antes de cada pago, el día y si se atrasa.")}</p>
             </div>
           </div>
           <DialogFooter className="gap-2">
             <Button variant="ghost" onClick={() => setRequestOpen(false)} className="rounded-xl">{tr("Cancelar")}</Button>
             <Button
-              disabled={!reqForm.lenderId || !reqForm.amount || Number(reqForm.amount) <= 0 || requesting}
+              disabled={!solicitudValida || requesting}
               onClick={handleRequest}
               className="rounded-xl bg-cyclon-lavender text-white font-bold px-6"
             >
@@ -879,9 +1060,16 @@ export function LoansTab({ myId, acceptedConnections, focoId }: LoansTabProps) {
               <Input placeholder={tr("Ej: Lo del arreglo del carro")} value={exForm.descripcion} onChange={e => setExForm(f => ({ ...f, descripcion: e.target.value }))} className="h-11 rounded-2xl" />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold">{tr("¿Cuándo se paga? (opcional)")}</Label>
+              <Label className="text-xs font-bold">{exForm.cuotas > 1 ? tr("¿Cuándo es la primera cuota?") : tr("¿Cuándo se paga? (opcional)")}</Label>
               <SelectorFecha value={exForm.fechaCompromiso} onChange={v => setExForm(f => ({ ...f, fechaCompromiso: v }))} />
             </div>
+            {exForm.fechaCompromiso && (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-bold">{tr("¿En cuántas cuotas?")}</Label>
+                <SelectorCuotas cuotas={exForm.cuotas} frecuencia={exForm.frecuenciaCuotas} monto={exPendiente} primera={exForm.fechaCompromiso} formatAmount={formatAmount}
+                  onChange={(c, f) => setExForm(x => ({ ...x, cuotas: c, frecuenciaCuotas: f }))} />
+              </div>
+            )}
             {exOtro && <p className="text-[10px] text-muted-foreground">{tr("Le llegará un aviso a {0} para que lo confirme.", [exOtro.nombre.split(" ")[0]])}</p>}
           </div>
           <DialogFooter className="gap-2">
@@ -998,7 +1186,7 @@ export function LoansTab({ myId, acceptedConnections, focoId }: LoansTabProps) {
                   toast({ title: tr("Préstamo cancelado"), description: cancelReason === "otro" ? cancelCustom : cancelReason })
                   // Devolver al wallet del lender
                   const loan = loans.find(l => l.id === cancelLoanId)
-                  if (loan) await userApi.walletIncome(Number(loan.amount), 'extra', tr("Préstamo cancelado a {0}", [loan.borrower?.nombre?.split(" ")[0] ?? ""]))
+                  if (loan) await userApi.walletIncome(Number(loan.amount), 'extra', tr("Préstamo cancelado a {0}", [loan.borrower?.nombre?.split(" ")[0] ?? ""]), { sinAhorro: true })
                 }
                 setCancelLoanId(null); setCancelReason(""); setCancelCustom("")
                 load()

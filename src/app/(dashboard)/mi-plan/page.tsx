@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { usePlan } from "@/lib/plan-context"
 import {
   Check, Sparkles, Crown, ExternalLink, FileSignature, LogIn, AlertTriangle,
-  Loader2, CheckCircle2, Clock, Gift, Gauge, Infinity as InfinityIcon, TrendingUp, History, Bot,
+  Loader2, CheckCircle2, Clock, Gift, Gauge, Infinity as InfinityIcon, TrendingUp, History, Bot, MessageCircle,
 } from "lucide-react"
+import { CapulloIcono } from "@/components/racha/CapulloIcono"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -157,7 +158,7 @@ export default function MiPlanPage() {
   // (también si Authoriza no respondió: el plan llega "sin_conexion" pero los
   // días ganados viven en Kiri y traen su fecha de fin)
   const esPrestado = plan?.fuente === "prueba" || (plan?.fuente === "sin_conexion" && !!plan.pruebaHasta)
-  // Llegó invitado: 50% en el primer mes de PLUS / 30% en PRO (solo mensual)
+  // Llegó invitado: 30% en el primer mes de PLUS / 10% en PRO (solo mensual)
   const descuentoDe = (p: PlanDisponible) => {
     const t = tierDe(p.displayName || p.name)
     return plan?.descuentoInvitado && ciclo === "monthly" && (t === "PLUS" || t === "PRO") ? plan.descuentoInvitado[t] : 0
@@ -418,6 +419,21 @@ export default function MiPlanPage() {
                     )}
                     {p.description && <p className="text-xs text-muted-foreground mt-1">{p.description}</p>}
                   </div>
+                  {/* Lo que el plan te da solo, sin hacer nada: se siente cada semana y cada mes */}
+                  {tierDe(nombre) !== "FREE" && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { i: MessageCircle, t: tr("Kiri Coach te escribe cada semana") },
+                        { i: Gift, t: esPro ? tr("Cofre legendario cada mes") : tr("Cofre raro cada mes") },
+                        { i: CapulloIcono, t: esPro ? tr("2 capullos por semana para tu racha") : tr("1 capullo por semana para tu racha") },
+                      ].map(x => (
+                        <span key={x.t} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10.5px] font-bold",
+                          esPro ? "bg-amber-400/15 text-amber-800 dark:text-amber-300" : "bg-kiri-emerald/10 text-kiri-emerald")}>
+                          <x.i className="h-3 w-3 shrink-0" />{x.t}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   <ul className="space-y-1.5 flex-1">
                     {p.features.slice(0, 12).map((f, i) => (
                       <li key={i} className="flex items-start gap-2 text-sm"><Check className="h-4 w-4 text-kiri-emerald shrink-0 mt-0.5" />{f}</li>

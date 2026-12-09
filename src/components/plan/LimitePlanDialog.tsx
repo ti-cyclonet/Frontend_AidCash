@@ -24,12 +24,14 @@ const BENEFICIOS = {
     { i: History, t: tr("Historial de 2 años y reportes en PDF") },
     { i: Bot, t: tr("Kiri Coach: 150 mensajes, 100 dictados y 30 escaneos al mes") },
     { i: Users, t: tr("Préstamos y ahorros compartidos con tus amigos") },
+    { i: Sparkles, t: tr("Kiri Coach te escribe cada semana, un cofre raro cada mes y 1 capullo que salva tu racha") },
   ],
   PRO: [
     { i: HeartHandshake, t: tr("Presupuesto del hogar en pareja (basta con que uno lo tenga)") },
     { i: Bot, t: tr("Kiri Coach: 500 mensajes, 300 dictados y 100 escaneos al mes") },
     { i: ScanLine, t: tr("Escáner que separa tus recibos por productos") },
     { i: History, t: tr("Todo tu historial, sin límite") },
+    { i: Sparkles, t: tr("Un cofre legendario cada mes y 2 capullos por semana para tu racha") },
   ],
 }
 

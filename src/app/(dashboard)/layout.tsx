@@ -13,6 +13,7 @@ import { ConsentGate } from "@/components/legal/ConsentGate"
 import { LimitePlanDialog } from "@/components/plan/LimitePlanDialog"
 import { LogroCompartible } from "@/components/referidos/CompartirLogro"
 import { CofreRegaloBienvenida } from "@/components/jardin/CofreRegaloBienvenida"
+import { RachaDiaria } from "@/components/providers/RachaDiaria"
 
 export default function DashboardLayout({
   children,
@@ -52,6 +53,7 @@ export default function DashboardLayout({
       <LimitePlanDialog />
       <LogroCompartible />
       <CofreRegaloBienvenida />
+      <RachaDiaria />
     </div>
   )
 }

@@ -19,7 +19,8 @@ export interface Mariposa extends THREE.Group {
   userData: { wr: THREE.Group; wl: THREE.Group; ph: number; R: number; h: number; sp: number; low: boolean; k: number }
 }
 
-export function crearMariposas(scene: THREE.Scene) {
+/** Fábrica de mariposas (las de la racha y la que sale de un capullo usan la misma). */
+export function fabricaMariposas(scene: THREE.Scene) {
   const wingGeo = new THREE.PlaneGeometry(1, 1); wingGeo.translate(0.5, 0, 0)
   const dark = new THREE.MeshBasicMaterial({ color: 0x6e4222 }), hull = new THREE.MeshBasicMaterial({ color: 0x2e1a0c, side: THREE.BackSide }), white = new THREE.MeshBasicMaterial({ color: 0xffffff }), black = new THREE.MeshBasicMaterial({ color: 0x1a0f08 })
   function makeButterfly(cA: string, cB: string, spot: string) {
@@ -41,6 +42,11 @@ export function crearMariposas(scene: THREE.Scene) {
     g.userData = { wr, wl, ph: 0, R: 0, h: 0, sp: 0, low: false, k: 0 }
     return g
   }
+  return makeButterfly
+}
+
+export function crearMariposas(scene: THREE.Scene) {
+  const makeButterfly = fabricaMariposas(scene)
   const flies = [makeButterfly("#ffd36b", "#f08a24", "#fff3d0"), makeButterfly("#c8f0d8", "#4fb585", "#ffffff"), makeButterfly("#ffe98a", "#f2b705", "#fff8d6")]
   flies.forEach((f, i) => { Object.assign(f.userData, { ph: i * 2.1, R: [4.3, 5.0, 3.6][i], h: [2.6, 4.2, 0.9][i], sp: 0.9 - i * 0.12, low: i === 2 }) })
   return flies

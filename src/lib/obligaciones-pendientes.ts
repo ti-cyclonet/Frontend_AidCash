@@ -17,6 +17,7 @@
  * es el siguiente, lo que falta después del adelanto. Además suma lo vencido
  * sin pagar y los atrasos de periodos cerrados. La cuota va completa.
  */
+import { debidoAntesDe } from "@/lib/prestamo-cuotas"
 import { getDisplayAmount } from "@/lib/distribucion-billetera"
 
 export interface ObligacionParaPeriodo {
@@ -144,14 +145,19 @@ export function pendienteEnPeriodo(item: ObligacionParaPeriodo, rango: Rango, no
 // ─── Préstamos de Social donde el usuario debe ────────────────────────────────
 
 export interface PrestamoParaPeriodo {
+  amount?: number | string
   remainingAmount: number | string
   fechaCompromiso?: string | null
   dueDate?: string | null
+  cuotas?: number | null
+  frecuenciaCuotas?: string | null
+  baseCuotas?: number | null
+  proximaCuota?: { fecha: string | null } | null
 }
 
-/** Fecha en que se paga el préstamo ("YYYY-MM-DD"), si la tiene. */
+/** Fecha en que se paga el préstamo — a cuotas, la de la PRÓXIMA cuota ("YYYY-MM-DD"), si la tiene. */
 export function fechaDelPrestamo(p: PrestamoParaPeriodo): Date | null {
-  const raw = p.fechaCompromiso ?? (p.dueDate && /^\d{4}-\d{2}-\d{2}/.test(p.dueDate) ? p.dueDate.slice(0, 10) : null)
+  const raw = p.proximaCuota?.fecha ?? p.fechaCompromiso ?? (p.dueDate && /^\d{4}-\d{2}-\d{2}/.test(p.dueDate) ? p.dueDate.slice(0, 10) : null)
   if (!raw) return null
   const [y, m, d] = raw.split("-").map(Number)
   return new Date(y, m - 1, d)
@@ -164,6 +170,8 @@ export function fechaDelPrestamo(p: PrestamoParaPeriodo): Date | null {
  * Sin fecha acordada no cuenta.
  */
 export function prestamoEnPeriodo(p: PrestamoParaPeriodo, rango: Rango): number {
+  // A cuotas: solo las cuotas que caen antes de que termine el periodo (y las atrasadas)
+  if ((p.cuotas ?? 1) > 1 && p.fechaCompromiso) return debidoAntesDe(p, rango.end)
   const f = fechaDelPrestamo(p)
   if (!f || f >= rango.end) return 0
   return Math.max(0, Math.round(Number(p.remainingAmount) || 0))

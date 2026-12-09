@@ -1,6 +1,6 @@
 ﻿"use client"
 
-import { useState, useEffect, useMemo, useRef } from "react"
+import { useState, useEffect, useMemo } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -12,14 +12,14 @@ import {
   Plus, Pencil, 
   Utensils, Car, Gamepad2, Dumbbell, Heart, ShoppingBag, Wifi, GraduationCap, MoreHorizontal,
   PawPrint, Home, Baby, Plane, Gift, Wrench,
-  Lightbulb, MapPin, PiggyBank, Trash2, Coffee,
+  Lightbulb, MapPin, ChevronRight,
 } from "lucide-react"
+import { IconoHormiga } from "@/components/gastos/HormigaArcilla"
 import { cn } from "@/lib/utils"
 import { OdometerAmount } from "@/components/ui/odometer-amount"
 import { useAppContext } from "@/lib/app-context"
 import { useFinanceData } from "@/hooks/use-finance-data"
 import { budgetCategoriesApi } from "@/lib/api-client"
-import type { ImpulseCategory } from "@/lib/types"
 import { analyzeBudgetCategories, BudgetInsight } from "@/lib/budget-insights"
 import { useCategoryResumen } from "@/hooks/use-budget-categories"
 import { useGastoLibre } from "@/hooks/use-gasto-libre"
@@ -78,7 +78,7 @@ function fromApi(c: { id: string; nombre: string; icono: string; color: string; 
 // --- Component ---
 export function PresupuestoTab() {
   const { formatAmount, incomeFrequency, diasCobro } = useAppContext()
-  const { impulseExpenses, totalImpulseThisPeriod, removeImpulseExpense, setImpulseHormiga, setImpulseCategoria, fixedExpenses } = useFinanceData()
+  const { impulseExpenses, setImpulseCategoria, fixedExpenses } = useFinanceData()
   const { resumen, refreshResumen } = useCategoryResumen('periodo')
 
   // Gasto libre = el MISMO número de la tarjeta "Gasto libre" de Billetera
@@ -95,17 +95,6 @@ export function PresupuestoTab() {
   }
   useEffect(() => { fetchCategories() }, [])
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const selectedDetailRef = useRef<HTMLDivElement>(null)
-  // Al elegir una categoría (o "ver todas") en el diagrama, el detalle aparece
-  // más abajo en la página — sin esto, en pantallas chicas quedaba fuera de
-  // vista y parecía que no había pasado nada al tocar.
-  useEffect(() => {
-    if (!selectedId) return
-    const t = setTimeout(() => {
-      selectedDetailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
-    }, 50)
-    return () => clearTimeout(t)
-  }, [selectedId])
   const [formOpen, setFormOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [showSugg, setShowSugg] = useState(false)
@@ -137,8 +126,6 @@ export function PresupuestoTab() {
     }
   })
   const sinCategoria = resumen?.sinCategoria ?? { gastado: 0, cantidad: 0, gastos: [] }
-  const hayQuincenales = catsWithSpent.some(c => c.frecuencia === "quincenal")
-  const hayMensuales = catsWithSpent.some(c => c.frecuencia === "mensual")
 
   const totalBudget = catsWithSpent.reduce((a, c) => a + c.budget, 0)
   const totalSpent = catsWithSpent.reduce((a, c) => a + c.spent, 0)
@@ -157,37 +144,8 @@ export function PresupuestoTab() {
   // Insight principal: el más relevante para mostrar como banner único
   const primaryInsight = insights.length > 0 ? insights[0] : null
 
-  // ═══ GASTOS HORMIGA — Panel colapsable ═══
-  const [showHormiga, setShowHormiga] = useState(false)
-
-  const IMPULSE_CATEGORIES: { value: ImpulseCategory; label: string; emoji: string }[] = [
-    { value: "cafe",       label: tr("Café"),       emoji: "☕" },
-    { value: "comida",     label: tr("Comida"),     emoji: "🍔" },
-    { value: "transporte", label: tr("Transporte"), emoji: "🚕" },
-    { value: "antojo",     label: tr("Antojo"),     emoji: "🍫" },
-    { value: "salida",     label: tr("Salida"),     emoji: "🎉" },
-    { value: "otro",       label: tr("Otro"),       emoji: "💸" },
-  ]
-
-  // Estadísticas de gastos hormiga — los marcados esHormiga (el backend los
-  // clasifica solo al registrarlos y el usuario puede corregirlo). Antes se
-  // reconocían por un 🐜 al inicio del nombre que casi ningún flujo ponía, así
-  // que el indicador se quedaba en 0% aunque hubiera muchos gastos hormiga.
-  const hormigaExpenses = impulseExpenses.filter(e => e.esHormiga)
-  const otrosGastosVariables = impulseExpenses.filter(e => !e.esHormiga)
-  const [showOtrosGastos, setShowOtrosGastos] = useState(false)
-  // Solo los pagados en efectivo consumen el "disponible libre" — los pagados
-  // con tarjeta no tocan cashBalance/walletLibre al registrarse (ver
-  // addImpulseExpense en use-finance-data.tsx), así que sumarlos acá inflaba
-  // el % de uso y las proyecciones de ahorro sin que hubiera salido plata real
-  // del bolsillo libre. Mismo bug que totalImpulseThisPeriod, repetido acá con
-  // su propia suma — el historial sigue mostrando todos los registros, solo el
-  // total que se compara contra `realFreeAmount` excluye los de tarjeta.
-  const totalHormiga = hormigaExpenses.reduce((a, e) => a + (e.tarjetaId ? 0 : e.monto), 0)
-  const hormigaUsagePct = realFreeAmount > 0
-    ? Math.min(100, Math.round((totalHormiga / realFreeAmount) * 100))
-    : 0
-  const hormigaIsOver = totalHormiga > realFreeAmount * 0.5
+  // Gastos hormiga: solo el total para el acceso a Gestión > Gastos
+  const totalHormiga = impulseExpenses.filter(e => e.esHormiga).reduce((a, e) => a + e.monto, 0)
 
   const [savingCategory, setSavingCategory] = useState(false)
   const openAdd = () => { setEditingId(null); setForm({ name: "", budget: "", icon: "more", color: COLORS[categories.length % COLORS.length], frecuencia: "mensual" }); setLinkedFixed([]); setShowSugg(false); setFormOpen(true) }
@@ -216,36 +174,21 @@ export function PresupuestoTab() {
     setFormOpen(false)
     setSelectedId(null)
   }
-  const handleDeleteCategory = async (id: string) => {
-    const { error } = await budgetCategoriesApi.delete(id)
-    if (error) toast({ title: tr("No se pudo eliminar"), description: error, variant: "destructive" })
-    await fetchCategories()
-  }
+
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-lg font-black">{tr("Presupuestos y hábitos de gasto")}</h1>
-          <p className="text-[10px] text-muted-foreground">{tr("Controla tus límites, entiende tus hábitos y encuentra oportunidades para ahorrar.")}</p>
-          <p className="text-[9px] font-bold text-kiri-emerald mt-0.5">{tr("{0} · cada categoría cuenta su mes o su quincena, según la elegiste", [getPeriodLabel(incomeFrequency, diasCobro)])}</p>
+      {/* Header: corto, sin las 4 tarjetas de cifras (el total gastado ya está en el sol del diagrama) */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-lg font-black">{tr("Presupuesto")}</h1>
+          <p className="text-[11px] font-semibold text-kiri-emerald">{getPeriodLabel(incomeFrequency, diasCobro)}</p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button onClick={openAdd} size="sm" className="bg-kiri-emerald text-white font-bold rounded-xl text-xs gap-1">
-            <Plus className="h-3.5 w-3.5" />{" "}{tr("Agregar categoría")}</Button>
-        </div>
+        <Button onClick={openAdd} size="sm" className="bg-kiri-emerald text-white font-bold rounded-xl text-xs gap-1 shrink-0">
+          <Plus className="h-3.5 w-3.5" />{" "}{tr("Categoría")}</Button>
       </div>
 
-      {/* 4 metricas */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <AnimatedStatCard label={tr("Disponible para gastar")} value={realFreeAmount} sub={tr("Tu bolsillo de gasto libre")} formatAmount={formatAmount} />
-        <MC label={tr("Total presupuestado")} value={formatAmount(totalBudget)} sub={hayQuincenales && hayMensuales ? tr("Límites del mes y de la quincena") : hayQuincenales ? tr("Límites de esta quincena") : tr("Límites asignados a categorías")} />
-        <MC label={tr("Total gastado")} value={formatAmount(totalSpent)} sub={tr("{0}% del presupuestado", [totalPct])} color={totalSpent > totalBudget ? "text-red-500" : "text-amber-500"} />
-        <MC label={tr("Disponible restante")} value={formatAmount(Math.max(0, realFreeAmount - totalSpent))} sub={tr("{0}% sin gastar", [realFreeAmount > 0 ? Math.round((Math.max(0, realFreeAmount - totalSpent) / realFreeAmount) * 100) : 0])} />
-      </div>
-
-      {/* ═══ DISTRIBUCIÓN ACTUAL (ancho completo) + DETALLE DEBAJO ═══ */}
+      {/* ═══ DISTRIBUCIÓN ACTUAL: al tocar un planeta el detalle sale en la misma tarjeta ═══ */}
       <BudgetRadialChart
         categories={catsWithSpent.map(c => ({
           id: c.id, name: c.name, spent: c.spent, limit: c.budget,
@@ -265,81 +208,66 @@ export function PresupuestoTab() {
           else if (sel.type === 'category') setSelectedId(catsWithSpent[sel.index]?.id ?? null)
           else if (sel.type === 'all') setSelectedId('__all__')
         }}
-      />
-
-      {/* Lista de categorías — aparece al clic en centro */}
-      {selectedId === '__all__' && catsWithSpent.length > 0 && (
-        <Card ref={selectedDetailRef} className="border-none bg-card shadow-sm rounded-2xl animate-in fade-in slide-in-from-top-2 duration-300">
-          <CardContent className="p-5 space-y-3">
-            <h3 className="text-sm font-bold">{tr("Tus categorías")}</h3>
-            <p className="text-[9px] text-muted-foreground">{tr("Edita los límites máximos de gasto por categoría.")}</p>
+        renderDetalle={(sel, abrirCategoria) => {
+          if (sel.type === 'all') return (
             <div className="space-y-3">
-              {catsWithSpent.map(cat => {
-                const pct = cat.budget > 0 ? Math.round((cat.spent / cat.budget) * 100) : 0
-                const over = cat.spent > cat.budget
-                return (
-                  <div key={cat.id} className="space-y-1.5">
-                    <div className="flex items-center gap-3">
-                      <div className="h-9 w-9 rounded-full flex items-center justify-center text-white shrink-0" style={{ backgroundColor: cat.color }}>
-                        <span className="scale-[0.6]">{getIcon(cat.icon)}</span>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-bold truncate">{cat.name}</p>
-                        <p className="text-[9px] text-muted-foreground">{cat.frecuencia === "quincenal" ? tr("Por quincena") : tr("Mensual")} · {tr("{0}% del total", [totalBudget > 0 ? Math.round((cat.budget / totalBudget) * 100) : 0])}</p>
-                      </div>
-                      <span className="text-xs font-bold shrink-0">{formatAmount(cat.budget)}</span>
-                      <span className={cn("text-xs font-bold shrink-0", over && "text-red-500")}>{formatAmount(cat.spent)}</span>
-                      <button onClick={() => openEdit(cat)} className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/30 transition-colors shrink-0">
+              <h3 className="text-sm font-bold">{tr("Tus categorías")}</h3>
+              {/* Una fila limpia por categoría: tocarla acerca su planeta; el lápiz edita (y desde ahí se elimina) */}
+              <div className="space-y-2">
+                {catsWithSpent.map((cat, i) => {
+                  const pct = cat.budget > 0 ? Math.round((cat.spent / cat.budget) * 100) : 0
+                  const over = cat.spent > cat.budget
+                  return (
+                    <div key={cat.id} className="flex items-center gap-2 rounded-xl bg-muted/20 pr-1">
+                      <button type="button" onClick={() => abrirCategoria(i)} className="flex-1 min-w-0 flex items-center gap-3 p-2.5 text-left">
+                        <div className="h-9 w-9 rounded-full flex items-center justify-center text-white shrink-0" style={{ backgroundColor: cat.color }}>
+                          <span className="scale-[0.6]">{getIcon(cat.icon)}</span>
+                        </div>
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <p className="text-xs font-bold truncate">{cat.name}</p>
+                            <p className={cn("text-xs font-black tabular-nums shrink-0", over && "text-red-500")}>{formatAmount(cat.spent)}</p>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-muted/30 overflow-hidden">
+                            <div className="h-full rounded-full transition-all" style={{ width: `${Math.min(pct, 100)}%`, backgroundColor: over ? "#ef4444" : cat.color }} />
+                          </div>
+                          <div className="flex justify-between text-[10px] text-muted-foreground">
+                            <span className="truncate">{cat.frecuencia === "quincenal" ? tr("Por quincena") : tr("Mensual")} · {tr("de {0}", [formatAmount(cat.budget)])}</span>
+                            <span className={cn("font-bold shrink-0", over && "text-red-500")}>{pct}%</span>
+                          </div>
+                        </div>
+                      </button>
+                      <button onClick={() => openEdit(cat)} aria-label={tr("Editar categoría")} className="h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/30 transition-colors shrink-0">
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
-                      <button onClick={() => handleDeleteCategory(cat.id)} className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors shrink-0">
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
                     </div>
-                    <div className="flex items-center gap-2 pl-12">
-                      <div className="flex-1 h-2 rounded-full bg-muted/20 overflow-hidden">
-                        <div className="h-full rounded-full transition-all" style={{ width: `${Math.min(pct, 100)}%`, backgroundColor: over ? "#ef4444" : cat.color }} />
-                      </div>
-                      <span className={cn("text-[10px] font-bold w-[35px] text-right", over ? "text-red-500" : "text-muted-foreground")}>{pct}%</span>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-            {catsWithSpent.length > 0 && (
-              <div className="flex justify-between pt-3 border-t border-border text-[10px]">
-                <span>{tr("Total asignado")}{" "}<strong>{formatAmount(totalBudget)}</strong></span>
-                <span>{tr("Total gastado")}{" "}<strong>{formatAmount(totalSpent)}</strong></span>
-                <span className="font-bold">{totalPct}%</span>
+                  )
+                })}
               </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Detalle de categoría seleccionada — debajo de la gráfica */}
-      {selectedId && selectedId !== '__all__' && (() => {
-        const cat = catsWithSpent.find(c => c.id === selectedId)
-        if (!cat) return null
-        const ratio = cat.budget > 0 ? cat.spent / cat.budget : 0
-        return (
-          <Card ref={selectedDetailRef} className="border-none bg-card shadow-sm rounded-2xl animate-in fade-in slide-in-from-top-2 duration-300">
-            <CardContent className="p-5">
-              <CategoryDetail
-                cat={{ ...cat, limit: cat.budget, ratio, items: (cat.breakdownItems ?? []).reduce((acc: { emoji: string; name: string; amount: number }[], e: any) => {
-                  const cleanName = nombreBaseGasto(e.nombre)
-                  const existing = acc.find(a => a.name === cleanName)
-                  if (existing) existing.amount += e.monto
-                  else acc.push({ emoji: '', name: cleanName, amount: e.monto })
-                  return acc
-                }, []).sort((a: any, b: any) => b.amount - a.amount) }}
-                onEdit={() => openEdit(cat)}
-                frequency={incomeFrequency}
-              />
-            </CardContent>
-          </Card>
-        )
-      })()}
+              <div className="flex justify-between pt-2 border-t border-border text-[11px]">
+                <span>{tr("Asignado")}{" "}<strong>{formatAmount(totalBudget)}</strong></span>
+                <span>{tr("Gastado")}{" "}<strong>{formatAmount(totalSpent)}</strong>{" "}({totalPct}%)</span>
+              </div>
+            </div>
+          )
+          const cat = catsWithSpent[sel.index]
+          if (!cat) return null
+          const ratio = cat.budget > 0 ? cat.spent / cat.budget : 0
+          return (
+            <CategoryDetail
+              cat={{ ...cat, limit: cat.budget, ratio, items: (cat.breakdownItems ?? []).reduce((acc: { emoji: string; name: string; amount: number }[], e: any) => {
+                const cleanName = nombreBaseGasto(e.nombre)
+                const existing = acc.find(a => a.name === cleanName)
+                if (existing) existing.amount += e.monto
+                else acc.push({ emoji: '', name: cleanName, amount: e.monto })
+                return acc
+              }, []).sort((a: any, b: any) => b.amount - a.amount) }}
+              onEdit={() => openEdit(cat)}
+              frequency={incomeFrequency}
+            />
+          )
+        }}
+      />
 
       {/* ═══ SIN CATEGORÍA — gastos del periodo que no quedaron en ninguna ═══
           Antes simplemente no se contaban en ningún lado del presupuesto. Acá
@@ -377,149 +305,16 @@ export function PresupuestoTab() {
         </Card>
       )}
 
-      {/* ═══ BOTÓN GASTOS HORMIGA (debajo de categorías) ═══ */}
+      {/* Los gastos hormiga y su simulador ahora viven en Gestión > Gastos */}
       {!selectedCat && (
-        <>
-          <button
-            onClick={() => setShowHormiga(v => !v)}
-            className={cn(
-              "w-full rounded-2xl border-2 transition-all text-left",
-              showHormiga
-                ? "border-cyclon-pink bg-cyclon-pink/5"
-                : hormigaIsOver
-                  ? "border-red-400/50 bg-red-500/5"
-                  : "border-muted hover:border-cyclon-pink/40"
-            )}
-          >
-            {/* Fila principal */}
-            <div className="flex items-center gap-3 px-4 pt-3.5 pb-2">
-              <div className={cn(
-                "h-10 w-10 rounded-2xl flex items-center justify-center shrink-0",
-                hormigaIsOver ? "bg-red-500/10 text-red-500" : "bg-cyclon-pink/10 text-cyclon-pink"
-              )}>
-                <Coffee className="h-5 w-5" />
-              </div>
-              <div className="flex-1">
-                <p className="text-sm font-bold">{tr("🐜 Gastos Hormiga")}</p>
-                <p className="text-[10px] text-muted-foreground">{tr("Pequeños gastos que pueden afectar tus metas sin que lo notes.")}</p>
-              </div>
-              <div className="text-right shrink-0">
-                {/* Sin disponible libre (0 o negativo) el % siempre daba 0% aunque
-                    hubiera gastos hormiga — ahí se muestra el monto real. */}
-                {realFreeAmount > 0 ? (
-                  <>
-                    <p className={cn("text-sm font-black", hormigaIsOver ? "text-red-500" : "")}>{hormigaUsagePct}%</p>
-                    <p className="text-[9px] text-muted-foreground">{tr("del libre")}</p>
-                  </>
-                ) : (
-                  <>
-                    <p className={cn("text-sm font-black", totalHormiga > 0 ? "text-red-500" : "")}>{formatAmount(totalHormiga)}</p>
-                    <p className="text-[9px] text-muted-foreground">{tr("{0} gastos · sin disponible", [hormigaExpenses.length])}</p>
-                  </>
-                )}
-              </div>
-            </div>
-            {/* Barra de progreso integrada */}
-            {realFreeAmount > 0 && (
-              <div className="px-4 pb-3.5 space-y-1">
-                <div className="flex justify-between text-[9px] font-bold">
-                  <span className={hormigaIsOver ? "text-red-500" : "text-muted-foreground"}>{tr("Hormiga: {0} ({1} gastos)", [formatAmount(totalHormiga), hormigaExpenses.length])}</span>
-                  <span className="text-muted-foreground">{tr("Total gastado: {0}", [formatAmount(totalImpulseThisPeriod)])}</span>
-                </div>
-                <Progress
-                  value={hormigaUsagePct}
-                  className="h-1.5"
-                  indicatorClassName={cn(
-                    hormigaUsagePct >= 50 ? "bg-red-500" : hormigaUsagePct >= 30 ? "bg-yellow-500" : "bg-cyclon-pink"
-                  )}
-                />
-                <p className="text-[8px] text-muted-foreground text-right">{tr("de")}{" "}{formatAmount(realFreeAmount)}{" "}{tr("disponible")}</p>
-              </div>
-            )}
-          </button>
-
-          {/* Historial Gastos Hormiga (colapsable) — SOLO los marcados como hormiga */}
-          {showHormiga && (
-            <div className="space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
-              <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">{tr("Gastos hormiga — {0}", [hormigaExpenses.length > 0 ? tr("{0} registros este periodo", [hormigaExpenses.length]) : tr("Sin registros")])}</p>
-              {hormigaExpenses.length === 0 ? (
-                <div className="text-center py-6 space-y-2">
-                  <div className="h-12 w-12 bg-emerald-500/10 rounded-2xl flex items-center justify-center mx-auto">
-                    <span className="text-2xl">🎉</span>
-                  </div>
-                  <p className="text-sm font-bold text-emerald-500">{tr("¡No tienes gastos hormiga!")}</p>
-                  <p className="text-xs text-muted-foreground">{tr("Excelente. Kiri no ha encontrado pequeños gastos marcados como hábito.")}</p>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {hormigaExpenses.map(item => {
-                    const cat = IMPULSE_CATEGORIES.find(c => c.value === item.categoria)
-                    return (
-                      <div key={item.id} className="flex items-center gap-3 bg-card rounded-2xl px-4 py-3 shadow-sm">
-                        <span className="text-lg">{cat?.emoji ?? "💸"}</span>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-bold truncate">{nombreBaseGasto(item.nombre)}</p>
-                          <p className="text-[10px] text-muted-foreground">
-                            {item.createdAt
-                              ? new Date(item.createdAt).toLocaleDateString(localeFecha(), { day: "numeric", month: "short", year: "numeric" })
-                              : item.periodo}
-                            {" · "}{cat?.label ?? tr("Otro")}
-                          </p>
-                        </div>
-                        <span className="font-black text-sm shrink-0">{formatAmount(item.monto)}</span>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); setImpulseHormiga(item.id, false) }}
-                          title={tr("No es gasto hormiga")}
-                          className="h-7 px-2 rounded-lg text-[9px] font-bold text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors shrink-0"
-                        >{tr("No es 🐜")}</button>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); removeImpulseExpense(item.id) }}
-                          className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground/50 hover:text-red-500 hover:bg-red-500/10 transition-colors shrink-0"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-
-              {/* Otros gastos del periodo que Kiri NO clasificó como hormiga —
-                  para poder corregir la clasificación en el otro sentido. */}
-              {otrosGastosVariables.length > 0 && (
-                <div className="space-y-2">
-                  <button onClick={() => setShowOtrosGastos(v => !v)} className="text-[10px] font-bold text-muted-foreground hover:text-foreground">{tr("{0} Otros gastos del periodo ({1}) — ¿alguno es hormiga?", [showOtrosGastos ? "▾" : "▸", otrosGastosVariables.length])}</button>
-                  {showOtrosGastos && otrosGastosVariables.map(item => (
-                    <div key={item.id} className="flex items-center gap-3 bg-muted/10 rounded-2xl px-4 py-2.5">
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-bold truncate">{nombreBaseGasto(item.nombre)}</p>
-                        <p className="text-[10px] text-muted-foreground">
-                          {new Date(item.createdAt).toLocaleDateString(localeFecha(), { day: "numeric", month: "short" })}
-                        </p>
-                      </div>
-                      <span className="font-bold text-xs shrink-0">{formatAmount(item.monto)}</span>
-                      <button
-                        onClick={() => setImpulseHormiga(item.id, true)}
-                        className="h-7 px-2 rounded-lg text-[9px] font-bold text-cyclon-pink hover:bg-cyclon-pink/10 transition-colors shrink-0"
-                      >{tr("Marcar 🐜")}</button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </>
-      )}
-
-      {/* ═══ SIMULADOR DE REDUCCIÓN + IMPACTO + META ═══ */}
-      {!selectedCat && totalHormiga > 0 && (
-        <HormigaSimulator
-          totalHormiga={totalHormiga}
-          hormigaCount={hormigaExpenses.length}
-          realFreeAmount={realFreeAmount}
-          incomeFrequency={incomeFrequency}
-          formatAmount={formatAmount}
-        />
+        <Link href="/gestion?tab=gastos" className="flex items-center gap-3 rounded-2xl border-2 border-muted px-4 py-3 hover:border-kiri-emerald/40 transition-colors">
+          <IconoHormiga className="h-5 w-5 text-amber-700 dark:text-amber-400 shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-bold">{tr("Gastos hormiga")}</p>
+            <p className="text-[10px] text-muted-foreground">{tr("{0} este periodo · míralos en tu hormiguero", [formatAmount(totalHormiga)])}</p>
+          </div>
+          <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+        </Link>
       )}
 
       {/* ═══ BANNER CONSEJO KIRI — Un solo mensaje clickeable ═══ */}
@@ -762,108 +557,6 @@ export function PresupuestoTab() {
   )
 }
 
-function MC({ label, value, sub, color }: { label: string; value: string; sub: string; color?: string }) {
-  return (
-    <Card className="border-none bg-card shadow-sm rounded-2xl">
-      <CardContent className="p-3">
-        <p className="text-[8px] text-muted-foreground font-bold uppercase">{label}</p>
-        <p className={cn("text-sm font-black mt-0.5", color)}>{value}</p>
-        <p className="text-[8px] text-muted-foreground">{sub}</p>
-      </CardContent>
-    </Card>
-  )
-}
-
-// ─── AnimatedStatCard — como MC, pero con el efecto de "Sueldo Real" (tween +
-// delta flotante + mini sparkline). Usa el token de marca `kiri-emerald` (ya
-// usado sin variante dark: en el resto de este archivo) en vez de blanco fijo,
-// porque a diferencia de la tarjeta de Sueldo Real (siempre verde oscuro), esta
-// vive sobre `bg-card`, que cambia entre claro y oscuro. ──────────────────────
-
-function AnimatedStatCard({ label, value, sub, formatAmount }: {
-  label: string; value: number; sub: string; formatAmount: (n: number) => string
-}) {
-  const prevRef = useRef(value)
-  const idRef = useRef(0)
-  const [flash, setFlash] = useState<"up" | "down" | null>(null)
-  const [delta, setDelta] = useState<{ amount: number; id: number } | null>(null)
-  const [history, setHistory] = useState<number[]>([value])
-  // El presupuesto disponible arranca en 0 mientras carga y recién después
-  // salta al valor real — sin este guard, ESE salto disparaba el globito de
-  // diferencia y el brillo cada vez que se entraba o refrescaba la página,
-  // como si fuera un movimiento real. Se absorbe en silencio el primero.
-  const skipNextRef = useRef(true)
-
-  useEffect(() => {
-    const from = prevRef.current
-    const to = value
-    if (from === to) return
-    prevRef.current = to
-
-    if (skipNextRef.current) {
-      skipNextRef.current = false
-      setHistory([to])
-      return
-    }
-
-    setHistory(h => [...h.slice(-9), to])
-    setFlash(to > from ? "up" : "down")
-
-    const deltaId = idRef.current++
-    setDelta({ amount: to - from, id: deltaId })
-    setTimeout(() => setDelta(d => (d?.id === deltaId ? null : d)), 1400)
-    setTimeout(() => setFlash(null), 1400)
-  }, [value])
-
-  const W = 64, H = 14
-  const vals = history.length > 1 ? history : [value, value]
-  const min = Math.min(...vals), max = Math.max(...vals)
-  const range = max - min || 1
-  const points = vals.map((v, i) => {
-    const x = (i / (vals.length - 1)) * W
-    const y = H - ((v - min) / range) * (H - 3) - 1.5
-    return `${x},${y}`
-  }).join(" ")
-
-  return (
-    <Card className="border-none bg-card shadow-sm rounded-2xl">
-      <CardContent className="p-3">
-        <p className="text-[8px] text-muted-foreground font-bold uppercase">{label}</p>
-        <div className="relative inline-block">
-          <OdometerAmount
-            value={value}
-            formatAmount={formatAmount}
-            className={cn(
-              "text-sm font-black mt-0.5 transition-colors duration-500",
-              flash === "up" && "text-emerald-600 dark:text-emerald-400",
-              flash === "down" && "text-red-600 dark:text-red-400",
-              !flash && "text-kiri-emerald"
-            )}
-          />
-          {delta && (
-            <span
-              key={delta.id}
-              className={cn(
-                "absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] font-bold rounded-full px-1.5 py-0.5 pointer-events-none",
-                delta.amount > 0
-                  ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                  : "bg-red-500/15 text-red-600 dark:text-red-400"
-              )}
-              style={{ animation: "kiriFloatUp 1.4s ease-out forwards" }}
-            >
-              {delta.amount > 0 ? "+" : ""}{formatAmount(delta.amount)}
-            </span>
-          )}
-        </div>
-        <p className="text-[8px] text-muted-foreground">{sub}</p>
-        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="mt-1 text-kiri-emerald opacity-60">
-          <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </CardContent>
-    </Card>
-  )
-}
-
 // ─── InsightRow — Fila de recomendación en el modal (semáforo) ─────────────────
 
 function InsightRow({ insight, formatAmount }: { insight: BudgetInsight; formatAmount: (n: number) => string }) {
@@ -900,163 +593,6 @@ function InsightRow({ insight, formatAmount }: { insight: BudgetInsight; formatA
           </div>
         )}
       </div>
-    </div>
-  )
-}
-
-// ─── HormigaSimulator — Simulador de reducción + impacto anual + conexión metas ──
-
-function HormigaSimulator({ totalHormiga, hormigaCount, realFreeAmount, incomeFrequency, formatAmount }: {
-  totalHormiga: number
-  hormigaCount: number
-  realFreeAmount: number
-  incomeFrequency: 'mensual' | 'quincenal'
-  formatAmount: (n: number) => string
-}) {
-  const [selectedPct, setSelectedPct] = useState(30)
-
-  // Cálculos dinámicos
-  const savingsPerPeriod = Math.round(totalHormiga * (selectedPct / 100))
-  const periodsPerYear = incomeFrequency === 'quincenal' ? 24 : 12
-  const savingsPerYear = savingsPerPeriod * periodsPerYear
-  const hormigaPctOfFree = realFreeAmount > 0 ? Math.round((totalHormiga / realFreeAmount) * 100) : 0
-
-  // Meta de ahorro del usuario (localStorage)
-  // Venía de una clave de localStorage ("kiri_saving_pockets") que la página
-  // de Ahorro dejó de escribir hace tiempo — para cualquier usuario con
-  // bolsillos reales esto siempre quedaba en null y la sugerencia nunca se
-  // mostraba. Ahora usa los bolsillos reales del backend.
-  const [savingsMeta, setSavingsMeta] = useState<{ nombre: string; meta: number; acumulado: number } | null>(null)
-  useEffect(() => {
-    import("@/lib/api-client").then(({ savingsPocketsApi }) => {
-      savingsPocketsApi.list().then(({ data }) => {
-        const pockets = data?.pockets ?? []
-        const withMeta = pockets.filter(p => p.meta > 0 && p.montoActual < p.meta)
-        if (withMeta.length > 0) setSavingsMeta({ nombre: withMeta[0].nombre, meta: Number(withMeta[0].meta), acumulado: Number(withMeta[0].montoActual) })
-      })
-    })
-  }, [])
-
-  const percentages = [10, 20, 30, 50]
-
-  return (
-    <div className="space-y-4">
-      {/* Impacto en presupuesto */}
-      <Card className="border-none bg-card shadow-sm rounded-2xl">
-        <CardContent className="p-4 space-y-3">
-          <div className="flex items-center gap-2">
-            <span className="text-base">📊</span>
-            <h3 className="text-sm font-bold">{tr("Impacto de tus gastos hormiga")}</h3>
-          </div>
-          <div className="grid grid-cols-3 gap-3">
-            <div className="bg-muted/20 rounded-xl p-3 text-center">
-              <p className="text-[9px] text-muted-foreground">{tr("Total hormiga")}</p>
-              <p className="text-sm font-black">{formatAmount(totalHormiga)}</p>
-              <p className="text-[8px] text-muted-foreground">{hormigaCount}{" "}{tr("gastos")}</p>
-            </div>
-            <div className="bg-muted/20 rounded-xl p-3 text-center">
-              <p className="text-[9px] text-muted-foreground">{tr("% del libre")}</p>
-              <p className="text-sm font-black text-amber-500">{hormigaPctOfFree}%</p>
-              <p className="text-[8px] text-muted-foreground">{tr("de tu presupuesto")}</p>
-            </div>
-            <div className="bg-muted/20 rounded-xl p-3 text-center">
-              <p className="text-[9px] text-muted-foreground">{tr("Proyección anual")}</p>
-              <p className="text-sm font-black text-red-500">{formatAmount(totalHormiga * periodsPerYear)}</p>
-              <p className="text-[8px] text-muted-foreground">{tr("si continúas así")}</p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Simulador de reducción */}
-      <Card className="border-none bg-gradient-to-br from-emerald-50/50 to-green-50/30 dark:from-emerald-950/10 dark:to-green-950/5 shadow-sm rounded-2xl border border-emerald-500/10">
-        <CardContent className="p-4 space-y-4">
-          <div className="flex items-center gap-2">
-            <span className="text-base">🌱</span>
-            <div>
-              <h3 className="text-sm font-bold">{tr("¿Qué pasaría si reduces tus gastos hormiga?")}</h3>
-              <p className="text-[9px] text-muted-foreground">{tr("Selecciona un porcentaje de reducción")}</p>
-            </div>
-          </div>
-
-          {/* Selector de porcentaje */}
-          <div className="grid grid-cols-4 gap-2">
-            {percentages.map(pct => (
-              <button
-                key={pct}
-                onClick={() => setSelectedPct(pct)}
-                className={cn(
-                  "h-10 rounded-xl text-sm font-bold border-2 transition-all",
-                  selectedPct === pct
-                    ? "bg-kiri-emerald text-white border-kiri-emerald shadow-sm scale-105"
-                    : "border-muted text-muted-foreground hover:border-kiri-emerald/40"
-                )}
-              >
-                {pct}%
-              </button>
-            ))}
-          </div>
-
-          {/* Resultado */}
-          <div className="bg-background/80 rounded-xl p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-[9px] text-muted-foreground">{tr("Podrías liberar por periodo")}</p>
-                <p className="text-xl font-black text-kiri-emerald">{formatAmount(savingsPerPeriod)}</p>
-              </div>
-              <div className="text-right">
-                <p className="text-[9px] text-muted-foreground">{tr("Potencial anual")}</p>
-                <p className="text-lg font-black text-emerald-600">{formatAmount(savingsPerYear)}</p>
-              </div>
-            </div>
-
-            {/* Barra visual de reducción */}
-            <div className="space-y-1">
-              <div className="flex justify-between text-[9px] text-muted-foreground">
-                <span>{tr("Gasto actual: {0}", [formatAmount(totalHormiga)])}</span>
-                <span>{tr("Nuevo: {0}", [formatAmount(totalHormiga - savingsPerPeriod)])}</span>
-              </div>
-              <div className="h-3 bg-red-500/20 rounded-full overflow-hidden relative">
-                <div
-                  className="h-full bg-kiri-emerald rounded-full transition-all duration-500"
-                  style={{ width: `${100 - selectedPct}%` }}
-                />
-                <div
-                  className="absolute top-0 right-0 h-full bg-emerald-300/40 rounded-r-full transition-all duration-500"
-                  style={{ width: `${selectedPct}%` }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Conexión con meta de ahorro */}
-          {savingsMeta ? (
-            <div className="flex items-start gap-3 p-3 rounded-xl bg-kiri-emerald/5 border border-kiri-emerald/20">
-              <PiggyBank className="h-4 w-4 text-kiri-emerald shrink-0 mt-0.5" />
-              <div className="flex-1 min-w-0">
-                <p className="text-[10px] font-bold text-kiri-emerald">{tr("🎯 Tu oportunidad de ahorro")}</p>
-                <p className="text-[9px] text-muted-foreground mt-0.5">{tr("Si reduces un {0}% tus gastos hormiga, podrías destinar {1} por periodo a tu meta “{2}”.", [selectedPct, formatAmount(savingsPerPeriod), savingsMeta.nombre])}</p>
-                <div className="mt-2 space-y-1">
-                  <div className="flex justify-between text-[8px]">
-                    <span className="text-muted-foreground">{tr("Progreso actual: {0}", [formatAmount(savingsMeta.acumulado)])}</span>
-                    <span className="font-bold text-kiri-emerald">{Math.round((savingsMeta.acumulado / savingsMeta.meta) * 100)}%</span>
-                  </div>
-                  <Progress value={(savingsMeta.acumulado / savingsMeta.meta) * 100} className="h-1.5" indicatorClassName="bg-kiri-emerald" />
-                  <p className="text-[8px] text-muted-foreground">{tr("Meta: {0}", [formatAmount(savingsMeta.meta)])}</p>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <Link href="/ahorro" className="flex items-center gap-3 p-3 rounded-xl bg-muted/20 hover:bg-muted/30 transition-colors">
-              <PiggyBank className="h-4 w-4 text-muted-foreground shrink-0" />
-              <div className="flex-1">
-                <p className="text-[10px] font-bold">{tr("Convierte este ahorro en una meta")}</p>
-                <p className="text-[9px] text-muted-foreground">{tr("Crea una meta de ahorro y descubre qué impacto tendría este dinero.")}</p>
-              </div>
-            </Link>
-          )}
-        </CardContent>
-      </Card>
     </div>
   )
 }

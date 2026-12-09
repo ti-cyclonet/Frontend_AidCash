@@ -1,6 +1,7 @@
 import * as THREE from "three"
 import { crearArbol, crearPiezasFruta, GX } from "./arbol"
 import { crearCerca, RADIO_CERCA } from "./cerca"
+import { crearCapullos } from "./capullos"
 import { crearCofre, type TipoCofre3D } from "./cofre"
 import { crearHabitantes, type ClaveHabitante, type FinanzasIsla } from "./habitantes"
 import { ACCESORIOS, EQUIPADO_INICIAL, type Equipado } from "./especies"
@@ -78,10 +79,12 @@ export interface OpcionesMotor {
   alTocarCofre: (tipo: TipoCofre3D) => void
   /** Tocaron un habitante (la app muestra lo que significa o abre su pantalla) */
   alTocarHabitante: (clave: ClaveHabitante) => void
+  /** Tocaron un capullo de la racha (la app explica qué son) */
+  alTocarCapullo?: () => void
 }
 
 export interface MotorArbol3D {
-  /** Arranca la animación (la intro de la semilla) cuando la página ya tiene los datos reales */
+  /** Arranca la animación cuando la página ya tiene los datos reales (el árbol sale ya en su tamaño) */
   iniciar: (e: EstadoArbol3D) => void
   actualizar: (e: Partial<EstadoArbol3D>) => void
   /** Toque normal (fuerte = false) o sacudida del combo, que tumba las manzanas */
@@ -98,10 +101,15 @@ export interface MotorArbol3D {
   cancelarCofre: () => void
   /** Qué habitantes hay en la isla */
   ponerHabitantes: (lista: string[]) => void
+  /** Capullos de la racha que cuelgan del árbol (máx. 4 a la vista) */
+  ponerCapullos: (n: number) => void
+  /** Un capullo salvó la racha: se abre y sale una mariposa */
+  abrirCapullo: () => void
   destruir: () => void
 }
 
-const WX_DE: Record<ClimaArbol, ClimaWX> = { sol: "clear", nubes: "rain", tormenta: "storm" }
+/* "nubes" = obligaciones por vencer: nublado sin lluvia; la lluvia y los rayos solo con vencidas */
+const WX_DE: Record<ClimaArbol, ClimaWX> = { sol: "clear", nubes: "cloudy", tormenta: "storm" }
 
 /** Precarga una textura (máx. 2,5 s); null si no llega, y la isla la pide después. */
 function cargarImagen(src: string) {
@@ -147,6 +155,7 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
   const cerca = crearCerca(world, isla.bd, efectos.chispas)
   cerca.ponerFondo(est.fondo); cerca.fijar()
   const cofre = crearCofre(world, efectos.estallido)
+  const capullos = crearCapullos(scene, world, arbol, efectos.chispas)
   const habitantes = crearHabitantes({ world, chispas: efectos.chispas, alturaArbol: () => arbol.treeTop(Gd), fuente })
   habitantes.poner(op.habitantes ?? ["chanchito"])
   await pausa()
@@ -249,6 +258,7 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
     if (fruto) { op.alCosechar(fruto.indice, fruto.dorado, cx, cy); return }
     const cofreTocado = cofre.tocar(ray)
     if (cofreTocado) { op.sonidos.pop(); op.alTocarCofre(cofreTocado); return }
+    if (capullos.tocar(ray)) { op.sonidos.pop(); op.alTocarCapullo?.(); return }
     const habitante = habitantes.tocar(ray)
     if (habitante) { op.sonidos.pop(); op.alTocarHabitante(habitante); return }
     if (weather !== "clear" && ray.intersectObjects(cloudHit, false).length) { clouds.forEach(c => { c.userData.bump = 1 }); op.alTocarNubes(); return }
@@ -297,7 +307,7 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
   function frame(now: number) {
     raf = requestAnimationFrame(frame)
     const intervalo = now - last
-    const turbo = intro || now < turboHasta || cur.rain > 0.25 || est.regando || flash > 0
+    const turbo = intro || now < turboHasta || cur.rain > 0.25 || est.regando || flash > 0 || capullos.activo
     /* pantallas de 90/120 Hz: tope de 60 fps aunque haya movimiento */
     if (intervalo < (turbo ? 1000 / 70 : 1000 / 31)) return
     if (turbo && !intro) ajustarCalidad(intervalo)
@@ -323,7 +333,8 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
     tmpB.copy(cur.bottom).lerp(NOCHE_BOT, noche * 0.88).lerp(DORADO_BOT, dorado * 0.55).lerp(WHITE, flash * 0.55)
     skyU.top.value.copy(tmpA); skyU.bottom.value.copy(tmpB); (scene.fog as THREE.Fog).color.copy(tmpB)
     /* de noche baja la luz, pero el árbol se sigue viendo (luz de luna fría) */
-    hemi.intensity = (cur.hemi + ingresoK * 0.12) * (1 - 0.42 * noche) + flash * 1.3
+    /* nublado o tormenta de noche: un poco más de luz ambiente, si no el celular lo mostraba casi negro */
+    hemi.intensity = (cur.hemi + ingresoK * 0.12) * (1 - 0.42 * noche) + cur.cover * noche * 0.3 + flash * 1.3
     sun.intensity = (cur.sun + ingresoK * 0.45) * (1 - 0.6 * noche) + flash * 0.35
     sun.color.copy(cur.sunCol).lerp(LUNA, noche * 0.85).lerp(NARANJA, dorado * 0.5).lerp(GOLD, ingresoK * 0.55)
     sunGlow.material.opacity = Math.max(cur.glow * (1 - noche * 0.85), ingresoK)
@@ -381,6 +392,7 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
       if (L.s <= 0.002 || !L.branch.pivot.visible) { L.g.visible = false; L.g.scale.setScalar(0.0001); continue }
       L.g.visible = true; L.g.scale.setScalar(L.s * (1 + shakeAmp * 0.07 * Math.sin(t * 31 + L.seed)))
     }
+    capullos.tick(dt, t, G, windS * motion)
     /* manzanas: crecen solas mientras hoy no se haya sacudido el árbol */
     for (const a of apples) { if (!est.manzanasArbol) a.grow = 0; else if (a.grow < 1) a.grow = Math.min(1, a.grow + dt / 22) }
     /* árbol seco: de vez en cuando se le cae una hoja café */
@@ -465,6 +477,9 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
       cerca.ponerFondo(est.fondo); cerca.fijar()
       weather = climaWX(); Object.assign(cur, climaActual(weather)); nextBolt = 1.4
       apples.forEach(a => { a.grow = est.manzanasArbol ? 1 : 0 })
+      /* El árbol aparece ya en su tamaño real: antes cada vez que se entraba
+         volvía a salir de la semilla y crecía, y eso hacía sentir lenta la carga */
+      sView = targetS(); intro = false
       arrancado = true; t = 0; instant = true; animar(8); reanudar()
     },
     actualizar(e) {
@@ -489,6 +504,8 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
     abrirCofre() { animar(5); cofre.abrir() },
     ponerHabitantes(lista) { animar(3); habitantes.poner(lista) },
     cancelarCofre() { cofre.cancelar() },
+    ponerCapullos(n) { animar(3); capullos.poner(n) },
+    abrirCapullo() { animar(10); capullos.abrir() },
     destruir() {
       vivo = false; pausar(); io.disconnect(); ro.disconnect(); document.removeEventListener("visibilitychange", vis)
       timers.forEach(id => window.clearTimeout(id)); timers.clear()

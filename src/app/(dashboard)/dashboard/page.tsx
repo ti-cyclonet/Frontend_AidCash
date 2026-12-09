@@ -4,12 +4,10 @@ import { guiaVista, marcarGuiaVista } from "@/lib/guias"
 import { useMemo, useState } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Progress } from "@/components/ui/progress"
 import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts"
 import {
   Wallet, ChevronRight,
-  TrendingUp, Sparkles, Eye, Flame,
-  TreePine, CalendarDays,
+  TrendingUp, Sparkles, Eye,
 } from "lucide-react"
 import Link from "next/link"
 import { cn } from "@/lib/utils"
@@ -17,7 +15,8 @@ import { OdometerAmount } from "@/components/ui/odometer-amount"
 import { useAppContext } from "@/lib/app-context"
 import { usePlan } from "@/lib/plan-context"
 import { useFinanceData } from "@/hooks/use-finance-data"
-import { useStreaks } from "@/hooks/use-streaks"
+import { SemanaHero, ArbolMini, MisionesMini } from "@/components/inicio/InicioVivo"
+import { ResumenCoachCard } from "@/components/inicio/ResumenCoachCard"
 import { useRouter } from "next/navigation"
 import { usePeriodBudget } from "@/hooks/use-period-budget"
 import { analyzeFinances } from "@/lib/recommendations"
@@ -28,13 +27,12 @@ import { WelcomeOnboarding } from "@/components/gestion/WelcomeOnboarding"
 import { SpendingStatsGrid } from "@/components/gestion/SpendingStatsGrid"
 import { TopConsumosSection } from "@/components/gestion/TopConsumosSection"
 import { CategoryDistributionCard } from "@/components/gestion/CategoryDistributionCard"
-import { tr, localeFecha } from "@/lib/i18n"
+import { tr } from "@/lib/i18n"
 
 export default function DashboardPage() {
   const { formatAmount, incomeFrequency, diasCobro, onboardingDone, user } = useAppContext()
   const { plan } = usePlan()
   const { debts } = useFinanceData()
-  const { streakActual } = useStreaks(incomeFrequency)
   const router = useRouter()
 
   // ── Welcome onboarding: se muestra una sola vez después del primer onboarding ──
@@ -100,9 +98,6 @@ export default function DashboardPage() {
     : pendientePeriodo <= 0 ? "al-dia"
     : "bien"
 
-  // Nivel del árbol (basado en streak)
-  const treeLevel = streakActual >= 12 ? 4 : streakActual >= 6 ? 3 : streakActual >= 3 ? 2 : 1
-  const treeLevelPct = Math.min(100, Math.round((streakActual / (treeLevel === 4 ? 12 : treeLevel === 3 ? 12 : treeLevel === 2 ? 6 : 3)) * 100))
 
   return (
     <div className="space-y-6 pb-8 max-w-5xl mx-auto">
@@ -135,8 +130,17 @@ export default function DashboardPage() {
         </Card>
       </header>
 
-      {/* ═══ PERIODO ACTUAL ═══ */}
-      <PeriodCard frequency={incomeFrequency} diasCobro={diasCobro} />
+      {/* ═══ PERIODO + CUÁNTO PUEDES GASTAR ESTA SEMANA ═══ */}
+      <SemanaHero obligaciones={pendientePeriodo} saldo={saldoTotal} frequency={incomeFrequency} diasCobro={diasCobro} formatAmount={formatAmount} />
+
+      {/* ═══ KIRI COACH TE ESCRIBE (resumen de la semana, PLUS y PRO) ═══ */}
+      <ResumenCoachCard />
+
+      {/* ═══ TU ÁRBOL + MISIONES DE HOY ═══ */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <ArbolMini incomeFrequency={incomeFrequency} />
+        <MisionesMini />
+      </div>
 
       {/* Onboarding CTA */}
       {!onboardingDone && (
@@ -159,54 +163,10 @@ export default function DashboardPage() {
       {/* ═══ TWO COLUMN LAYOUT ═══ */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
 
-        {/* ── COLUMNA IZQUIERDA: Árbol + Obligaciones (3/5) ── */}
+        {/* ── COLUMNA IZQUIERDA: distribución del presupuesto (3/5) ── */}
         <div className="lg:col-span-3 space-y-5">
 
-          {/* Árbol Kiri */}
-          <Link href="/jardin" className="block">
-          <Card className="border-none bg-card shadow-sm rounded-3xl overflow-hidden hover:shadow-md transition-shadow cursor-pointer">
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="font-bold text-sm flex items-center gap-2">
-                  <TreePine className="h-4 w-4 text-emerald-600" />{tr("Tu árbol Kiri")}</h2>
-                <span className="text-[10px] font-bold bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 px-2.5 py-1 rounded-full">{tr("Nivel {0}", [treeLevel])}</span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4 items-center">
-                <div className="h-40 bg-gradient-to-b from-sky-100 to-green-50 dark:from-sky-950/30 dark:to-green-950/20 rounded-2xl flex items-end justify-center relative overflow-hidden">
-                  <div className="absolute bottom-0 inset-x-0 h-1/4 bg-gradient-to-t from-emerald-200/60 to-transparent dark:from-emerald-900/30" />
-                  <div className="text-6xl mb-4 select-none" style={{ filter: "drop-shadow(0 4px 8px rgba(0,0,0,0.1))" }}>
-                    {treeLevel >= 4 ? "🌳" : treeLevel >= 3 ? "🌲" : treeLevel >= 2 ? "🌿" : "🌱"}
-                  </div>
-                </div>
-                <div className="space-y-3">
-                  <div>
-                    <p className="font-bold text-sm">
-                      {treeLevel >= 4 ? tr("¡Tu árbol está en plena floración!") :
-                       treeLevel >= 3 ? tr("¡Tu árbol está creciendo!") :
-                       treeLevel >= 2 ? tr("Sigue manteniendo buenos hábitos.") :
-                       tr("Riega tu árbol cumpliendo tus metas.")}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground mt-1">{tr("Sigue manteniendo buenos hábitos y verás grandes resultados.")}</p>
-                  </div>
-                  <div className="space-y-1.5">
-                    <div className="flex justify-between text-[10px] font-bold">
-                      <span>{tr("Siguiente nivel")}</span>
-                      <span>{treeLevelPct}%</span>
-                    </div>
-                    <Progress value={treeLevelPct} className="h-2" indicatorClassName="bg-emerald-500" />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Flame className="h-4 w-4 text-orange-500" />
-                    <span className="text-xs font-bold">{tr("Racha: {0} {1} 🔥", [streakActual, incomeFrequency === "quincenal" ? tr("quincenas") : tr("meses")])}</span>
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          </Link>
-
-          {/* Distribución de presupuesto (Donut) — debajo del árbol */}
+          {/* Distribución de presupuesto (Donut) */}
           <Card className="border-none bg-card shadow-sm rounded-3xl overflow-hidden">
             <CardContent className="p-5">
               <div className="mb-4 flex items-center justify-between gap-2">
@@ -291,7 +251,7 @@ export default function DashboardPage() {
         {/* ── COLUMNA DERECHA: Estadísticas de gasto + Estrategia (2/5) ── */}
         <div className="lg:col-span-2 space-y-5">
 
-          {/* Estadísticas rápidas de gasto — al lado del árbol */}
+          {/* Estadísticas rápidas de gasto */}
           <SpendingStatsGrid />
 
           {/* Estrategias para salir de deudas */}
@@ -332,62 +292,5 @@ export default function DashboardPage() {
           <Wallet className="h-5 w-5" />{" "}{tr("Registrar Ingreso")}</Button>
       </Link>
     </div>
-  )
-}
-
-// ─── Period Card ──────────────────────────────────────────────────────────────
-
-function PeriodCard({ frequency, diasCobro }: { frequency: string; diasCobro: string }) {
-  const now = new Date()
-  const currentDay = now.getDate()
-  const currentMonth = now.getMonth()
-  const currentYear = now.getFullYear()
-
-  // Parse payment days (e.g., "1,16" or "15,30")
-  const days = diasCobro.split(",").map(d => parseInt(d.trim())).filter(d => !isNaN(d)).sort((a, b) => a - b)
-
-  // El periodo va del último día de pago (hoy incluido) al día antes del
-  // siguiente, con fechas reales. Antes la quincena 2 salía "día 30 - 30" (en
-  // realidad termina el 14 del mes siguiente) y entre el 1 y el 14 decía
-  // "Quincena 1 (día 15 - 29)" con el cobro el 30, cuando seguía la quincena 2.
-  // Un día de pago que no existe en el mes (30 en febrero) cae en el último.
-  const quincenal = frequency === "quincenal" && days.length >= 2
-  const diasUsados = quincenal ? days.slice(0, 2) : [days[0] || 1]
-  const fechaReal = (m: number, d: number) => new Date(currentYear, m, Math.min(d, new Date(currentYear, m + 1, 0).getDate()))
-  const fechas = [-1, 0, 1].flatMap(k => diasUsados.map((d, i) => ({ fecha: fechaReal(currentMonth + k, d), i })))
-    .sort((a, b) => a.fecha.getTime() - b.fecha.getTime())
-  const hoy = new Date(currentYear, currentMonth, currentDay)
-  const inicio = [...fechas].reverse().find(f => f.fecha <= hoy) ?? fechas[0]
-  const nextPayDate = (fechas.find(f => f.fecha > hoy) ?? fechas[fechas.length - 1]).fecha
-  const fin = new Date(nextPayDate.getFullYear(), nextPayDate.getMonth(), nextPayDate.getDate() - 1)
-  const fmtDia = (d: Date) => d.toLocaleDateString(localeFecha(), { day: "numeric", month: "short" })
-  const periodLabel = quincenal
-    ? tr("Quincena {0} ({1} – {2})", [inicio.i + 1, fmtDia(inicio.fecha), fmtDia(fin)])
-    : tr("Periodo mensual ({0} – {1})", [fmtDia(inicio.fecha), fmtDia(fin)])
-
-  // Calculate days left
-  const diffMs = nextPayDate.getTime() - now.getTime()
-  const daysLeft = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)))
-
-  const nextPayLabel = nextPayDate.toLocaleDateString(localeFecha(), { day: "numeric", month: "short" })
-
-  return (
-    <Card className="border-none bg-card shadow-sm rounded-2xl">
-      <CardContent className="px-5 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-xl bg-cyclon-sky/10 flex items-center justify-center text-cyclon-sky">
-            <CalendarDays className="h-4 w-4" />
-          </div>
-          <div>
-            <p className="text-xs font-bold">{periodLabel}</p>
-            <p className="text-[10px] text-muted-foreground">{tr("Próximo cobro: {0}", [nextPayLabel])}</p>
-          </div>
-        </div>
-        <div className="text-right">
-          <p className="text-lg font-black text-foreground">{daysLeft}</p>
-          <p className="text-[9px] text-muted-foreground">{tr("días restantes")}</p>
-        </div>
-      </CardContent>
-    </Card>
   )
 }

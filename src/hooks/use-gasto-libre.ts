@@ -24,7 +24,7 @@ export function useGastoLibre() {
   const obligaciones = periodData.totalObligations
 
   const total = wallet?.cashBalance ?? 0
-  const dist = calcularDistribucionReal(total, obligaciones, wallet?.ahorradoPeriodo ?? 0)
+  const dist = calcularDistribucionReal(total, obligaciones, wallet?.ahorradoPeriodo ?? 0, wallet?.metaAhorroIngresos ?? 0)
   return {
     loaded: wallet !== null,
     wallet,

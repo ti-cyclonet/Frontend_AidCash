@@ -11,7 +11,8 @@
  * - Tipado de respuestas
  */
 
-import type { MissionsResponse, RewardResult, SocialUser, FriendsGardenResponse, ConnectionSharedResponse, SharedDebt, ConnectionRole, DebtType, AvisoCupo } from './types'
+import { obligacionesPendientesActuales } from "@/lib/obligaciones-actuales"
+import type { MissionsResponse, RewardResult, SocialUser, FriendsGardenResponse, ConnectionSharedResponse, SharedDebt, ConnectionRole, DebtType, AvisoCupo, ObligacionCompartida } from './types'
 import { LEGAL_VERSIONS } from "./legal/kiri-legal"
 import { marcarLluviaDeAhorro, marcarTormentaHormiga, marcarSolDeIngreso, marcarPagoRealizado } from './garden-events'
 import { tr, idioma } from "@/lib/i18n"
@@ -364,10 +365,19 @@ export const userApi = {
   },
 
   /** descripcion: qué fue (ej. "Freelance") — se muestra en Balance en vez de "Ingreso extra" */
-  async walletIncome(monto: number, tipo: 'salario' | 'extra', descripcion?: string) {
+  /**
+   * `obligaciones` = pendientes del periodo que ve el usuario (por defecto, las
+   * últimas que calculó la app); definen cuánto de este ingreso se sugiere
+   * ahorrar. `sinAhorro` para plata que vuelve (ej. un préstamo cancelado).
+   */
+  async walletIncome(monto: number, tipo: 'salario' | 'extra', descripcion?: string, opciones: { obligaciones?: number; sinAhorro?: boolean } = {}) {
+    const obligaciones = opciones.sinAhorro ? 1e12 : (opciones.obligaciones ?? obligacionesPendientesActuales() ?? 0)
     const res = await api<{ record: Record<string, unknown>; wallet: WalletState }>('/users/wallet/income', {
       method: 'POST',
-      body: { monto, tipo, ...(descripcion?.trim() ? { descripcion: descripcion.trim().slice(0, 120) } : {}) },
+      body: {
+        monto, tipo, ...(descripcion?.trim() ? { descripcion: descripcion.trim().slice(0, 120) } : {}),
+        obligacionesPendientes: Math.max(0, Math.min(Math.round(obligaciones), 1e12)),
+      },
     })
     // El árbol celebra con sol y monedas (ver lib/garden-events.ts)
     if (res.data) marcarSolDeIngreso(monto)
@@ -441,8 +451,10 @@ export interface WalletState {
   obligaciones: number
   libre: number
   endeudamiento: number
-  /** Ahorrado en el periodo de cobro actual (solo lo trae GET /users/wallet) */
+  /** Ahorrado en el periodo de cobro actual (GET /users/wallet y al registrar un ingreso) */
   ahorradoPeriodo?: number
+  /** Suma del ahorro sugerido de cada ingreso del periodo: cada ingreso nuevo pide su parte */
+  metaAhorroIngresos?: number
 }
 
 export type UndoAlcance = 'ultimo' | 'todo'
@@ -867,9 +879,17 @@ export interface EstadoTienda {
 }
 export interface PremioCofre { tipo: string; monedas: number; articulo: { tipo: TipoCosmetico; clave: string } | null }
 
+/** Capullos de la racha (ver backend lib/capullos.ts) */
+export interface EstadoCapullos { porSemana: number; semana: number; ganados: number; total: number; ultimoUso: string | null }
+
 export const gamificationApi = {
   async getStatus() {
-    return api<{ streak: { actual: number; mejor: number; ultimoCheck: string | null }; badges: Record<string, unknown>[]; xpFromMissions: number; xpFromWatering: number; xpFromJardin?: number; xpFromRacha?: number }>('/gamification/status')
+    return api<{ streak: { actual: number; mejor: number; ultimoCheck: string | null }; badges: Record<string, unknown>[]; xpFromMissions: number; xpFromWatering: number; xpFromJardin?: number; xpFromRacha?: number; capullos?: EstadoCapullos | null }>('/gamification/status')
+  },
+
+  /** Entrar a la app cuenta para la racha del día (y da la XP del día al árbol) */
+  async checkin() {
+    return api<{ streak: { actual: number; mejor: number; ultimoCheck: string | null } }>('/gamification/checkin', { method: 'POST' })
   },
 
   // ── Tienda del árbol 3D: monedas, cosméticos y cofres (todo lo decide el servidor) ──
@@ -992,13 +1012,15 @@ export const INVITACION_KEY = 'kiri_invitacion'
 export interface InvitacionPublica {
   code: string
   role: ConnectionRole
+  /** false = solo invita a Kiri, no quedan conectados en Social */
+  conectar?: boolean
   inviter: { id: string; nombre: string; username: string; avatarUrl: string | null }
 }
 
 export const inviteLinksApi = {
   /** Mi enlace para ese tipo de relación (se crea la primera vez). */
-  async get(role: ConnectionRole) {
-    return api<{ code: string; role: ConnectionRole; usos: number; referidos: number }>(`/invite-links?role=${role}`)
+  async get(role: ConnectionRole, conectar = true) {
+    return api<{ code: string; role: ConnectionRole; conectar: boolean; usos: number; referidos: number }>(`/invite-links?role=${role}${conectar ? '' : '&conectar=0'}`)
   },
   /** Quién invita — funciona sin sesión. */
   async publico(code: string) {
@@ -1006,7 +1028,7 @@ export const inviteLinksApi = {
   },
   /** Ya tenía cuenta: conectarse directo con quien invitó. */
   async aceptar(code: string) {
-    return api<{ role: ConnectionRole; inviter: { id: string; nombre: string }; yaConectados: boolean }>(`/invite-links/${encodeURIComponent(code)}/aceptar`, { method: 'POST' })
+    return api<{ role: ConnectionRole; inviter: { id: string; nombre: string }; yaConectados: boolean; sinConexion?: boolean }>(`/invite-links/${encodeURIComponent(code)}/aceptar`, { method: 'POST' })
   },
 }
 
@@ -1037,6 +1059,17 @@ export const missionsApi = {
 }
 
 // ─── Support API ────────────────────────────────────────────────────────────
+
+/** Kiri Coach te escribe: el resumen de la semana pasada (KIRI PLUS y PRO) */
+export interface ResumenCoach { id: string; semana: string; titulo: string; mensaje: string; consejo: string | null; fecha: string }
+export const resumenCoachApi = {
+  async actual() {
+    return api<{ resumen: ResumenCoach | null }>('/resumen-coach')
+  },
+  async visto(id: string) {
+    return api<{ ok: boolean }>(`/resumen-coach/${id}/visto`, { method: 'POST' })
+  },
+}
 
 export const supportApi = {
   /** `imagenesBase64` acepta hasta 3 imágenes — el backend las adjunta todas
@@ -1233,9 +1266,9 @@ export const sharedPocketsApi = {
     return api<{ pockets: Record<string, unknown>[] }>('/shared-pockets')
   },
   /** montoInicial: lo que ya tenían ahorrado antes de Kiri (no se descuenta de la billetera) */
-  async create(partnerIds: string[], nombre: string, meta?: number, montoInicial?: number) {
+  async create(partnerIds: string[], nombre: string, meta?: number, montoInicial?: number, tipoGrupo?: 'AMIGOS' | 'FAMILIA' | 'PAREJA') {
     return api<{ pocket: Record<string, unknown> }>('/shared-pockets', {
-      method: 'POST', body: { partnerIds, nombre, meta, ...(montoInicial ? { montoInicial } : {}) },
+      method: 'POST', body: { partnerIds, nombre, meta, ...(montoInicial ? { montoInicial } : {}), ...(tipoGrupo ? { tipoGrupo } : {}) },
     })
   },
   /** yaAhorrado: plata que ya estaba ahorrada por fuera — suma al bolsillo sin descontar de la billetera */
@@ -1276,11 +1309,39 @@ export const sharedPocketsApi = {
 
 // ─── Social: Loans API ────────────────────────────────────────────────────────
 
+/** Obligaciones compartidas con familia o pareja (Social > Obligaciones). */
+export const sharedObligationsApi = {
+  async list() {
+    return api<{ obligaciones: ObligacionCompartida[] }>('/shared-obligations')
+  },
+  /** Mis deudas y gastos fijos que todavía no comparto */
+  async compartibles() {
+    return api<{ deudas: { id: string; nombre: string; cuota: number; frecuencia: string; saldo: number }[]; gastosFijos: { id: string; nombre: string; cuota: number; frecuencia: string }[] }>('/shared-obligations/compartibles')
+  },
+  async crear(data: { debtId?: string; fixedExpenseId?: string; miembros: { userId: string; porcentaje: number }[]; tipoGrupo?: 'AMIGOS' | 'FAMILIA' | 'PAREJA' }) {
+    return api<{ obligacion: ObligacionCompartida }>('/shared-obligations', { method: 'POST', body: data })
+  },
+  async editar(id: string, miembros: { userId: string; porcentaje: number }[], tipoGrupo?: 'AMIGOS' | 'FAMILIA' | 'PAREJA') {
+    return api<{ obligacion: ObligacionCompartida }>(`/shared-obligations/${id}`, { method: 'PATCH', body: { miembros, ...(tipoGrupo ? { tipoGrupo } : {}) } })
+  },
+  /** Dueño: deja de compartirla. Miembro: se sale (su % vuelve al dueño). */
+  async quitar(id: string) {
+    return api<{ ok: boolean }>(`/shared-obligations/${id}`, { method: 'DELETE' })
+  },
+  /** "Ya le pasé mi parte" */
+  async pagar(id: string, monto?: number, nota?: string) {
+    return api<{ obligacion: ObligacionCompartida; confirmado: boolean }>(`/shared-obligations/${id}/pagar`, { method: 'POST', body: { monto, nota } })
+  },
+  async responderPago(pagoId: string, aceptar: boolean) {
+    return api<{ obligacion: ObligacionCompartida }>(`/shared-obligations/pagos/${pagoId}/responder`, { method: 'POST', body: { aceptar } })
+  },
+}
+
 export const loansApi = {
   async list() {
     return api<{ loans: Record<string, unknown>[] }>('/loans')
   },
-  async request(data: { lenderId: string; amount: number; descripcion?: string; fechaCompromiso?: string | null }) {
+  async request(data: { lenderId: string; amount: number; descripcion?: string; fechaCompromiso?: string | null; cuotas?: number; frecuenciaCuotas?: 'quincenal' | 'mensual'; grupoId?: string; grupoTipo?: 'AMIGOS' | 'FAMILIA' }) {
     return api<{ loan: Record<string, unknown> }>('/loans/request', {
       method: 'POST', body: data,
     })
@@ -1296,10 +1357,13 @@ export const loansApi = {
   async ajustar(loanId: string, data: { tipo: 'aumentar' | 'disminuir'; monto: number; nota?: string; enMiSaldo?: boolean }) {
     return api<{ loan: Record<string, unknown> }>(`/loans/${loanId}/ajustar`, { method: 'POST', body: data })
   },
-  /** Cambiar la fecha de pago (cualquiera de los dos; al otro le llega aviso). */
-  async cambiarFecha(loanId: string, fechaCompromiso: string | null) {
+  /**
+   * Cambiar la fecha de pago y, si se quiere, pagarlo a cuotas (cualquiera de
+   * los dos; al otro le llega aviso). Las cuotas reparten lo que falta hoy.
+   */
+  async cambiarFecha(loanId: string, fechaCompromiso: string | null, plan?: { cuotas: number; frecuenciaCuotas: 'quincenal' | 'mensual' }) {
     return api<{ fechaCompromiso: string | null; diasParaCompromiso: number | null }>(`/loans/${loanId}/fecha`, {
-      method: 'PATCH', body: { fechaCompromiso },
+      method: 'PATCH', body: { fechaCompromiso, ...(plan ?? {}) },
     })
   },
   async approve(loanId: string, tasaInteres?: number) {

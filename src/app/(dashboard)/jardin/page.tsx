@@ -39,6 +39,7 @@ import { cn } from "@/lib/utils"
 import { useAppContext } from "@/lib/app-context"
 import { useFinanceData } from "@/hooks/use-finance-data"
 import { useStreaks } from "@/hooks/use-streaks"
+import { RachaChip, RachaSheet } from "@/components/racha/RachaSheet"
 import { userApi, loansApi, connectionsApi, emergencyFundApi, gamificationApi, planSemanalApi, WalletState, type PlanSemanalArbol } from "@/lib/api-client"
 import { analyzeEmergencyFund } from "@/lib/recommendations"
 import { useAuth } from "@/lib/auth-context"
@@ -239,7 +240,8 @@ export default function JardinPage() {
   const { formatAmount, incomeFrequency, user, income } = useAppContext()
   const { user: authUser } = useAuth()
   const { debts, fixedExpenses, totalAhorrado, savingsHistory, loading: financeLoading } = useFinanceData()
-  const { streakActual, badgesDesbloqueados, xpFromMissions, xpFromWatering, xpFromJardin, xpFromRacha, loading: streakLoading } = useStreaks(incomeFrequency)
+  const { streakActual, streakMejor, ultimoCheck, badgesDesbloqueados, capullos, xpFromMissions, xpFromWatering, xpFromJardin, xpFromRacha, loading: streakLoading } = useStreaks(incomeFrequency)
+  const [rachaOpen, setRachaOpen] = useState(false)
   const { plan } = usePlan()
   const { budgetCategories } = useBudgetCategories()
 
@@ -422,7 +424,7 @@ export default function JardinPage() {
           : tr("El chanchito tiene hambre: registra tu primer ahorro del mes"))
         break
       case "gnomo":
-        decirIsla(f.racha > 0 ? tr("Llevas {0} días de racha. ¡No la rompas!", [f.racha]) : tr("Tu racha está en cero. Registra algo hoy para despertar a Don Gnomo"))
+        decirIsla(f.racha > 0 ? tr("Llevas {0} días de racha. ¡No la rompas!", [f.racha]) : tr("Tu racha está en cero. Entra cada día para despertar a Don Gnomo"))
         break
       case "pajaros":
         decirIsla(tr("Los pájaros cantan cada vez que registras un ingreso"))
@@ -471,6 +473,18 @@ export default function JardinPage() {
   // (Semilla) por un instante y se veía un parpadeo semilla→árbol real en cada
   // refresh. dataReady evita mostrar el árbol hasta tener el nivel real.
   const dataReady = !streakLoading && !financeLoading
+  // Un capullo salvó la racha hoy: se abre en el árbol una sola vez (por día)
+  const [capulloAbierto, setCapulloAbierto] = useState(0)
+  useEffect(() => {
+    const hoy = new Date(), clave = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}-${String(hoy.getDate()).padStart(2, "0")}`
+    if (capullos.ultimoUso !== clave) return
+    try {
+      if (localStorage.getItem("kiri_capullo_visto") === clave) return
+      localStorage.setItem("kiri_capullo_visto", clave)
+    } catch { /* sin storage: se muestra igual */ }
+    setCapulloAbierto(Date.now())
+  }, [capullos.ultimoUso])
+
   const currentXP = calculateGardenXP(xpFromRacha, badgesDesbloqueados.length, xpFromMissions, xpFromWatering, xpFromJardin) + xpJugando
   const currentLevelIdx = GARDEN_LEVELS.findIndex((l, i) =>
     i === GARDEN_LEVELS.length - 1 || currentXP < GARDEN_LEVELS[i + 1].xpRequired
@@ -798,13 +812,7 @@ export default function JardinPage() {
               <p className={cn("text-[11px] font-black whitespace-nowrap", hayVencidas && "text-red-500")}>{WEATHER_META[gardenWeather].label}</p>
             </div>
           </button>
-          <div className="flex flex-1 sm:flex-none items-center gap-2 bg-card border border-border rounded-2xl px-3 py-2">
-            <Flame className="h-4 w-4 text-orange-600 dark:text-orange-400 shrink-0" />
-            <div className="text-right min-w-0">
-              <p className="text-[8px] text-muted-foreground whitespace-nowrap">{tr("Racha actual")}</p>
-              <p className="text-sm font-black text-orange-600 dark:text-orange-400 whitespace-nowrap">{streakActual === 1 ? tr("1 día") : tr("{0} días", [streakActual])}</p>
-            </div>
-          </div>
+          <RachaChip dias={streakActual} onClick={() => setRachaOpen(true)} className="flex-1 sm:flex-none" />
         </div>
       </header>
 
@@ -858,6 +866,9 @@ export default function JardinPage() {
                 </div>
                 <ArbolKiri3D
                   datosListos={dataReady}
+                  capullos={capullos.total}
+                  capulloAbierto={capulloAbierto}
+                  onCapullo={() => setRachaOpen(true)}
                   equipado={equipado}
                   habitantes={habitantes}
                   finanzas={finanzasIsla}
@@ -1178,6 +1189,7 @@ export default function JardinPage() {
         onIr={() => { setClimaOpen(false); router.push("/obligaciones") }}
       />
       <InviteLinkModal open={invitarOpen} onClose={() => setInvitarOpen(false)} />
+      <RachaSheet open={rachaOpen} onOpenChange={setRachaOpen} dias={streakActual} mejor={streakMejor} ultimoCheck={ultimoCheck} desbloqueadas={badgesDesbloqueados} capullos={capullos} />
     </div>
     </>
   )

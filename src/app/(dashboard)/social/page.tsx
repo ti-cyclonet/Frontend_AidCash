@@ -10,7 +10,7 @@ import { connectionsApi } from "@/lib/api-client"
 import { ConnectionsTab } from "@/components/social/connections-tab"
 import { SharedPocketsTab } from "@/components/social/shared-pockets-tab"
 import { LoansTab } from "@/components/social/loans-tab"
-import { SocialDebtsTab } from "@/components/social/SocialDebtsTab"
+import { SharedObligationsTab } from "@/components/social/SharedObligationsTab"
 import type { Connection } from "@/lib/types"
 import { TutorialSlider, useTutorialFirstTime } from "@/components/tutorial/TutorialSlider"
 import { tr } from "@/lib/i18n"
@@ -25,7 +25,7 @@ const BASE_TABS = [
 
 // "Deudas" solo existe si el usuario tiene al menos una conexión de tipo
 // pareja o familia — para amigos no aplica (ver SocialDebtsTab / POST /debts).
-const DEBTS_TAB = { id: "debts", label: tr("Deudas"), icon: HandCoins } as const
+const DEBTS_TAB = { id: "debts", label: tr("Obligaciones"), icon: HandCoins } as const
 
 type TabId = typeof BASE_TABS[number]["id"] | typeof DEBTS_TAB["id"]
 
@@ -63,12 +63,14 @@ function SocialContent() {
   const [activeTab, setActiveTab] = useState<TabId>(initialTab)
   // Elemento a enfocar (préstamo, ahorro o deuda) al llegar desde otro módulo
   const focoId = searchParams.get("id")
+  // Persona a abrir (Obligaciones → "Le debo a…" lleva a sus préstamos)
+  const focoPersona = searchParams.get("persona")
   const [conexionesCargadas, setConexionesCargadas] = useState(false)
   // Ya dentro de Social, un enlace nuevo (p. ej. una notificación) cambia de pestaña
   useEffect(() => {
     const t = [...BASE_TABS, DEBTS_TAB].find(x => x.id === tabParam)?.id
     if (t) setActiveTab(t)
-  }, [tabParam, focoId])
+  }, [tabParam, focoId, focoPersona])
 
   // Al ver Conexiones se dan por vistas las notificaciones de Social
   useEffect(() => {
@@ -113,7 +115,8 @@ function SocialContent() {
           <p className="text-muted-foreground text-sm font-medium">{tr("Finanzas compartidas con las personas que importan.")}</p>
         </div>
         <button
-          onClick={() => setShowInviteModal(true)}
+          // El modal vive en Conexiones: desde otra pestaña antes no abría nada
+          onClick={() => { setActiveTab("connections"); setShowInviteModal(true) }}
           className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl border-2 border-kiri-emerald/40 text-kiri-emerald text-xs font-bold hover:bg-kiri-emerald/5 transition-colors shrink-0"
         >
           <Users className="h-4 w-4" />{" "}{tr("Invitar usuario")}</button>
@@ -166,10 +169,10 @@ function SocialContent() {
           <SharedPocketsTab myId={myId} acceptedConnections={acceptedConnections} focoId={activeTab === tabParam ? focoId : null} />
         )}
         {activeTab === "loans" && (
-          <LoansTab myId={myId} acceptedConnections={acceptedConnections} focoId={activeTab === tabParam ? focoId : null} />
+          <LoansTab myId={myId} acceptedConnections={acceptedConnections} focoId={activeTab === tabParam ? focoId : null} focoPersona={activeTab === tabParam ? focoPersona : null} />
         )}
         {activeTab === "debts" && (
-          <SocialDebtsTab myId={myId} acceptedConnections={acceptedConnections} focoId={activeTab === tabParam ? focoId : null} />
+          <SharedObligationsTab myId={myId} acceptedConnections={acceptedConnections} focoId={activeTab === tabParam ? focoId : null} />
         )}
       </div>
     </div>

@@ -55,7 +55,16 @@ export interface ResumenReferidos {
   /** "Te falta 1 amigo para 1 mes gratis de tu plan." */
   falta: string
   premios: { clave: string; premio: string; pendiente: boolean; fecha: string; amigo: string | null }[]
-  reglas: { pruebaAmigoDias: number; bonoActivacion: { coach: number; dictado: number; escaneo: number }; activacion: { movimientos: number; dias: number } }
+  reglas: {
+    pruebaAmigoDias: number; bonoActivacion: { coach: number; dictado: number; escaneo: number }; activacion: { movimientos: number; dias: number }
+    /** Lo que gana quien invita por cada amigo activo, en cualquier plan */
+    porAmigo?: { monedas: number; cofre: string; capullos: number }
+    /** Quien ya paga: % menos en su próxima factura por amigo, hasta el tope */
+    descuentoPorAmigo?: { pct: number; tope: number }
+    /** Quien ya paga: % en su próxima factura cuando un amigo se suscribe */
+    descuentoPorSuscripcion?: { pct: number; tope: number }
+    pagaPlan?: boolean
+  }
   descuentoAmigo: { PLUS: number; PRO: number }
 }
 
@@ -105,7 +114,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     basicReports: true, aiCoach: true, socialConnections: true,
     advancedReports: false, debtStrategies: false, p2pLoans: false, sharedDebts: false, sharedPockets: false,
     householdBudget: false, openBanking: false, receiptItems: false, savedScenarios: false,
-    exclusiveBadges: false, prioritySupport: false,
+    exclusiveBadges: false, prioritySupport: false, resumenSemanalCoach: false, cofreMensual: false,
   }
   const FREE_LIMITS: PlanData["limits"] = {
     nCategorias: { displayName: tr("categorías"), maxValue: 3 },
@@ -117,6 +126,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     nConexiones: { displayName: "conexiones", maxValue: 2 },
     mesesProyeccion: { displayName: tr("meses de proyección"), maxValue: 0 },
     mesesHistorial: { displayName: tr("meses de historial"), maxValue: 1 },
+    capullosSemana: { displayName: tr("capullos por semana"), maxValue: 0 },
   }
   const PLAN_FREE: PlanData = { planName: tr("KIRI FREE"), tier: "FREE", fuente: "gratis", features: FREE_FEATURES, limits: FREE_LIMITS, hasPlan: false }
 
