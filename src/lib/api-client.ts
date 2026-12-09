@@ -227,6 +227,11 @@ async function apiDirecto<T = unknown>(
     const data = await res.json().catch(() => null)
 
     if (!res.ok) {
+      // Terminó la prueba del Básico sin plan pago: <AccesoPlan> muestra los planes
+      if (res.status === 402 && data?.code === 'PLAN_VENCIDO') {
+        if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('kiri:plan-vencido'))
+        return { data: null, error: data?.error || tr("Elige tu plan para seguir usando Kiri."), status: 402 }
+      }
       // Límite del plan (403 LIMITE/FUNCION) o cuota de IA agotada (429): se
       // avisa a <LimitePlanDialog> para ofrecer "Ver planes" en cualquier pantalla.
       const codigo = data?.codigo as string | undefined

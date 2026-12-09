@@ -204,7 +204,7 @@ export function MeDebenTab() {
     inviteLinksApi.get("FRIEND").then(({ data }) => { if (data?.code) setEnlace(urlInvitacion(data.code)) }).catch(() => {})
   }, [])
   const mensajeConInvitacion = (l: ExternalLoan) => mensajeCobro(l, formatAmount)
-    + (enlace ? `\n\n${tr("P.D.: yo llevo mis cuentas en Kiri 🌱 Si quieres organizar tu plata, entra con mi enlace y tienes 30 días de KIRI PLUS gratis:")} ${enlace}` : "")
+    + (enlace ? `\n\n${tr("P.D.: yo llevo mis cuentas en Kiri 🌱 Si quieres organizar tu plata, entra con mi enlace: la pruebas 30 días gratis y te regalo un árbol para tu jardín:")} ${enlace}` : "")
 
   const recordar = (l: ExternalLoan) => {
     const url = `https://wa.me/${numeroWhatsApp(l.telefono)}?text=${encodeURIComponent(mensajeConInvitacion(l))}`

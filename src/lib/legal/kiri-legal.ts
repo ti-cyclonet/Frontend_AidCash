@@ -10,7 +10,7 @@
  */
 
 export const LEGAL_VERSIONS = {
-  terms: "kiri-terminos-2026-09-30",
+  terms: "kiri-terminos-2026-12-10",
   habeasData: "kiri-datos-2026-09-30",
 } as const
 
@@ -37,7 +37,7 @@ export const KIRI_TERMS: LegalDocument = {
   key: "terminos",
   title: "Términos y Condiciones de Uso de Kiri Finance",
   version: LEGAL_VERSIONS.terms,
-  updated: "30 de septiembre de 2026",
+  updated: "10 de diciembre de 2026",
   intro:
     "Kiri Finance (\"Kiri\") es una aplicación de finanzas personales operada por CycloNet S.A.S. Te ayuda a registrar y " +
     "organizar tus ingresos, gastos, deudas y ahorros. Al crear tu cuenta o seguir usando Kiri aceptas estos términos.",
@@ -77,9 +77,12 @@ export const KIRI_TERMS: LegalDocument = {
     {
       heading: "5. Planes y pagos",
       items: [
-        "KIRI FREE no tiene costo. KIRI PLUS y KIRI PRO son planes pagos, mensuales o anuales, con el precio y los beneficios publicados en \"Mi plan\" al momento de contratar.",
-        "Al registrarte tienes 14 días de KIRI PLUS de prueba, sin costo y sin cobro automático al terminar; por cada persona nueva que se registre con tu enlace y verifique su correo ganas 7 días más.",
-        "Al cambiarte a un plan pago se genera un contrato que firmas en FactoNet; el nuevo plan se activa al pagar la primera factura. Las facturas se gestionan en Authoriza y se pagan por FactoNet.",
+        "Kiri Finance tiene tres planes pagos: KIRI BÁSICO, KIRI PLUS y KIRI PRO, mensuales o anuales, con el precio y los beneficios publicados en \"Mi plan\" al momento de contratar.",
+        "Al crear tu cuenta (o, si ya la tenías, al entrar después de esta actualización) tienes 30 días de prueba gratis de KIRI BÁSICO, sin tarjeta y sin cobro automático al terminar. Kiri te avisa antes de que termine.",
+        "Al terminar la prueba, para seguir usando Kiri debes elegir un plan. Mientras no lo hagas solo podrás entrar a \"Mi plan\" y a tu perfil (donde también puedes eliminar tu cuenta). Tus registros no se borran: al suscribirte vuelve todo como estaba.",
+        "La primera vez que te suscribes, pagando mensual, tu primer mes tiene un precio de bienvenida publicado en \"Mi plan\"; desde el segundo mes pagas el precio normal.",
+        "Las recompensas de \"Invita y gana\" (monedas, cofres, aspectos para tu árbol, días de KIRI BÁSICO o descuentos en tu factura) se describen en \"Mi plan\" y pueden cambiar; las ya entregadas se respetan.",
+        "Al suscribirte desde la web se genera un contrato que firmas al aceptar estos Términos; las facturas se gestionan en Authoriza y se pagan por FactoNet. En la app del celular también puedes suscribirte con la App Store o Google Play, que cobran según sus propias condiciones.",
         "Si una factura no se paga a tiempo, el plan pago puede suspenderse hasta el pago. Tus registros no se borran por eso, aunque las funciones del plan pago dejan de estar disponibles mientras tanto.",
         "Como consumidor tienes los derechos que te da la Ley 1480 de 2011, incluido el derecho de retracto cuando aplique.",
       ],

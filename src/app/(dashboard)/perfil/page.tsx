@@ -46,7 +46,9 @@ export default function PerfilPage() {
     ? tr("Días gratis · {0}", [diasPrueba <= 1 ? tr("terminan hoy") : tr("te quedan {0} días", [diasPrueba])])
     : tier === "PRO" ? tr("Registros sin límite, hogar y más IA")
       : tier === "PLUS" ? tr("Más espacio, PDF, préstamos y más IA")
-      : tr("Plan gratis · mira lo que desbloqueas")
+      : plan?.acceso === "prueba" ? tr("Prueba gratis · te quedan {0} días", [plan.pruebaBasico?.diasRestantes ?? 0])
+      : plan?.acceso === "vencido" ? tr("Terminó tu prueba · elige tu plan")
+      : tr("Tu quincena en orden · mira lo que desbloqueas")
 
   const handleLogout = async () => {
     await signOut()
@@ -196,7 +198,7 @@ export default function PerfilPage() {
                   {isPlus ? <Crown className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
                 </div>
                 <div>
-                  <span className="font-medium">{plan?.planName || tr("KIRI FREE")}</span>
+                  <span className="font-medium">{plan?.planName || tr("KIRI BÁSICO")}</span>
                   <p className="text-[10px] text-muted-foreground">{detallePlan}</p>
                 </div>
               </div>

@@ -11,6 +11,7 @@ import { PlanWelcomeModal } from "@/components/providers/PlanWelcomeModal"
 import { ForcePasswordChange } from "@/components/auth/ForcePasswordChange"
 import { ConsentGate } from "@/components/legal/ConsentGate"
 import { LimitePlanDialog } from "@/components/plan/LimitePlanDialog"
+import { AccesoPlan } from "@/components/plan/AccesoPlan"
 import { LogroCompartible } from "@/components/referidos/CompartirLogro"
 import { CofreRegaloBienvenida } from "@/components/jardin/CofreRegaloBienvenida"
 import { RachaDiaria } from "@/components/providers/RachaDiaria"
@@ -51,6 +52,7 @@ export default function DashboardLayout({
       <ForcePasswordChange />
       <ConsentGate />
       <LimitePlanDialog />
+      <AccesoPlan />
       <LogroCompartible />
       <CofreRegaloBienvenida />
       <RachaDiaria />

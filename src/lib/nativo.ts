@@ -80,7 +80,7 @@ const claveCompras = () => plataforma() === "ios" ? process.env.NEXT_PUBLIC_REVE
 /** IDs de producto en las tiendas (iguales en App Store Connect, Play Console y RevenueCat). */
 export const PRODUCTOS = {
   monedas: { monedas_250: "kiri_monedas_250", monedas_600: "kiri_monedas_600", monedas_1300: "kiri_monedas_1300", monedas_2800: "kiri_monedas_2800" } as Record<string, string>,
-  planes: { PLUS: "kiri_plus_mensual", PRO: "kiri_pro_mensual" } as Record<string, string>,
+  planes: { BASICO: "kiri_basico_mensual", PLUS: "kiri_plus_mensual", PRO: "kiri_pro_mensual" } as Record<string, string>,
 }
 
 export const comprasDisponibles = (): boolean => esNativo() && !!claveCompras()
