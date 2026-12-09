@@ -20,7 +20,7 @@ import { PLUS_ANUAL_MES } from "@/components/plan/OfertaPlan"
 /** Lo que trae el plan al que se sube: el aviso vende lo que gana, no lo que le falta. */
 const BENEFICIOS = {
   PLUS: [
-    { i: TrendingUp, t: tr("Proyecciones a 24 meses y el día en que quedas libre de deudas") },
+    { i: TrendingUp, t: tr("Proyecciones con Kiri Coach: el día en que quedas libre de deudas") },
     { i: History, t: tr("Historial de 2 años y reportes en PDF") },
     { i: Bot, t: tr("Kiri Coach: 150 mensajes, 100 dictados y 30 escaneos al mes") },
     { i: Users, t: tr("Préstamos y ahorros compartidos con tus amigos") },

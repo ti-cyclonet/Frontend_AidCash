@@ -238,6 +238,7 @@ export function CoachFab() {
   const abrirSimulacion = (s: SimulacionIA) => {
     setIsOpen(false)
     setVolverAlChat(true)
+    if (s.tipo === "proyeccion") return
     if (s.tipo === "compra_cuotas") { setSimDeuda({ nombre: s.nombre, monto: s.monto }); return }
     setSimAhorro({ modo: s.tipo === "ahorro_futuro" ? "futuro" : "meta", nombre: s.nombre, monto: s.monto, aporte: s.aporte, meses: s.meses, fecha: s.fecha, inicial: s.inicial, tasaAnual: s.tasaAnual })
   }
@@ -272,7 +273,7 @@ export function CoachFab() {
     }])
   }, [loading, messages, pathname])
 
-  // Otros módulos pueden abrir el chat con una pregunta (ej. Proyecciones → "Pregúntale")
+  // Otros módulos pueden abrir el chat con una pregunta (ej. "Tu futuro" en el simulador, o un enlace viejo a Proyecciones)
   useEffect(() => {
     const onAsk = (e: Event) => {
       const mensaje = (e as CustomEvent<{ mensaje?: string }>).detail?.mensaje
@@ -665,6 +666,12 @@ export function CoachFab() {
               <p className="font-bold text-sm text-emerald-600 dark:text-emerald-400">{tr("Ahorro")}</p>
               <p className="text-xs text-muted-foreground">{tr("¿Cuánto tendré si ahorro X? ¿Cuánto debo guardar para comprar algo?")}</p>
             </button>
+            {/* Proyecciones: antes una pestaña de Gestión, ahora las calcula Kiri Coach */}
+            <button onClick={() => { setSimElegir(false); window.dispatchEvent(new CustomEvent("kiri:coach-ask", { detail: { mensaje: tr("¿Cuándo quedo libre de deudas y cuánto tendré ahorrado en un año?") } })) }}
+              className="rounded-2xl border-2 border-kiri-emerald/30 bg-kiri-emerald/5 hover:border-kiri-emerald/60 p-4 text-left">
+              <p className="font-bold text-sm text-kiri-emerald">{tr("Tu futuro")}</p>
+              <p className="text-xs text-muted-foreground">{tr("¿Cuándo quedo libre de deudas? ¿Cuánto tendré en un año? Te lo calcula Kiri Coach.")}</p>
+            </button>
           </div>
         </DialogContent>
       </Dialog>
@@ -898,7 +905,7 @@ export function CoachFab() {
                 <div className="grid grid-cols-1 gap-2 w-full max-w-xs">
                   <button onClick={abrirVoz} className="flex items-center gap-2 text-left text-xs bg-kiri-emerald/10 hover:bg-kiri-emerald/20 px-3 py-2.5 rounded-xl text-kiri-emerald font-bold"><Mic className="h-4 w-4 shrink-0" />{" "}{tr("Dictar mis movimientos")}</button>
                   <button onClick={() => { setIsOpen(false); abrirScanner() }} className="flex items-center gap-2 text-left text-xs bg-cyclon-periwinkle/10 hover:bg-cyclon-periwinkle/20 px-3 py-2.5 rounded-xl text-cyclon-periwinkle font-bold"><ScanLine className="h-4 w-4 shrink-0" />{" "}{tr("Escanear un recibo")}</button>
-                  {[tr("¿Cómo voy este mes?"), tr("Registra un gasto de 20 mil en almuerzo"), tr("¿Qué deuda debería pagar primero?"), tr("Explícame cómo funciona el presupuesto del hogar")].map(q => (
+                  {[tr("¿Cómo voy este mes?"), tr("¿Cuándo quedo libre de deudas?"), tr("Registra un gasto de 20 mil en almuerzo"), tr("Explícame cómo funciona el presupuesto del hogar")].map(q => (
                     <button key={q} onClick={() => enviar(q)} className="text-left text-xs bg-muted/50 hover:bg-kiri-mint/20 px-3 py-2 rounded-lg text-muted-foreground hover:text-foreground">{q}</button>
                   ))}
                 </div>

@@ -90,13 +90,13 @@ export const MODULE_GUIDES: ModuleGuideData[] = [
     badgeSolid: "bg-teal-600",
     bgGradient: "from-teal-500/10 to-teal-900/5",
     borderColor: "border-teal-500/20",
-    primeraVez: [tr("Billetera: lo que tienes hoy y lo que puedes gastar."), tr("Plan semanal: cuánto te toca por semana."), tr("Presupuesto y proyecciones para ver a dónde va tu plata.")],
+    primeraVez: [tr("Billetera: lo que tienes hoy y lo que puedes gastar."), tr("Plan semanal: cuánto te toca por semana."), tr("Presupuesto por categorías para ver a dónde va tu plata.")],
     items: [
       { icon: "💰", title: tr("Billetera"), description: tr("Registra tus ingresos, mira tu saldo real y activa pagos automáticos al recibir tu sueldo. Tu Sueldo Base es el planificado y el Sueldo Real se actualiza al pagar obligaciones. Con el lápiz eliges cómo recibes tu plata: sueldo fijo, quincenas con montos distintos o ingresos variables sin sueldo fijo. En Extra también registras un avance de tu tarjeta de crédito.") },
       { icon: "📅", title: tr("Plan semanal"), description: tr("En Billetera, debajo de cómo se reparte tu sueldo, Kiri te dice cuánto te queda si pagas tus obligaciones, aparta el ahorro y divide el resto por semanas: 2 si te pagan quincenal, 4 si es mensual. Cada semana te muestra cuánto puedes gastar y cuánto puedes gastar hoy. Al cerrarla queda lograda (+5 monedas) o fallida, y si te pasas las siguientes se ajustan solas.") },
       { icon: "🗓️", title: tr("Semanas en el historial"), description: tr("En el historial eliges Periodo 1 o Periodo 2 y ves cuánto gastaste en cada semana de ese periodo.") },
       { icon: "📊", title: tr("Presupuesto"), description: tr("Crea categorías con límite mensual o quincenal (el mensual no se divide por quincenas), vincúlalas a tus gastos fijos y mira cuánto llevas en cada una — gastos hormiga incluidos. Toca una categoría para ver su detalle, editarla con el lápiz o registrar un gasto con el botón Gasto. Kiri sugiere la categoría según tu historial y te avisa al llegar al 80% y al 100%.") },
-      { icon: "📈", title: tr("Proyecciones"), description: tr("Te muestra el día en que quedas libre de deudas y cuánto te ahorras en intereses. Mueve el \"aporte extra al mes\" (Kiri te sugiere uno que te cabe) y mira en vivo cómo se adelantan tus logros: cada deuda pagada, tu colchón de emergencia y tu patrimonio en positivo. Todo sale de tus promedios reales de los últimos 3 meses.") },
+      { icon: "📈", title: tr("Tu futuro, con Kiri Coach"), description: tr("Pregúntale a Kiri Coach \"¿cuándo quedo libre de deudas?\" o \"¿cuánto tendré en un año si aporto 200 mil más?\": te calcula la fecha, los intereses que te ahorras y lo que tendrás, con tus datos reales. También está en el botón + > Simulador > Tu futuro.") },
     ],
   },
   {
