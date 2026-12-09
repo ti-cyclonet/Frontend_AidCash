@@ -1,6 +1,6 @@
 import * as THREE from "three"
 import { WATER_Y } from "./terreno"
-import { glowTex, lienzo, rng } from "./utilidades"
+import { glowTex, rng, texturaPixeles } from "./utilidades"
 
 /** Renderer, cámara, cielo, luces, océano y nubes lejanas. */
 export function crearEscena(canvas: HTMLCanvasElement, mobile: boolean) {
@@ -73,14 +73,23 @@ export function crearEscena(canvas: HTMLCanvasElement, mobile: boolean) {
   }))
   ocean.rotation.x = -Math.PI / 2; ocean.position.y = WATER_Y; ocean.renderOrder = -1; scene.add(ocean)
 
-  /* nubes suaves en el fondo */
+  /* nubes suaves en el fondo: 26 bolitas blancas que se superponen. Se calcula
+     la transparencia píxel a píxel (blanco puro) en vez de pintarlas en un canvas:
+     en el iPhone el canvas dejaba puntitos de colores en el borde (ver texturaPixeles). */
   const puffTex = (() => {
-    const { c, g } = lienzo(256, 128), r = rng(55)
+    const r = rng(55), bolas: [number, number, number][] = []
     for (let i = 0; i < 26; i++) {
-      const x = 40 + r() * 176, y = 60 + r() * 30 - Math.abs(x - 128) * 0.12, rad = 18 + r() * 30, gr = g.createRadialGradient(x, y, 0, x, y, rad)
-      gr.addColorStop(0, "rgba(255,255,255,.55)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2)
+      const x = 40 + r() * 176, y = 60 + r() * 30 - Math.abs(x - 128) * 0.12, rad = 18 + r() * 30
+      bolas.push([x, y, rad])
     }
-    return new THREE.CanvasTexture(c)
+    return texturaPixeles(256, 128, (px, py) => {
+      let al = 0
+      for (const [x, y, rad] of bolas) {
+        const d = Math.hypot(px - x, py - y)
+        if (d < rad) { const s = 0.55 * (1 - d / rad); al = s + al * (1 - s) } /* se apilan como en el canvas */
+      }
+      return [255, 255, 255, al]
+    })
   })()
   const farClouds: THREE.Sprite[] = []
   for (const q of [[-0.9, 62, 18, 34], [0.35, 80, 26, 44], [1.6, 70, 14, 30], [2.6, 90, 30, 52], [-2.2, 85, 22, 40], [3.6, 75, 12, 28]]) {

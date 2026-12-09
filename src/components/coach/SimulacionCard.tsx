@@ -7,6 +7,7 @@ import type { IncomeFrequency } from "@/lib/types"
 import { simulateDebtOptions } from "@/lib/recommendations"
 import { proyectarAhorro, planParaMeta, fechaParaMeta, viabilidad, fechaLegible, type Viabilidad } from "@/lib/simulaciones"
 import { tr } from "@/lib/i18n"
+import { ProyeccionCard } from "@/components/coach/ProyeccionCard"
 
 /**
  * Tarjeta del escenario que Kiri Coach simuló en el chat. Las cifras salen de
@@ -41,6 +42,8 @@ function Linea({ tono, children }: { tono: "ok" | "warn" | "bad"; children: Reac
 }
 
 export function SimulacionCard({ sim, ahorroSugerido, margenLibre, debtCapacity, incomeFrequency, formatAmount, onAbrir }: Props) {
+  // Proyección del futuro (antes pestaña Proyecciones de Gestión): tarjeta propia, sin simulador que abrir
+  if (sim.tipo === "proyeccion") return <ProyeccionCard sim={sim} formatAmount={formatAmount} />
   const periodo = incomeFrequency === "quincenal" ? tr("quincena") : tr("mes")
   const base = { inicial: sim.inicial ?? 0, tasaAnual: sim.tasaAnual ?? 0, frecuencia: incomeFrequency }
   const esCuotas = sim.tipo === "compra_cuotas"

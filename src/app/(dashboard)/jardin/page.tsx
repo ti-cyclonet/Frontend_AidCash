@@ -354,6 +354,20 @@ export default function JardinPage() {
     ?? (["legendario", "raro", "comun"] as const).find(t => cofresPendientes.some(c => c.tipo === t)) ?? null
   const abrirTienda = (p?: PestanaTienda) => { if (p) setPestanaTienda(p); setTiendaAbierta(true) }
   const verCofre = (t: TipoCofre) => { setCofreElegido(t); setTiendaAbierta(false) }
+  // Llega desde el aviso del cofre regalado (CofreRegaloBienvenida): "/jardin?cofre=raro"
+  // o, si ya estaba en el jardín, con el evento kiri:ver-cofre. Ese cofre sale en la isla.
+  useEffect(() => {
+    const esTipo = (v: unknown): v is TipoCofre => v === "comun" || v === "raro" || v === "legendario"
+    const delParametro = new URLSearchParams(window.location.search).get("cofre")
+    if (esTipo(delParametro)) {
+      verCofre(delParametro)
+      window.history.replaceState(null, "", window.location.pathname)
+    }
+    const alPedir = (e: Event) => { const t = (e as CustomEvent<{ tipo?: unknown }>).detail?.tipo; if (esTipo(t)) verCofre(t) }
+    window.addEventListener("kiri:ver-cofre", alPedir)
+    return () => window.removeEventListener("kiri:ver-cofre", alPedir)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   /** Tocaron el cofre de la isla: el servidor sortea el premio; true = la tapa se abre. */
   const abrirCofre = async (tipo: TipoCofre): Promise<boolean> => {
     const id = tienda.estado?.cofres.find(c => c.tipo === tipo)?.id

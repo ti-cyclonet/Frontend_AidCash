@@ -886,6 +886,10 @@ export const gamificationApi = {
   async equipar(tipo: string, clave: string) {
     return api<{ equipado: EstadoTienda['equipado'] }>('/gamification/jardin/tienda/equipar', { method: 'POST', body: { tipo, clave } })
   },
+  /** Cofres que le regalaron y aún no abre (aviso con animación al entrar a la app) */
+  async cofresRegalados() {
+    return api<{ cofres: { id: string; tipo: 'comun' | 'raro' | 'legendario'; createdAt: string; de: string | null }[] }>('/gamification/jardin/cofres/regalados')
+  },
   async abrirCofre(id: string) {
     return api<{ premio: PremioCofre; tienda: EstadoTienda }>(`/gamification/jardin/cofres/${id}/abrir`, { method: 'POST' })
   },

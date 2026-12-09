@@ -41,6 +41,8 @@ export interface FriendGardenEntry {
   streakMejor: number;
   badgesCount: number;
   health: number;
+  /** Nivel del árbol (1-6) para la vista previa en Jardines vecinos */
+  nivel?: number;
   wateredByMeToday: boolean;
 }
 

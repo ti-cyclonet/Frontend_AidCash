@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { X, ChevronRight, ChevronLeft, BookOpen } from "lucide-react"
+import { X, ChevronRight, ChevronLeft, BookOpen, Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { useRouter } from "next/navigation"
@@ -106,6 +106,58 @@ export function TutorialSlider({ module, showAll = false, onClose }: TutorialSli
   }, [onClose, slides.length])
 
   if (!currentSlide) return null
+
+  // Primera vez en un módulo: tarjeta corta (título, una línea y 3 frases).
+  // Antes salía la guía completa del módulo (hasta 13 bloques de texto) apenas
+  // se entraba; esa versión larga sigue en /guia-kiri y en el tutorial completo.
+  if (!showAll && currentSlide.id !== "final" && "primeraVez" in currentSlide) {
+    const Icono = currentSlide.Icon
+    return (
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        role="dialog"
+        aria-modal="true"
+        className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+        onClick={e => { if (e.target === e.currentTarget) onClose() }}
+      >
+        <motion.div
+          initial={{ scale: 0.92, opacity: 0, y: 12 }}
+          animate={{ scale: 1, opacity: 1, y: 0 }}
+          transition={{ type: "spring", damping: 24, stiffness: 300 }}
+          className="w-full max-w-sm rounded-3xl bg-card border border-border shadow-2xl relative p-5 space-y-4"
+        >
+          <button onClick={onClose} aria-label={tr("Cerrar")}
+            className="absolute top-3 right-3 h-8 w-8 rounded-full bg-muted/50 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
+            <X className="h-4 w-4" />
+          </button>
+          <div className="flex items-center gap-3 pr-8">
+            <div className={cn("h-11 w-11 rounded-2xl flex items-center justify-center text-white shrink-0", currentSlide.badgeSolid)}>
+              <Icono className="h-5 w-5" />
+            </div>
+            <h2 className="text-xl font-black leading-tight">{currentSlide.title}</h2>
+          </div>
+          <ul className={cn("rounded-2xl p-4 space-y-2.5 bg-gradient-to-br border border-border/50", currentSlide.bgGradient)}>
+            {currentSlide.primeraVez.map((t, i) => (
+              <li key={i} className="flex items-start gap-2.5 text-[13px] leading-snug">
+                <Check className={cn("h-4 w-4 shrink-0 mt-0.5", currentSlide.textColor)} strokeWidth={3} />
+                <span>{t}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="space-y-2">
+            <Button onClick={onClose} className="w-full h-11 rounded-xl bg-kiri-emerald hover:bg-kiri-emerald/90 text-white font-bold">{tr("Entendido")}</Button>
+            <button
+              onClick={() => { onClose(); router.push("/guia-kiri") }}
+              className="w-full flex items-center justify-center gap-1.5 py-1.5 text-xs font-bold text-muted-foreground hover:text-kiri-emerald transition-colors"
+            >
+              <BookOpen className="h-3.5 w-3.5" />{tr("Ver guía completa")}</button>
+          </div>
+        </motion.div>
+      </motion.div>
+    )
+  }
 
   return (
     <motion.div

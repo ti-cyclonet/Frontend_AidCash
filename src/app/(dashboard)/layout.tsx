@@ -12,6 +12,7 @@ import { ForcePasswordChange } from "@/components/auth/ForcePasswordChange"
 import { ConsentGate } from "@/components/legal/ConsentGate"
 import { LimitePlanDialog } from "@/components/plan/LimitePlanDialog"
 import { LogroCompartible } from "@/components/referidos/CompartirLogro"
+import { CofreRegaloBienvenida } from "@/components/jardin/CofreRegaloBienvenida"
 
 export default function DashboardLayout({
   children,
@@ -50,6 +51,7 @@ export default function DashboardLayout({
       <ConsentGate />
       <LimitePlanDialog />
       <LogroCompartible />
+      <CofreRegaloBienvenida />
     </div>
   )
 }

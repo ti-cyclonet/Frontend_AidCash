@@ -738,7 +738,7 @@ function AhorroContent() {
                       <Card
                         key={sp.id}
                         className="border-none bg-card shadow-sm rounded-2xl cursor-pointer hover:ring-2 hover:ring-violet-500/30 transition-all"
-                        onClick={() => router.push("/social")}
+                        onClick={() => router.push(`/social?tab=pockets&id=${sp.id}`)}
                       >
                         <CardContent className="p-4 space-y-2">
                           <div className="flex items-center gap-3">

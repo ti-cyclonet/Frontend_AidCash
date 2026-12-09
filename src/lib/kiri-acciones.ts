@@ -236,7 +236,7 @@ export function useEjecutarAcciones() {
 
 /** Escenario que Kiri Coach quiere simular (las cifras las calcula el frontend). */
 export interface SimulacionIA {
-  tipo: "ahorro_futuro" | "ahorro_meta" | "compra_cuotas"
+  tipo: "ahorro_futuro" | "ahorro_meta" | "compra_cuotas" | "proyeccion"
   nombre: string | null
   monto: number | null
   aporte: number | null
@@ -244,6 +244,8 @@ export interface SimulacionIA {
   fecha: string | null
   inicial: number | null
   tasaAnual: number | null
+  /** proyeccion: recortar la mitad de los gastos hormiga */
+  recortarHormiga?: boolean | null
 }
 export interface RespuestaCoach { respuesta: string; acciones: Accion[]; sugerencias: string[]; ir: { ruta: string; etiqueta: string } | null; simulacion?: SimulacionIA | null; uso?: UsoIA }
 export interface RespuestaDictado { resumen: string; acciones: Accion[]; confianza: "alta" | "media" | "baja"; uso?: UsoIA }

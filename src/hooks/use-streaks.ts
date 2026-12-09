@@ -115,7 +115,7 @@ export const BADGES: BadgeDefinition[] = [
     nombre: tr("Estratega"),
     getDescripcion: () => tr("Guardaste tu primer escenario de proyección."),
     icono: '♟️',
-    getCondicion: () => tr("Con KIRI PRO, guardar un escenario en Proyecciones"),
+    getCondicion: () => tr("Con KIRI PRO, guardar un escenario de Kiri Coach"),
     minStreak: 0,
     pro: true,
   },

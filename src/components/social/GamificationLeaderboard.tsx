@@ -53,87 +53,61 @@ export function GamificationLeaderboard({ entries }: Props) {
     )
   }
 
+  // Antes era una tabla de 5 columnas (#, usuario, racha, mejor, insignias) que
+  // en el celular quedaba amontonada. Ahora cada fila dice lo esencial: la
+  // racha grande a la derecha y lo demás en una línea corta bajo el nombre.
   return (
     <Card className="border-none bg-card shadow-sm rounded-2xl overflow-hidden">
-      <CardContent className="p-0">
-        {/* Header */}
-        <div className="px-5 pt-5 pb-3">
+      <CardContent className="p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-bold flex items-center gap-2">
             <Trophy className="h-4 w-4 text-amber-500" />{tr("Ranking de hábitos")}</h3>
-          <p className="text-[9px] text-muted-foreground mt-0.5">{tr("Compite con tus amigos por las mejores rachas financieras.")}</p>
+          <span className="text-[10px] text-muted-foreground">{tr("por racha")}</span>
         </div>
 
-        {/* Tabla */}
-        <div className="px-5 pb-2">
-          {/* Header de columnas */}
-          <div className="flex items-center gap-3 text-[9px] text-muted-foreground font-medium pb-2 border-b border-border/50">
-            <span className="w-6 text-center">#</span>
-            <span className="flex-1">{tr("Usuario")}</span>
-            <span className="w-16 text-center">{tr("Racha")}</span>
-            <span className="w-16 text-center">{tr("Mejor")}</span>
-            <span className="w-16 text-center">{tr("Insignias")}</span>
-          </div>
-        </div>
-
-        {/* Filas */}
-        <div className="px-5 pb-5 space-y-1">
+        <ol className="space-y-1.5">
           {sorted.map((entry, idx) => {
             const position = idx + 1
+            const extra = [
+              entry.streakMejor > 0 ? tr("Mejor {0}", [entry.streakMejor]) : null,
+              entry.badgesCount > 0 ? (entry.badgesCount === 1 ? tr("1 insignia") : tr("{0} insignias", [entry.badgesCount])) : null,
+            ].filter(Boolean).join(" · ")
 
             return (
-              <div
+              <li
                 key={entry.id}
                 className={cn(
-                  "flex items-center gap-3 py-2 px-2 rounded-xl transition-colors",
-                  entry.isCurrentUser && "bg-kiri-emerald/5 ring-1 ring-kiri-emerald/20",
-                  !entry.isCurrentUser && "hover:bg-muted/10"
+                  "flex items-center gap-2.5 py-2 px-2.5 rounded-xl",
+                  entry.isCurrentUser ? "bg-kiri-emerald/5 ring-1 ring-kiri-emerald/20" : "bg-muted/20"
                 )}
               >
-                {/* Posición */}
-                <div className="w-6 flex items-center justify-center shrink-0">
+                <div className="w-5 flex items-center justify-center shrink-0">
                   {position === 1 ? <Crown className="h-4 w-4 text-amber-500" /> :
                    position === 2 ? <Medal className="h-4 w-4 text-gray-400" /> :
                    position === 3 ? <Medal className="h-4 w-4 text-amber-700" /> :
                    <span className="text-xs font-bold text-muted-foreground">{position}</span>}
                 </div>
 
-                {/* Avatar */}
-                <UserAvatar nombre={entry.nombre} avatarUrl={entry.avatarUrl} className="h-7 w-7 shrink-0" fallbackClassName="text-[9px]" />
+                <UserAvatar nombre={entry.nombre} avatarUrl={entry.avatarUrl} className="h-8 w-8 shrink-0" fallbackClassName="text-[10px]" />
 
-                {/* Nombre */}
                 <div className="flex-1 min-w-0">
                   <p className={cn("text-xs font-bold truncate", entry.isCurrentUser && "text-kiri-emerald")}>
-                    {entry.nombre} {entry.isCurrentUser && tr("(Tú)")}
+                    {entry.isCurrentUser ? tr("Tú") : entry.nombre.split(" ")[0]}
                   </p>
-                  {entry.health !== undefined && (
-                    <p className="text-[9px] text-muted-foreground">{tr("Salud del jardín: {0}%", [entry.health])}</p>
-                  )}
+                  {extra && <p className="text-[10px] text-muted-foreground truncate">{extra}</p>}
                 </div>
 
-                {/* Racha actual */}
-                <div className="w-16 text-center">
-                  <span className={cn(
-                    "text-xs font-bold inline-flex items-center gap-0.5",
-                    entry.streakActual >= 7 ? "text-amber-500" : "text-foreground"
-                  )}>
-                    <Flame className="h-3 w-3" />
-                    {entry.streakActual}
-                  </span>
-                </div>
-
-                {/* Mejor racha */}
-                <div className="w-16 text-center">
-                  <span className="text-xs text-muted-foreground">{entry.streakMejor}</span>
-                </div>
-
-                {/* Insignias */}
-                <div className="w-16 text-center">
-                  <span className="text-xs font-bold">{entry.badgesCount}</span>
-                </div>
-              </div>
+                <span className={cn(
+                  "shrink-0 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-black tabular-nums",
+                  entry.streakActual >= 7 ? "bg-amber-500/15 text-amber-600" : entry.streakActual > 0 ? "bg-orange-500/10 text-orange-500" : "bg-muted text-muted-foreground"
+                )}>
+                  <Flame className="h-3.5 w-3.5" />
+                  {entry.streakActual === 1 ? tr("1 día") : tr("{0} días", [entry.streakActual])}
+                </span>
+              </li>
             )
           })}
-        </div>
+        </ol>
       </CardContent>
     </Card>
   )
