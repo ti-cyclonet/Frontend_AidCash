@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import {
   Plus, RefreshCw, Wallet, Zap,
-  Lock, CheckCircle2,
+  CheckCircle2,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { OdometerAmount } from "@/components/ui/odometer-amount"
@@ -18,12 +18,13 @@ import { useFinanceData, avisarCupo } from "@/hooks/use-finance-data"
 import { TarjetaOpcion } from "@/components/obligaciones/TarjetaOpcion"
 import { userApi, WalletState } from "@/lib/api-client"
 import { usePeriodBudget } from "@/hooks/use-period-budget"
-import { getCurrentQuincena, getPeriodRangeLabel, getNextPeriodLabel } from "@/lib/period-filter"
+import { getCurrentQuincena, getPeriodRangeLabel } from "@/lib/period-filter"
 import { getIncomeQuincenaLabel } from "@/hooks/use-smart-alerts"
 import { useSocket, SOCKET_EVENTS } from "@/lib/socket-context"
 import { RecommendationModal, RecommendationType } from "./RecommendationModal"
 import { ConfigIngresoDialog } from "./ConfigIngresoDialog"
 import { PlanSemanalCard } from "./PlanSemanalCard"
+import { ProximoPeriodo } from "./ProximoPeriodo"
 import { BilleteraPaneles } from "./BilleteraPaneles"
 import { diasDeQuincenas, ingresoDeQuincena, quincenasDistintas } from "@/lib/ingresos"
 import { calcularDistribucionReal, getDisplayAmount } from "@/lib/distribucion-billetera"
@@ -196,7 +197,6 @@ export function BilleteraTab() {
   }, [])
 
   const { allocation, periodData, pendingObligations } = usePeriodBudget()
-  const { periodDebts, periodFixed } = periodData
   const { addNotification } = useSocket()
 
   const periodNum = incomeFrequency === "mensual" ? 1 : getCurrentQuincena(diasCobro)
@@ -207,18 +207,10 @@ export function BilleteraTab() {
       ? tr("Te pagan {0} el {1} y {2} el {3}", [formatAmount(ingresoDeQuincena(perfilIngreso, 1)), diaA, formatAmount(ingresoDeQuincena(perfilIngreso, 2)), diaB])
       : incomeFrequency === "quincenal" ? tr("Quincenal (De {0} al mes)", [formatAmount(income)]) : tr("Mensual")
   const periodRange = getPeriodRangeLabel(incomeFrequency, diasCobro)
-  const nextPeriodLabel = getNextPeriodLabel(incomeFrequency, diasCobro)
 
   // Todo lo que vence en el periodo (cuota completa, por fecha real), lo vencido
   // sin pagar y los préstamos de Social que vencen — ver lib/obligaciones-pendientes.ts
   const displayObligationsTotal = periodData.totalObligations
-
-  const nextPeriodObligations = useMemo(() => {
-    const currentIds = new Set([...periodDebts.map(d => d.id), ...periodFixed.map(f => f.id)])
-    const nextDebts = debts.filter(d => d.estado !== 'saldada' && !currentIds.has(d.id))
-    const nextFixed = fixedExpenses.filter(f => !currentIds.has(f.id))
-    return { total: nextDebts.reduce((a, d) => a + d.cuotaPeriodo, 0) + nextFixed.reduce((a, f) => a + f.monto, 0) }
-  }, [debts, fixedExpenses, periodDebts, periodFixed])
 
   // Solo tarjetas de crédito: un crédito de compras no da avances en efectivo
   const tarjetasAvance = useMemo(() => debts.filter(d => d.tipoDeuda === "TARJETA_CREDITO" && d.estado !== "saldada"), [debts])
@@ -424,14 +416,8 @@ export function BilleteraTab() {
         }}
       />
 
-      {/* ═══ PRÓXIMO PERIODO (congelado): una línea, no una tarjeta entera ═══ */}
-      {incomeFrequency === "quincenal" && nextPeriodLabel && (
-        <div className="flex items-center gap-2 rounded-full bg-muted/40 px-4 py-2 text-[11px] text-muted-foreground" title={tr("Congeladas hasta el inicio del periodo")}>
-          <Lock className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">{tr("Próximo período ({0})", [nextPeriodLabel])}</span>
-          {nextPeriodObligations.total > 0 && <strong className="ml-auto shrink-0 tabular-nums">{formatAmount(nextPeriodObligations.total)}</strong>}
-        </div>
-      )}
+      {/* ═══ PRÓXIMO PERIODO: una línea; al tocarla, la lista de lo que toca pagar y si alcanza ═══ */}
+      <ProximoPeriodo formatAmount={formatAmount} />
 
       {/* ═══ BOLSILLOS PRESUPUESTO ═══ */}
       <div className="flex items-center justify-between">
