@@ -5,7 +5,7 @@
  * dibuja trazo a trazo (la tierra, el tallo y las dos hojas) y le brota una
  * gota dorada; luego el logo se corre a la izquierda y entra el nombre "Kiri
  * Finance" letra por letra y el brote da un saltico. Se queda unos segundos
- * para que se alcance a ver (unos 4,6 s en total); tocar la pantalla la salta. Con "reducir movimiento" se muestra quieto y pasa rápido.
+ * para que se alcance a ver (unos 3,6 s en total); tocar la pantalla la salta. Con "reducir movimiento" se muestra quieto y pasa rápido.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -19,7 +19,7 @@ const HOJA_IZQ = "M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.
 const HOJA_DER = "M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"
 
 // Tiempos (segundos)
-const T = { insignia: 0.05, tierra: 0.35, tallo: 0.55, hojaIzq: 0.85, hojaDer: 1.0, rocio: 1.4, nombre: 1.55, finance: 1.95, brillo: 2.25, eslogan: 2.35, salida: 4.6 }
+const T = { insignia: 0.05, tierra: 0.35, tallo: 0.55, hojaIzq: 0.85, hojaDer: 1.0, rocio: 1.4, nombre: 1.55, finance: 1.95, brillo: 2.25, eslogan: 2.35, salida: 3.6 }
 const EASE = [0.65, 0, 0.35, 1] as const
 
 export default function SplashScreen() {
