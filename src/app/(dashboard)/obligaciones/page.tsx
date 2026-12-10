@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { DeudaTotal } from "@/components/obligaciones/DeudaTotal"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
@@ -821,7 +822,8 @@ export default function ObligacionesPage() {
       <header className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h1 className="text-lg sm:text-2xl font-bold text-cyclon-periwinkle truncate">{tr("Obligaciones")}</h1>
-          <p className="text-muted-foreground text-xs sm:text-sm leading-snug line-clamp-2">{tr("Gestiona tus compromisos y gastos.")}</p>
+          {/* Deuda total, discreta (se puede ocultar) */}
+          <DeudaTotal formatAmount={formatAmount} />
         </div>
         {/* Cluster de acciones: siempre en la misma fila que el título, pegado
             a la derecha de la pantalla — en mobile los botones se comprimen a

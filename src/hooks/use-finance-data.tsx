@@ -13,7 +13,7 @@ import {
   UndoAlcance,
 } from "@/lib/api-client"
 import type { PrestamoParaPeriodo } from "@/lib/obligaciones-pendientes"
-import { Debt, FixedExpense, ExtraIncome, ImpulseExpense, ImpulseCategory, IncomeFrequency, PagosPeriodo, CuotaAtrasada, AvisoCupo, Loan } from "@/lib/types"
+import { Debt, FixedExpense, ExtraIncome, ImpulseExpense, ImpulseCategory, IncomeFrequency, PagosPeriodo, CuotaAtrasada, AvisoCupo, Loan, ObligacionCompartida } from "@/lib/types"
 import { useAuth } from "@/lib/auth-context"
 import { toast } from "@/hooks/use-toast"
 import { tr } from "@/lib/i18n"
@@ -198,6 +198,8 @@ function useFinanceDataInternal() {
   // Mi parte en obligaciones compartidas de otro (familia/pareja): suma igual
   // que un préstamo, por la fecha en que se paga la obligación
   const [partesCompartidas, setPartesCompartidas] = useState<PrestamoParaPeriodo[]>([])
+  // Las obligaciones compartidas de otro donde pongo parte (para "Próximo periodo")
+  const [compartidasQueDebo, setCompartidasQueDebo] = useState<ObligacionCompartida[]>([])
   const [loading, setLoading] = useState(true)
   const [dbError, setDbError] = useState<string | null>(null)
 
@@ -225,6 +227,7 @@ function useFinanceDataInternal() {
       }
       sharedObligationsApi.list().then(({ data }) => {
         if (!data) return
+        setCompartidasQueDebo(data.obligaciones.filter(o => !o.soyDueno && o.miParte > 0))
         setPartesCompartidas(data.obligaciones
           .filter(o => !o.soyDueno && o.miFalta > 0)
           .map(o => ({ remainingAmount: o.miFalta, fechaCompromiso: o.fechaVence })))
@@ -744,6 +747,7 @@ function useFinanceDataInternal() {
     extraIncomes, totalExtraIncome, prestamosQueDebo,
     // Lo que debo en Social y cuenta en el periodo: préstamos + mi parte de obligaciones compartidas
     pagosSocialesQueDebo: [...prestamosQueDebo, ...partesCompartidas] as PrestamoParaPeriodo[],
+    compartidasQueDebo,
     loading, dbError,
 
     impulseExpenses, impulseThisPeriod, totalImpulseThisPeriod,

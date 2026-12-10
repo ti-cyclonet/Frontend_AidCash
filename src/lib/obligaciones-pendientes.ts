@@ -56,7 +56,7 @@ const pad = (n: number) => String(n).padStart(2, "0")
 const ym = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`
 const inicioDelDia = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 
-function fechaDelDia(year: number, month: number, day: number): Date {
+export function fechaDelDia(year: number, month: number, day: number): Date {
   const ultimo = new Date(year, month + 1, 0).getDate()
   return new Date(year, month, Math.min(day, ultimo))
 }
@@ -67,7 +67,7 @@ export function diasDeLaObligacion(item: Pick<ObligacionParaPeriodo, "diasPago" 
 }
 
 /** Periodo de pago de una fecha — misma regla que el backend (lib/period.ts getPeriodo / getPeriodoQuincenal). */
-function etiqueta(frecuencia: string, dias: number[], fecha: Date): string {
+export function etiqueta(frecuencia: string, dias: number[], fecha: Date): string {
   if (frecuencia !== "quincenal") return ym(fecha)
   const day = fecha.getDate()
   if (dias.length < 2) return `${ym(fecha)}-${day <= 15 ? "Q1" : "Q2"}`
@@ -77,12 +77,11 @@ function etiqueta(frecuencia: string, dias: number[], fecha: Date): string {
   return `${ym(new Date(fecha.getFullYear(), fecha.getMonth() - 1, 1))}-Q2`
 }
 
-export function pendienteEnPeriodo(item: ObligacionParaPeriodo, rango: Rango, now: Date = new Date()): PendienteEnPeriodo {
-  const frecuencia = item.frecuenciaPago ?? item.frecuencia ?? "mensual"
-  const dias = diasDeLaObligacion(item)
-  const atrasos = Math.max(0, item.montoAtrasado ?? 0)
-  const hoy = inicioDelDia(now)
-
+/**
+ * Lo que falta de la cuota del periodo de pago actual, de la del siguiente
+ * (menos lo adelantado) y la cuota normal de los periodos que vienen después.
+ */
+export function cuotasPendientes(item: ObligacionParaPeriodo): { pendActual: number; pendSiguiente: number; cuotaSiguiente: number } {
   // Cuota del periodo actual (getDisplayAmount: cuota de la deuda o monto del fijo, /2 si es quincenal)
   const cuotaActual = getDisplayAmount(item)
   const pendActual = item.pendienteProximoPeriodo || item.pagadoEstePeriodo
@@ -92,6 +91,15 @@ export function pendienteEnPeriodo(item: ObligacionParaPeriodo, rango: Rango, no
   const empiezaDespues = !!item.activoDesdePeriodo && !!item.periodoSiguiente && item.activoDesdePeriodo > item.periodoSiguiente
   const pendSiguiente = item.proximaCuotaCubierta || empiezaDespues
     ? 0 : Math.max(0, cuotaSiguiente - (item.montoAdelantado ?? 0))
+  return { pendActual, pendSiguiente, cuotaSiguiente }
+}
+
+export function pendienteEnPeriodo(item: ObligacionParaPeriodo, rango: Rango, now: Date = new Date()): PendienteEnPeriodo {
+  const frecuencia = item.frecuenciaPago ?? item.frecuencia ?? "mensual"
+  const dias = diasDeLaObligacion(item)
+  const atrasos = Math.max(0, item.montoAtrasado ?? 0)
+  const hoy = inicioDelDia(now)
+  const { pendActual, pendSiguiente } = cuotasPendientes(item)
 
   // Frecuencias raras (semanal, anual) o sin día: lo de siempre, conservador
   if ((frecuencia !== "mensual" && frecuencia !== "quincenal") || dias.length === 0) {
