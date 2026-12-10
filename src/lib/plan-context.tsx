@@ -14,9 +14,10 @@ import { tr } from "@/lib/i18n"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
+/** "FREE" es KIRI BÁSICO (desde 2026-12-10 no hay plan gratis; la clave se conserva) */
 export type PlanTier = "FREE" | "PLUS" | "PRO"
-/** De dónde sale el plan: contrato pagado, gratis, prestado (prueba de invitado o meses ganados invitando), acceso interno o sin conexión con Authoriza. */
-export type PlanFuente = "contrato" | "gratis" | "prueba" | "acceso" | "sin_conexion"
+/** De dónde sale el plan: contrato pagado, suscripción de la tienda del celular, gratis, prestado (prueba de invitado o meses ganados invitando), acceso interno o sin conexión con Authoriza. */
+export type PlanFuente = "contrato" | "tienda" | "gratis" | "prueba" | "acceso" | "sin_conexion"
 
 export interface PlanData {
   planName: string
@@ -31,15 +32,21 @@ export interface PlanData {
   pruebaHasta?: string | null
   /** Con un plan ganado encima de uno pago: el plan que de verdad paga. */
   tierContrato?: PlanTier | null
-  /** Llegó invitado y aún puede usar su descuento del primer mes: { PLUS: 50, PRO: 30 } */
-  descuentoInvitado?: { PLUS: number; PRO: number } | null
-  /** Pagó su primera factura con descuento de invitado: se recuerda solo ese mes */
+  /** Si puede usar la app: plan pago, prueba del Básico, prueba vencida (solo Mi plan y Perfil) o sin conexión */
+  acceso?: AccesoPlan
+  /** Prueba gratis de KIRI BÁSICO (30 días) */
+  pruebaBasico?: { hasta: string; diasRestantes: number; diasTotales: number } | null
+  /** Cuenta de antes del cambio de planes que aún no ve la ventana "Kiri se actualizó" */
+  novedadesPendientes?: boolean
+  /** Nunca ha pagado: precio del primer mes por plan { FREE: 2900, PLUS: 7900, PRO: 12900 } */
+  precioPrimerMes?: Record<PlanTier, number> | null
+  /** Pagó su primera factura con precio de bienvenida: se recuerda solo ese mes */
   primerMesInvitado?: { pct: number; hasta: string } | null
   /** Invita y gana (lib/referidos.ts del backend) */
   referidos?: ResumenReferidos
-  /** Prueba de KIRI PLUS (bienvenida o de invitado): días que quedan o recién terminada */
-  pruebaPlus?: { tuvo: boolean; activa: boolean; hasta: string | null; diasRestantes: number; recienTerminada: boolean } | null
 }
+
+export type AccesoPlan = "pago" | "prueba" | "vencido" | "libre"
 
 export interface NivelReferido { clave: string; amigos: number; pagados: number; titulo: string; icono: string; logrado: boolean }
 export interface ResumenReferidos {
@@ -56,7 +63,7 @@ export interface ResumenReferidos {
   falta: string
   premios: { clave: string; premio: string; pendiente: boolean; fecha: string; amigo: string | null }[]
   reglas: {
-    pruebaAmigoDias: number; bonoActivacion: { coach: number; dictado: number; escaneo: number }; activacion: { movimientos: number; dias: number }
+    pruebaAmigoDias: number; arbolAmigo?: string; bonoActivacion: { coach: number; dictado: number; escaneo: number }; activacion: { movimientos: number; dias: number }
     /** Lo que gana quien invita por cada amigo activo, en cualquier plan */
     porAmigo?: { monedas: number; cofre: string; capullos: number }
     /** Quien ya paga: % menos en su próxima factura por amigo, hasta el tope */
@@ -65,7 +72,6 @@ export interface ResumenReferidos {
     descuentoPorSuscripcion?: { pct: number; tope: number }
     pagaPlan?: boolean
   }
-  descuentoAmigo: { PLUS: number; PRO: number }
 }
 
 /** Cantidades "sin límite" (Authoriza guarda 999999). */
@@ -107,7 +113,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   const [plan, setPlan] = useState<PlanData | null>(null)
   const [loading, setLoading] = useState(true)
 
-  // KIRI FREE (si /plan no responde): lo mismo que la matriz del backend (lib/planes.ts)
+  // KIRI BÁSICO (si /plan no responde): lo mismo que la matriz del backend (lib/planes.ts)
   const FREE_FEATURES: Record<string, boolean> = {
     budgetManagement: true, impulseExpenses: true, debtsTracking: true, fixedExpenses: true,
     savingsPockets: true, emergencyFund: true, extraIncomes: true, gamification: true,
@@ -117,18 +123,19 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     exclusiveBadges: false, prioritySupport: false, resumenSemanalCoach: false, cofreMensual: false,
   }
   const FREE_LIMITS: PlanData["limits"] = {
-    nCategorias: { displayName: tr("categorías"), maxValue: 3 },
+    nCategorias: { displayName: tr("categorías"), maxValue: 5 },
     nDeudas: { displayName: "deudas", maxValue: 999999 },
     nGastosFijos: { displayName: "gastos fijos", maxValue: 999999 },
-    nBolsillos: { displayName: "bolsillos", maxValue: 2 },
+    nBolsillos: { displayName: "bolsillos", maxValue: 3 },
     nMeDeben: { displayName: tr("personas que te deben"), maxValue: 1 },
     nIngresosExtra: { displayName: "ingresos extra", maxValue: 2 },
-    nConexiones: { displayName: "conexiones", maxValue: 2 },
+    nConexiones: { displayName: "conexiones", maxValue: 5 },
     mesesProyeccion: { displayName: tr("meses de proyección"), maxValue: 0 },
-    mesesHistorial: { displayName: tr("meses de historial"), maxValue: 1 },
+    mesesHistorial: { displayName: tr("meses de historial"), maxValue: 3 },
     capullosSemana: { displayName: tr("capullos por semana"), maxValue: 0 },
   }
-  const PLAN_FREE: PlanData = { planName: tr("KIRI FREE"), tier: "FREE", fuente: "gratis", features: FREE_FEATURES, limits: FREE_LIMITS, hasPlan: false }
+  // Sin respuesta del servidor no se bloquea a nadie ("libre")
+  const PLAN_FREE: PlanData = { planName: tr("KIRI BÁSICO"), tier: "FREE", fuente: "gratis", features: FREE_FEATURES, limits: FREE_LIMITS, hasPlan: false, acceso: "libre" }
 
   const [welcomePackage, setWelcomePackage] = useState<string | null>(null)
   const [welcomePlanPrice, setWelcomePlanPrice] = useState<number | null>(null)

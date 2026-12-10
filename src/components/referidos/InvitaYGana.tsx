@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils"
 import { tr } from "@/lib/i18n"
 
 /**
- * "Invita y gana": tienes pases de KIRI PLUS de 30 días para regalar. Premios
+ * "Invita y gana": tu amigo llega con sus 30 días de prueba y el árbol Cerezo
+ * de regalo (desde 2026-12-10 ya no se regala KIRI PLUS). Premios
  * en dos momentos (cuando tu amigo empieza a usar Kiri y cuando se suscribe)
  * y niveles sin tope. Las reglas y los conteos
  * vienen del backend (lib/referidos.ts) en GET /plan → referidos.
@@ -70,6 +71,7 @@ export function InvitaYGana({ referidos: r }: { referidos: ResumenReferidos }) {
   const porAmigo = r.reglas.porAmigo
   const desc = r.reglas.descuentoPorAmigo
   const dias = r.reglas.pruebaAmigoDias
+  const arbol = r.reglas.arbolAmigo ?? "Cerezo"
   const premioAmigo = porAmigo
     ? tr("Los dos ganan {0} de Kiri Coach, y tú +{1} monedas, un cofre raro y un capullo para tu racha.", [bono, porAmigo.monedas])
     : tr("Con sus primeros {0} movimientos, los dos ganan {1} de Kiri Coach.", [r.reglas.activacion.movimientos, bono])
@@ -90,26 +92,26 @@ export function InvitaYGana({ referidos: r }: { referidos: ResumenReferidos }) {
       <motion.div initial={{ rotate: -1.5, y: 6, opacity: 0 }} animate={{ rotate: 0, y: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 220, damping: 16 }}
         className="relative flex items-stretch overflow-hidden rounded-2xl bg-gradient-to-r from-kiri-emerald to-emerald-700 text-white shadow-md">
         <div className="flex-1 p-4 min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-white/70">{tr("Pase para regalar")}</p>
-          <p className="text-xl font-black leading-tight">{tr("KIRI PLUS · {0} días", [dias])}</p>
-          <p className="mt-1 text-xs text-white/80">{tr("Tienes pases de KIRI PLUS de {0} días para regalar: tu amigo lo activa al entrar con tu enlace.", [dias])}</p>
+          <p className="text-[10px] font-bold uppercase tracking-widest text-white/70">{tr("Regalo para tu amigo")}</p>
+          <p className="text-xl font-black leading-tight">{tr("Árbol {0}", [arbol])}</p>
+          <p className="mt-1 text-xs text-white/80">{tr("Tu amigo prueba Kiri {0} días gratis y recibe el árbol {1} para su isla al entrar con tu enlace.", [dias, arbol])}</p>
         </div>
         {/* troquel del tiquete */}
         <div className="relative w-px border-l-2 border-dashed border-white/40 my-3" aria-hidden>
           <span className="absolute -top-5 -left-[9px] h-4 w-4 rounded-full bg-background" />
           <span className="absolute -bottom-5 -left-[9px] h-4 w-4 rounded-full bg-background" />
         </div>
-        <button type="button" onClick={() => whatsapp(tr("Te regalo un pase de {0} días de KIRI PLUS para organizar tu plata y cuidar tu jardín financiero. Actívalo entrando con mi enlace:", [dias]))} disabled={!url}
+        <button type="button" onClick={() => whatsapp(tr("Te regalo el árbol {0} para tu jardín en Kiri, la app con la que organizo mi plata. Pruébala {1} días gratis entrando con mi enlace:", [arbol, dias]))} disabled={!url}
           className="flex w-24 shrink-0 flex-col items-center justify-center gap-1 px-2 text-center text-[11px] font-bold hover:bg-white/10 disabled:opacity-60">
-          <Ticket className="h-6 w-6" />{tr("Regalar pase")}
+          <Ticket className="h-6 w-6" />{tr("Regalar árbol")}
         </button>
       </motion.div>
 
       <ol className="grid gap-2 sm:grid-cols-3">
-        <Paso n={1} titulo={tr("Llega con tu pase")} texto={tr("Tu amigo tiene {0} días de KIRI PLUS gratis y {1}% en su primer mes ({2}% en PRO).", [dias, r.descuentoAmigo.PLUS, r.descuentoAmigo.PRO])} />
+        <Paso n={1} titulo={tr("Llega con tu enlace")} texto={tr("Tu amigo prueba Kiri {0} días gratis y recibe el árbol {1} de regalo.", [dias, arbol])} />
         <Paso n={2} titulo={tr("Empieza a usar Kiri")} texto={premioAmigo} />
         <Paso n={3} titulo={tr("Se suscribe")} texto={r.reglas.descuentoPorSuscripcion
-          ? tr("Si ya pagas, {0}% de descuento en tu próxima factura. Si estás en FREE, {1} días de KIRI PLUS.", [r.reglas.descuentoPorSuscripcion.pct, 30])
+          ? tr("Si ya pagas, {0}% de descuento en tu próxima factura. Si no, {1} días de KIRI BÁSICO gratis.", [r.reglas.descuentoPorSuscripcion.pct, 30])
           : tr("Tú ganas 1 mes gratis de tu plan (si ya pagas, en tu próxima factura).")} />
       </ol>
 
@@ -117,7 +119,7 @@ export function InvitaYGana({ referidos: r }: { referidos: ResumenReferidos }) {
         <div className={cn("flex gap-2.5 rounded-xl p-3 text-xs", r.reglas.pagaPlan ? "bg-kiri-emerald/10 border border-kiri-emerald/30" : "bg-muted/50")}>
           <Percent className={cn("h-4 w-4 shrink-0 mt-0.5", r.reglas.pagaPlan ? "text-kiri-emerald" : "text-muted-foreground")} />
           <p>
-            <span className="font-bold">{tr("Si ya pagas KIRI PLUS o PRO:")}</span>{" "}
+            <span className="font-bold">{tr("Si ya pagas tu plan:")}</span>{" "}
             {tr("{0}% menos en tu próxima factura por cada amigo que empiece a usar Kiri, hasta {1}%.", [desc.pct, desc.tope])}
           </p>
         </div>

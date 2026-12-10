@@ -227,6 +227,11 @@ async function apiDirecto<T = unknown>(
     const data = await res.json().catch(() => null)
 
     if (!res.ok) {
+      // Terminó la prueba del Básico sin plan pago: <AccesoPlan> muestra los planes
+      if (res.status === 402 && data?.code === 'PLAN_VENCIDO') {
+        if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('kiri:plan-vencido'))
+        return { data: null, error: data?.error || tr("Elige tu plan para seguir usando Kiri."), status: 402 }
+      }
       // Límite del plan (403 LIMITE/FUNCION) o cuota de IA agotada (429): se
       // avisa a <LimitePlanDialog> para ofrecer "Ver planes" en cualquier pantalla.
       const codigo = data?.codigo as string | undefined
@@ -1448,6 +1453,48 @@ export interface FactonetInfo {
   cambioPlan: { packageId: string; plan: string | null; fecha: string; ciclo?: "mensual" | "anual"; descuentoPrimerMes?: number; firmado?: boolean } | null
 }
 
+/** Factura del plan de Kiri (emitida en Authoriza, se paga en FactoNet) para la vista previa de Mi plan. */
+export type EstadoFacturaKiri = 'por_pagar' | 'vence_hoy' | 'vencida' | 'suspendida' | 'en_revision' | 'pagada'
+export interface FacturaKiri {
+  id: number
+  codigo: string
+  estado: EstadoFacturaKiri
+  emitida: string | null
+  vence: string | null
+  pagada: string | null
+  periodo: { desde: string | null; hasta: string | null }
+  concepto: string | null
+  plan: { nombre: string | null; modo: string | null } | null
+  /** Precio del plan del periodo antes de descuentos (solo si hubo descuento) */
+  precioPlan: number | null
+  descuento: number
+  subtotal: number
+  cargos: { codigo: string; nombre: string; valor: number; resta: boolean; porcentaje: number | null }[]
+  complementos: { nombre: string; valor: number }[]
+  total: number
+  tipoDocumento: 'factura' | 'cuenta_cobro'
+  resolucion: { numero: string; fecha: string | null; desde: number | null; hasta: number | null; prefijo: string | null } | null
+  notaIva: string | null
+  urlFactonet: string
+}
+
+/** Suscripción al plan pagada con App Store o Google Play (la factura Apple o Google; registrada en Authoriza). Las monedas ya no se venden con dinero. */
+export interface PagoTiendaKiri {
+  id: string
+  tienda: 'app_store' | 'play_store' | 'otra'
+  /** Compra de prueba (sandbox) */
+  prueba: boolean
+  descripcion: string
+  evento: 'compra' | 'renovacion'
+  precioBienvenida: boolean
+  valor: number | null
+  moneda: string | null
+  fecha: string
+  hasta: string | null
+  estado: 'pagado' | 'reembolsado'
+  renovacion: 'activa' | 'cancelada' | 'vencida' | 'renovada' | null
+}
+
 /** Términos y Condiciones y autorización de tratamiento de datos. */
 export const legalApi = {
   estado: () => api<{ pendiente: boolean; vigentes: { terms: string; habeasData: string }; aceptadas: { terms: string | null; habeasData: string | null; fecha: string | null } }>('/auth/consentimiento'),
@@ -1460,6 +1507,8 @@ export const legalApi = {
 export const planApi = {
   disponibles: () => api<PlanDisponible[]>('/plan/available'),
   factonet: () => api<FactonetInfo>('/plan/factonet'),
+  /** Facturas del plan (vista previa con diseño Kiri; el detalle completo está en FactoNet) */
+  facturas: () => api<{ disponible: boolean; facturas: FacturaKiri[]; pagosTienda?: PagoTiendaKiri[]; urlFactonet: string }>('/plan/facturas'),
   /** Cambio de plan: Authoriza valida la contraseña, crea el contrato y da acceso a FactoNet */
   cambiar: (data: { packageId: string; packageName: string; password?: string; acceptTerms: boolean; acceptHabeasData: boolean; billingCycle?: 'monthly' | 'annual'; origen?: string }) =>
     api<{ success: boolean; message?: string }>('/plan/upgrade', { method: 'POST', body: data }),

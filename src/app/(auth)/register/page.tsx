@@ -143,7 +143,7 @@ function RegisterContent() {
               <strong>{invitadoPor.nombre}</strong>{" "}{invitadoPor.rol
                 ? <>{tr("te invitó a Kiri. Al crear tu cuenta quedarán conectados como")}{" "}<strong>{invitadoPor.rol}</strong>{". "}</>
                 : <>{tr("te invitó a Kiri.")}{" "}</>}
-              <strong className="text-amber-700 dark:text-amber-300">{tr("Tienes 30 días de KIRI PLUS gratis.")}</strong>
+              <strong className="text-amber-700 dark:text-amber-300">{tr("Pruebas Kiri 30 días gratis y recibes el árbol Cerezo de regalo.")}</strong>
             </p>
           </div>
         )}

@@ -1,6 +1,6 @@
 # Publicar Kiri en Google Play y App Store
 
-Guía para pasar de la web (kiri.cyclonet.com.co) a las dos tiendas. La app nativa ya está armada con **Capacitor 8**: es un contenedor nativo que carga la versión publicada de Kiri y le suma funciones del celular. Cada despliegue web llega a los celulares sin pasar por revisión; solo hay que volver a publicar en las tiendas cuando cambie algo nativo (íconos, permisos, plugins).
+Guía para pasar de la web (kiri.cyclonet.com.co) a las dos tiendas. **Para el App Store, el orden exacto de los pasos y los rechazos más probables están en `APPLE-PASO-A-PASO.md`.** La app nativa ya está armada con **Capacitor 8**: es un contenedor nativo que carga la versión publicada de Kiri y le suma funciones del celular. Cada despliegue web llega a los celulares sin pasar por revisión; solo hay que volver a publicar en las tiendas cuando cambie algo nativo (íconos, permisos, plugins).
 
 ## Qué quedó listo en el código
 
@@ -11,11 +11,14 @@ Guía para pasar de la web (kiri.cyclonet.com.co) a las dos tiendas. La app nati
 | Pantalla sin conexión | `nativo/www/error.html` |
 | Íconos y pantallas de inicio (todos los tamaños) | `nativo/assets/` → `npm run nativo:assets` |
 | Puente nativo: botón atrás de Android, barra de estado, vibración del juego, enlaces externos, compras | `src/lib/nativo.ts`, `src/components/providers/NativoInit.tsx` |
-| Compras dentro de la app (monedas y planes PLUS/PRO) con RevenueCat | `src/lib/nativo.ts` + backend `src/routes/pagos.routes.ts` |
+| Compras dentro de la app (monedas y planes BÁSICO/PLUS/PRO) con RevenueCat | `src/lib/nativo.ts` + backend `src/routes/pagos.routes.ts` |
 | Plan comprado en la tienda (vale como un plan pago) | backend `lib/planes.ts` (`planTienda`, `planTiendaHasta`) |
 | Eliminar la cuenta desde la app (lo exigen ambas tiendas) | Perfil → "Eliminar mi cuenta" · `DELETE /api/users/cuenta` |
 | Probabilidades de los cofres visibles antes de comprar (lo exigen ambas tiendas) | Tienda del jardín → Cofres |
-| Sin enlaces de pago externos dentro de la app (FactoNet se oculta en la app nativa) | `mi-plan/page.tsx` |
+| Sin enlaces de pago externos dentro de la app (FactoNet se oculta en la app nativa; las facturas se ven sin botón de pago) | `mi-plan/page.tsx`, `components/plan/FacturasKiri.tsx` |
+| Precio de la tienda y aviso de renovación automática con Términos, Privacidad y Restaurar compras junto a la compra | `mi-plan/page.tsx` (`preciosPlanesTienda`) |
+| Manifiesto de privacidad, cifrado de exportación, enlaces universales, solo iPhone en vertical | `ios/App/App/PrivacyInfo.xcprivacy`, `Info.plist`, `App.entitlements` |
+| Cuenta para los revisores con la prueba alargada | backend `scripts/cuenta-revision-tiendas.ts` |
 | Permisos de iOS con su explicación (cámara, fotos, micrófono, dictado) | `ios/App/App/Info.plist` |
 | Enlaces de invitación que abren la app (Android) | `android/app/src/main/AndroidManifest.xml` |
 
@@ -39,14 +42,26 @@ Los IDs deben ser **idénticos** en App Store Connect, Play Console y RevenueCat
 | `kiri_monedas_600` | Consumible | 4.900 | 600 monedas (+20 %) |
 | `kiri_monedas_1300` | Consumible | 9.900 | 1.300 monedas (+30 %) |
 | `kiri_monedas_2800` | Consumible | 19.900 | 2.800 monedas (+40 %) |
-| `kiri_plus_mensual` | Suscripción mensual (grupo "Kiri") | precio de KIRI PLUS | Plan PLUS + 150 monedas al mes |
-| `kiri_pro_mensual` | Suscripción mensual (grupo "Kiri") | precio de KIRI PRO | Plan PRO + 400 monedas al mes |
+| `kiri_basico_mensual` | Suscripción mensual (grupo "Kiri") | 4.900 · primer mes 2.900 | Plan BÁSICO |
+| `kiri_plus_mensual` | Suscripción mensual (grupo "Kiri") | 14.900 · primer mes 7.900 | Plan PLUS + 150 monedas al mes |
+| `kiri_pro_mensual` | Suscripción mensual (grupo "Kiri") | 24.900 · primer mes 12.900 | Plan PRO + 400 monedas al mes |
 
 La primera compra de monedas de cada usuario trae el **doble** (lo aplica el backend).
 
+### Prueba gratis y precio de bienvenida (desde 2026-12-10)
+
+Kiri ya no tiene plan gratis. Toda cuenta prueba **KIRI BÁSICO 30 días** (la da el backend al crear la cuenta, igual en la web y en la app; no es una prueba de la tienda). Al terminar, sin suscripción, la app solo deja entrar a Mi plan y Perfil (ahí sigue "Eliminar mi cuenta") hasta que elija un plan; no se borra nada.
+
+- En las tiendas **no** configures prueba gratis en las suscripciones (la prueba ya la tuvo con su cuenta).
+- Configura en cada suscripción una **oferta introductoria** de tipo *Pay as you go* (pago por periodo), 1 periodo de 1 mes, para clientes nuevos: 2.900 (BÁSICO), 7.900 (PLUS) y 12.900 (PRO). Es el mismo precio de bienvenida que cobra la web en la primera factura.
+  - App Store Connect: Suscripciones → grupo "Kiri" → cada suscripción → *Precios de la suscripción* → *Ofertas introductorias*.
+  - Play Console: Monetizar → Suscripciones → cada plan base → *Agregar oferta* → elegibilidad "Adquisición de clientes nuevos", fase de 1 mes a precio único.
+- Orden en el grupo "Kiri" (de mayor a menor): PRO, PLUS, BÁSICO. Así subir o bajar de plan es un cambio dentro del mismo grupo.
+- Si el revisor de Apple pregunta por la prueba (guía 3.1.1): es parte de la cuenta del servicio, también existe en la web, no pide pago ni tarjeta, y al terminar los planes solo se pueden comprar con compras dentro de la app.
+
 En RevenueCat:
 1. Crea el proyecto con las dos apps (Android `co.cyclonet.kiri`, iOS `co.cyclonet.kiri`) y conecta las credenciales de cada tienda (cuenta de servicio de Google Play; App Store Connect API key).
-2. Importa los 6 productos. Las suscripciones van a un *entitlement* (por ejemplo `premium`) aunque el backend no lo usa: decide el plan por el ID del producto.
+2. Importa los 7 productos. Las suscripciones van a un *entitlement* (por ejemplo `premium`) aunque el backend no lo usa: decide el plan por el ID del producto.
 3. **Webhook**: URL `https://api.cyclonet.com.co/api/kiri/pagos/revenuecat`, cabecera *Authorization* con el valor `Bearer <secreto>` (el mismo secreto de `REVENUECAT_WEBHOOK_SECRET`, mínimo 16 caracteres).
 4. Copia las **claves públicas del SDK** de cada app (empiezan por `goog_` y `appl_`).
 
@@ -78,9 +93,9 @@ Sin las claves de RevenueCat la app funciona igual: los paquetes dicen "Próxima
 ## 5. iOS (App Store), en un Mac
 
 1. `npm install`, `npm run nativo:sync` y `npm run nativo:ios` (abre Xcode).
-2. En *Signing & Capabilities*: tu equipo de Apple, bundle id `co.cyclonet.kiri`, y agrega **In-App Purchase** y **Associated Domains** (`applinks:kiri.cyclonet.com.co`).
+2. En *Signing & Capabilities*: tu equipo de Apple y bundle id `co.cyclonet.kiri`. **Associated Domains** ya viene en `App.entitlements`; agrega **In-App Purchase** si no aparece. Compila con Xcode 26 o más reciente.
 3. En App Store Connect crea la app, los productos (sección 2) y la ficha. Sube con **Product → Archive → Distribute** y prueba primero en **TestFlight**.
-4. Completa **Privacidad de la app** (abajo), la clasificación por edad (17+ por compras y contenido financiero) y las notas para la revisión (abajo).
+4. Completa **Privacidad de la app** (abajo), la clasificación por edad (cuestionario nuevo; Kiri va en 18+) y las notas para la revisión (abajo).
 5. Enlaces universales: publica `https://kiri.cyclonet.com.co/.well-known/apple-app-site-association` (sin extensión, `application/json`):
    ```json
    { "applinks": { "details": [{ "appIDs": ["TEAMID.co.cyclonet.kiri"], "components": [{ "/": "/invitacion/*" }] }] } }
@@ -119,10 +134,12 @@ Sin las claves de RevenueCat la app funciona igual: los paquetes dicen "Próxima
 
 ## 8. Notas para los revisores (copiar en ambas tiendas)
 
-> Cuenta de prueba: (crea una cuenta real con datos de ejemplo y escribe aquí el correo y la contraseña).
+> Cuenta de prueba: (crea una cuenta real con datos de ejemplo, corre `npx tsx scripts/cuenta-revision-tiendas.ts <correo>` en el backend y escribe aquí el correo y la contraseña).
 > Kiri es una app de finanzas personales: no presta dinero ni mueve dinero real; el usuario registra sus movimientos.
 > Las monedas solo sirven para personalizar el jardín 3D. Se ganan con hábitos financieros reales (ahorrar, pagar a tiempo) o se compran con compras dentro de la app. Los cofres muestran sus probabilidades antes de abrirlos o comprarlos y nunca se venden por dinero real.
 > La eliminación de la cuenta está en Perfil → "Eliminar mi cuenta".
+> Toda cuenta nueva tiene 30 días gratis de KIRI BÁSICO (sin tarjeta, igual en la web). La cuenta de prueba tiene la prueba alargada para que puedan revisar todo y comprar BÁSICO, PLUS o PRO con su cuenta sandbox en Mi plan → Cambiar de plan. En la app los planes solo se compran con compras dentro de la app.
+> Kiri no presta, guarda ni mueve dinero: el usuario registra sus movimientos.
 > El coach usa inteligencia artificial (Google Gemini) y siempre muestra los registros para que el usuario los confirme antes de guardar.
 
 ## 9. Lo que falta para una segunda versión
