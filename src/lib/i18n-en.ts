@@ -4203,4 +4203,5 @@ export const EN: Record<string, string> = {
   "{0} deudas: {1}": "{0} debts: {1}",
   "en Social: {0}": "in Social: {0}",
   "cada pago la baja": "every payment lowers it",
+  "Finance": "Finance",
 }
