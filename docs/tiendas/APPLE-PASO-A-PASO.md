@@ -51,7 +51,7 @@ En App Store Connect → **Negocio** (Business):
 
 App Store Connect → tu app → **Monetización**:
 1. **Suscripciones** → crea el grupo **"Kiri"** con tres suscripciones mensuales, en este orden de nivel: `kiri_pro_mensual`, `kiri_plus_mensual`, `kiri_basico_mensual`.
-   - Precio en Colombia: 24.900, 14.900 y 4.900 (o el punto de precio de Apple más cercano; la app muestra lo que diga la tienda).
+   - Precio en Colombia: 24.900, 14.900 y 6.900 (o el punto de precio de Apple más cercano; la app muestra lo que diga la tienda).
    - **Oferta introductoria** de cada una: *Pay as you go* (pago por periodo), 1 periodo de 1 mes, clientes nuevos: 12.900, 7.900 y 2.900.
    - **No** pongas prueba gratis en la tienda: la prueba de 30 días ya la da la cuenta de Kiri.
    - Nombre visible, descripción y una captura de la pantalla de compra (Mi plan → Cambiar de plan) para cada una.

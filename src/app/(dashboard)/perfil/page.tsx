@@ -20,7 +20,6 @@ import { useRouter } from "next/navigation"
 import { useAppContext } from "@/lib/app-context"
 import { useAuth } from "@/lib/auth-context"
 import { usePlan } from "@/lib/plan-context"
-import { ConexionBancoCard } from "@/components/plan/ConexionBancoCard"
 import { api, userApi, supportApi } from "@/lib/api-client"
 import { prepararFotoPerfil, resizeImageToDataUrl } from "@/lib/avatar-upload"
 import { activarNotificaciones, enviarPrueba, estadoPush, registrarDispositivo, type EstadoPush } from "@/lib/push-client"
@@ -209,9 +208,6 @@ export default function PerfilPage() {
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />
               </div>
             </button>
-            <div className="border-t border-border">
-              <ConexionBancoCard />
-            </div>
           </CardContent>
         </Card>
       </div>

@@ -152,3 +152,53 @@ export function deudaTotal(args: { debts: Debt[]; prestamos: Loan[]; compartidas
     .reduce((s, o) => s + Math.round((o.saldo ?? 0) * Math.min(1, o.miParte / o.cuota)), 0)
   return { total: Math.round(deudas + social + compartidas), deudas: Math.round(deudas), social: Math.round(social + compartidas), nDeudas: args.debts.filter(d => d.estado !== "saldada" && d.saldoRestante > 0).length }
 }
+
+// ─── Simulación: escoger qué pagar y abonos extra ───────────────────────────
+
+export interface AbonoSimulado {
+  deudaId: string
+  nombre: string
+  monto: number
+}
+
+export interface PlanPeriodo {
+  /** Lo de la lista que vas a pagar (todo, si no escogiste nada) */
+  pagos: number
+  /** Lo que dejas para después (lo que no escogiste) */
+  paraDespues: number
+  abonos: number
+  /** pagos + abonos */
+  total: number
+  /** ingreso − total (negativo: te faltaría) */
+  queda: number
+  /** Lo que aún te sobra después de pagos y abonos: tope sano para abonar más */
+  puedesAbonar: number
+  nEscogidas: number
+}
+
+/**
+ * Cuenta del "Próximo período" mientras el usuario escoge qué pagar y simula
+ * abonos. No cambia nada: es solo para ver cuánto sería y si le alcanza.
+ * Sin nada escogido cuenta toda la lista.
+ */
+export function planDelPeriodo(args: {
+  items: Pick<ItemProximo, "clave" | "monto">[]
+  escogidas: ReadonlySet<string>
+  abonos: Pick<AbonoSimulado, "monto">[]
+  ingreso: number
+}): PlanPeriodo {
+  const todo = args.items.reduce((s, i) => s + i.monto, 0)
+  const validas = args.items.filter(i => args.escogidas.has(i.clave))
+  const pagos = args.escogidas.size > 0 ? validas.reduce((s, i) => s + i.monto, 0) : todo
+  const abonos = args.abonos.reduce((s, a) => s + Math.max(0, a.monto || 0), 0)
+  const ingreso = Math.max(0, args.ingreso || 0)
+  return {
+    pagos,
+    paraDespues: todo - pagos,
+    abonos,
+    total: pagos + abonos,
+    queda: ingreso - pagos - abonos,
+    puedesAbonar: Math.max(0, ingreso - pagos - abonos),
+    nEscogidas: validas.length,
+  }
+}
