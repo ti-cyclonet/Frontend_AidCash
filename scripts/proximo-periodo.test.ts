@@ -5,7 +5,7 @@
  * periodo actual 30 nov – 14 dic, próximo 15 – 29 dic.
  */
 import assert from "node:assert/strict"
-import { obligacionesProximoPeriodo, deudaTotal } from "../src/lib/proximo-periodo"
+import { obligacionesProximoPeriodo, deudaTotal, planDelPeriodo } from "../src/lib/proximo-periodo"
 import type { Debt, FixedExpense, Loan, ObligacionCompartida } from "../src/lib/types"
 
 const hoy = new Date(2026, 11, 10, 12)
@@ -104,6 +104,22 @@ t("deuda total: saldos + Social + mi parte de deudas compartidas", () => {
   assert.equal(d.social, 300_000 + 2_000_000)
   assert.equal(d.total, 4_800_000)
   assert.equal(d.nDeudas, 2)
+})
+
+t("escoger qué pagar: sin escoger cuenta todo; escogiendo, solo lo escogido", () => {
+  const items = [{ clave: "a", monto: 100 }, { clave: "b", monto: 100 }, { clave: "c", monto: 300 }]
+  const todo = planDelPeriodo({ items, escogidas: new Set(), abonos: [], ingreso: 1000 })
+  assert.equal(todo.pagos, 500); assert.equal(todo.paraDespues, 0); assert.equal(todo.queda, 500); assert.equal(todo.nEscogidas, 0)
+  const dos = planDelPeriodo({ items, escogidas: new Set(["a", "b", "zz"]), abonos: [], ingreso: 1000 })
+  assert.equal(dos.pagos, 200); assert.equal(dos.paraDespues, 300); assert.equal(dos.nEscogidas, 2); assert.equal(dos.puedesAbonar, 800)
+})
+
+t("abonos: se suman al total y bajan lo que queda; puede faltar", () => {
+  const items = [{ clave: "a", monto: 400 }]
+  const p = planDelPeriodo({ items, escogidas: new Set(["a"]), abonos: [{ monto: 250 }, { monto: 100 }], ingreso: 600 })
+  assert.equal(p.abonos, 350); assert.equal(p.total, 750); assert.equal(p.queda, -150); assert.equal(p.puedesAbonar, 0)
+  assert.equal(planDelPeriodo({ items, escogidas: new Set(["a"]), abonos: [{ monto: 100 }], ingreso: 600 }).puedesAbonar, 100)
+  assert.equal(planDelPeriodo({ items, escogidas: new Set(), abonos: [], ingreso: 0 }).puedesAbonar, 0)
 })
 
 console.log(`${ok} pruebas ok`)
