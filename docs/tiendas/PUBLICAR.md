@@ -42,9 +42,9 @@ Los IDs deben ser **idénticos** en App Store Connect, Play Console y RevenueCat
 | `kiri_monedas_600` | Consumible | 4.900 | 600 monedas (+20 %) |
 | `kiri_monedas_1300` | Consumible | 9.900 | 1.300 monedas (+30 %) |
 | `kiri_monedas_2800` | Consumible | 19.900 | 2.800 monedas (+40 %) |
-| `kiri_basico_mensual` | Suscripción mensual (grupo "Kiri") | 4.900 · primer mes 2.900 | Plan BÁSICO |
-| `kiri_plus_mensual` | Suscripción mensual (grupo "Kiri") | 14.900 · primer mes 7.900 | Plan PLUS + 150 monedas al mes |
-| `kiri_pro_mensual` | Suscripción mensual (grupo "Kiri") | 24.900 · primer mes 12.900 | Plan PRO + 400 monedas al mes |
+| `kiri_basico_mensual` | Suscripción mensual (grupo "Kiri") | 6.900 · primer mes 3.900 | Plan BÁSICO |
+| `kiri_plus_mensual` | Suscripción mensual (grupo "Kiri") | 14.900 · primer mes 10.400 | Plan PLUS + 150 monedas al mes |
+| `kiri_pro_mensual` | Suscripción mensual (grupo "Kiri") | 24.900 · primer mes 22.400 | Plan PRO + 400 monedas al mes |
 
 La primera compra de monedas de cada usuario trae el **doble** (lo aplica el backend).
 

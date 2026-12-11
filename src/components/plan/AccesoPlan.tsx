@@ -25,7 +25,7 @@ const pesos = (n: number) => `$${n.toLocaleString("es-CO")}`
 
 /** Precios de lista (Authoriza, seeds/kiri-plan-matrix.ts) */
 const PLANES: { tier: PlanTier; nombre: string; precio: number; icono: typeof Sprout; color: string; resumen: string }[] = [
-  { tier: "FREE", nombre: "KIRI BÁSICO", precio: 4900, icono: Sprout, color: "text-kiri-emerald", resumen: tr("Tu quincena en orden, tu Árbol Kiri y Kiri Coach con 30 mensajes al mes") },
+  { tier: "FREE", nombre: "KIRI BÁSICO", precio: 6900, icono: Sprout, color: "text-kiri-emerald", resumen: tr("Tu quincena en orden, tu Árbol Kiri y Kiri Coach con 30 mensajes al mes") },
   { tier: "PLUS", nombre: "KIRI PLUS", precio: 14900, icono: Sparkles, color: "text-primary", resumen: tr("Proyecciones, 2 años de historial, préstamos con amigos y 150 mensajes con Kiri Coach") },
   { tier: "PRO", nombre: "KIRI PRO", precio: 24900, icono: Crown, color: "text-amber-600", resumen: tr("Presupuesto del hogar en pareja, escáner por productos y 500 mensajes con Kiri Coach") },
 ]

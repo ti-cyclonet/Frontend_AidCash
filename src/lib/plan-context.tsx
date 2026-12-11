@@ -38,7 +38,7 @@ export interface PlanData {
   pruebaBasico?: { hasta: string; diasRestantes: number; diasTotales: number } | null
   /** Cuenta de antes del cambio de planes que aún no ve la ventana "Kiri se actualizó" */
   novedadesPendientes?: boolean
-  /** Nunca ha pagado: precio del primer mes por plan { FREE: 2900, PLUS: 7900, PRO: 12900 } */
+  /** Nunca ha pagado: precio del primer mes por plan { FREE: 3900, PLUS: 10400, PRO: 22400 } */
   precioPrimerMes?: Record<PlanTier, number> | null
   /** Pagó su primera factura con precio de bienvenida: se recuerda solo ese mes */
   primerMesInvitado?: { pct: number; hasta: string } | null
