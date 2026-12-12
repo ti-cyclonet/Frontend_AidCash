@@ -24,7 +24,7 @@ export function useEnlaceInvitacion() {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
     let vigente = true
-    inviteLinksApi.get("FRIEND").then(({ data }) => { if (vigente && data?.code) setUrl(urlInvitacion(data.code)) }).catch(() => {})
+    inviteLinksApi.get("FRIEND", false).then(({ data }) => { if (vigente && data?.code) setUrl(urlInvitacion(data.code)) }).catch(() => {})
     return () => { vigente = false }
   }, [])
   const whatsapp = (texto = mensajeInvitacion()) => {

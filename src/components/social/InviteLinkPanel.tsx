@@ -36,10 +36,14 @@ export function WhatsAppIcon({ className }: { className?: string }) {
  * Enlace de invitación a Kiri: quien se registre con él queda conectado
  * contigo en Social (ya aceptado, con el tipo de relación elegido) y cuenta
  * para tus misiones de invitar. `role` fijo = sin selector (Social ya lo
- * eligió antes); sin `role` = el usuario elige Amigo / Familia / Pareja o
- * "Solo a Kiri" (se une y cuenta como invitado, pero no queda en tu Social).
+ * eligió antes); sin `role` = arranca en "Solo a Kiri" (se une y cuenta como
+ * invitado, pero no queda en tu Social) y el usuario puede escoger Amigo /
+ * Familia / Pareja si quiere agregarlo.
  */
-export function InviteLinkPanel({ role: roleFijo, compact = false, conectar: conectarInicial = true }: { role?: ConnectionRole; compact?: boolean; conectar?: boolean }) {
+export function InviteLinkPanel({ role: roleFijo, compact = false, conectar: conectarPedido }: { role?: ConnectionRole; compact?: boolean; conectar?: boolean }) {
+  // Sin tipo elegido es solo una invitación a Kiri: no queda en tu Social
+  // hasta que tú escojas Amigo / Familia / Pareja (2026-12-12)
+  const conectarInicial = conectarPedido ?? !!roleFijo
   const [role, setRole] = useState<ConnectionRole>(roleFijo ?? "FRIEND")
   const [conectar, setConectar] = useState(conectarInicial)
   useEffect(() => { setConectar(conectarInicial) }, [conectarInicial])
