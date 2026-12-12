@@ -14,7 +14,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
-import { Moon, Sun, Lock, LogOut, ChevronRight, Camera, Pencil, Globe, Timer, HelpCircle, BookOpen, MessageCircle, Sparkles, Crown, Image as ImageIcon, X, Bell, ShieldCheck } from "lucide-react"
+import { Moon, Sun, Lock, LogOut, ChevronRight, Mail, Camera, Pencil, Globe, Timer, HelpCircle, BookOpen, MessageCircle, Sparkles, Crown, Image as ImageIcon, X, Bell, ShieldCheck } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useRouter } from "next/navigation"
 import { useAppContext } from "@/lib/app-context"
@@ -207,6 +207,22 @@ export default function PerfilPage() {
                 )}
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />
               </div>
+            </button>
+            {/* Movimientos del banco por correo (reemplaza la conexión con Belvo) */}
+            <button
+              onClick={() => router.push("/movimientos")}
+              className="w-full flex items-center justify-between gap-3 p-4 border-t border-border hover:bg-muted/30 transition-colors text-left"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${tier === "PRO" ? "bg-kiri-emerald/10 text-kiri-emerald" : "bg-muted text-muted-foreground"}`}>
+                  {tier === "PRO" ? <Mail className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+                </div>
+                <div className="min-w-0">
+                  <span className="font-medium flex items-center gap-1.5">{tr("Movimientos automáticos")}<span className="text-[8px] font-black text-amber-700 dark:text-amber-300 bg-amber-400/25 px-1.5 py-0.5 rounded">{tr("PRO")}</span></span>
+                  <p className="text-[10px] text-muted-foreground">{tr("Las alertas de tu banco se anotan solas en Kiri.")}</p>
+                </div>
+              </div>
+              <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
             </button>
           </CardContent>
         </Card>

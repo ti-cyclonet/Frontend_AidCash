@@ -96,7 +96,7 @@ export function LogroCompartible() {
   }, [])
   useEffect(() => {
     if (!logro || enlace) return
-    inviteLinksApi.get("FRIEND").then(({ data }) => { if (data?.code) setEnlace(urlInvitacion(data.code)) }).catch(() => {})
+    inviteLinksApi.get("FRIEND", false).then(({ data }) => { if (data?.code) setEnlace(urlInvitacion(data.code)) }).catch(() => {})
   }, [logro, enlace])
 
   const mensaje = useCallback(() => logro

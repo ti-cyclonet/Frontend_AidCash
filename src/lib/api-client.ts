@@ -1768,6 +1768,56 @@ async function syncLocalDataToDBImpl(): Promise<{ pocketsSynced: number; categor
   return { pocketsSynced, categoriesSynced }
 }
 
+// ─── Movimientos del banco por correo ─────────────────────────────────────────
+// El usuario reenvía las alertas de su banco a su dirección de Kiri; cada
+// alerta queda por confirmar. Al confirmar, la app crea el gasto o el ingreso
+// con sus rutas de siempre y lo marca aquí como registrado.
+
+export interface EstadoMovimientosBanco {
+  /** false mientras el buzón de correo no esté montado en el servidor */
+  disponible: boolean
+  direccion: string
+  activo: boolean
+  desde: string | null
+  reenvioGmailUrl: string | null
+  pendientes: number
+  bancos: string[]
+}
+
+export interface MovimientoBanco {
+  id: string
+  tipo: 'gasto' | 'ingreso'
+  monto: number
+  comercio: string
+  banco: string
+  ultimos4: string | null
+  medio: 'tarjeta_credito' | 'debito' | 'cuenta' | null
+  fecha: string
+  budgetCategoryId: string | null
+  createdAt: string
+}
+
+export const movimientosBancoApi = {
+  async estado() {
+    return api<EstadoMovimientosBanco>('/movimientos-banco/estado')
+  },
+  async nuevaDireccion() {
+    return api<{ direccion: string }>('/movimientos-banco/direccion', { method: 'POST' })
+  },
+  async gmailListo() {
+    return api<{ ok: true }>('/movimientos-banco/gmail-listo', { method: 'POST' })
+  },
+  async lista() {
+    return api<{ movimientos: MovimientoBanco[] }>('/movimientos-banco')
+  },
+  async registrado(id: string, ref: { gastoId: string } | { ingresoId: string }) {
+    return api<{ ok: true }>(`/movimientos-banco/${id}/registrado`, { method: 'POST', body: ref })
+  },
+  async descartar(id: string) {
+    return api<{ ok: true }>(`/movimientos-banco/${id}/descartar`, { method: 'POST' })
+  },
+}
+
 // ─── Projections API (Análisis predictivo de gasto) ───────────────────────────
 
 export interface SpendingProjection {

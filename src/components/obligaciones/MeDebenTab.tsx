@@ -198,10 +198,11 @@ export function MeDebenTab() {
   const [confirm, setConfirm] = useState<{ loan: ExternalLoan; tipo: "perdonar" | "eliminar" } | null>(null)
 
   // El recordatorio también invita a Kiri: quien te debe recibe tu enlace (con
-  // 30 días de PLUS gratis). Se pide antes para que WhatsApp abra al instante.
+  // 30 días gratis y el árbol Cerezo), sin agregarlo a tu Social. Se pide
+  // antes para que WhatsApp abra al instante.
   const [enlace, setEnlace] = useState<string | null>(null)
   useEffect(() => {
-    inviteLinksApi.get("FRIEND").then(({ data }) => { if (data?.code) setEnlace(urlInvitacion(data.code)) }).catch(() => {})
+    inviteLinksApi.get("FRIEND", false).then(({ data }) => { if (data?.code) setEnlace(urlInvitacion(data.code)) }).catch(() => {})
   }, [])
   const mensajeConInvitacion = (l: ExternalLoan) => mensajeCobro(l, formatAmount)
     + (enlace ? `\n\n${tr("P.D.: yo llevo mis cuentas en Kiri 🌱 Si quieres organizar tu plata, entra con mi enlace: la pruebas 30 días gratis y te regalo un árbol para tu jardín:")} ${enlace}` : "")
