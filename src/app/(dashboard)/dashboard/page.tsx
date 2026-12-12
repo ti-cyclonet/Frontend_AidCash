@@ -28,6 +28,7 @@ import { SpendingStatsGrid } from "@/components/gestion/SpendingStatsGrid"
 import { TopConsumosSection } from "@/components/gestion/TopConsumosSection"
 import { CategoryDistributionCard } from "@/components/gestion/CategoryDistributionCard"
 import { tr } from "@/lib/i18n"
+import { AvisoMovimientos } from "@/components/movimientos/AvisoMovimientos"
 
 export default function DashboardPage() {
   const { formatAmount, incomeFrequency, diasCobro, onboardingDone, user } = useAppContext()
@@ -129,6 +130,9 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       </header>
+
+      {/* Movimientos del banco que llegaron por correo y esperan confirmación */}
+      <AvisoMovimientos />
 
       {/* ═══ PERIODO + CUÁNTO PUEDES GASTAR ESTA SEMANA ═══ */}
       <SemanaHero obligaciones={pendientePeriodo} saldo={saldoTotal} frequency={incomeFrequency} diasCobro={diasCobro} formatAmount={formatAmount} />
