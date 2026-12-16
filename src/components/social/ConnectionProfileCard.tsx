@@ -6,11 +6,10 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import {
   X, PiggyBank, Coins, Loader2, ChevronRight, 
-  Heart, Users, Home, Sparkles, ArrowRightLeft, Check, Gift, Droplet, Eye, Sprout, Handshake,
+  Heart, Users, Home, Sparkles, ArrowRightLeft, Check, Gift, Sprout, Handshake,
 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { motion } from "framer-motion"
-import { VistaArbol, nivelDe, colorSalud } from "@/components/social/NeighborGardens"
 import { RegalarCofre } from "@/components/jardin/tienda/RegalarCofre"
 import { InsigniaKiri } from "@/components/iconos/InsigniaKiri"
 import { BADGES } from "@/hooks/use-streaks"
@@ -19,7 +18,7 @@ import { connectionsApi } from "@/lib/api-client"
 import { useAppContext } from "@/lib/app-context"
 import { useToast } from "@/hooks/use-toast"
 import { UserAvatar } from "@/components/social/UserAvatar"
-import type { ConnectionSharedResponse, ConnectionRole, FriendGardenEntry } from "@/lib/types"
+import type { ConnectionSharedResponse, ConnectionRole } from "@/lib/types"
 import { tr, localeFecha } from "@/lib/i18n"
 
 const ROLE_LABEL: Record<ConnectionRole, string> = { FRIEND: tr("Amigo"), FAMILY: tr("Familia"), PARTNER: tr("Pareja") }
@@ -82,15 +81,11 @@ interface Props {
   /** Se llama después de pedir/responder un cambio de rol, para que la lista
    * de conexiones que abrió esta tarjeta también se refresque. */
   onChanged?: () => void
-  /** Su jardín (de "Jardines vecinos"), para la vista previa de su árbol */
-  jardin?: FriendGardenEntry | null
-  onRegar?: (connectionId: string) => Promise<number | null>
 }
 
-export function ConnectionProfileCard({ connectionId, myId, open, onClose, onChanged, jardin, onRegar }: Props) {
+export function ConnectionProfileCard({ connectionId, myId, open, onClose, onChanged }: Props) {
   const { formatAmount } = useAppContext()
   const router = useRouter()
-  const [regando, setRegando] = useState(false)
   const { toast } = useToast()
   const [loading, setLoading] = useState(true)
   const [updatingRole, setUpdatingRole] = useState(false)
@@ -320,40 +315,6 @@ export function ConnectionProfileCard({ connectionId, myId, open, onClose, onCha
               </div>
             )
           })()}
-
-          {/* Su árbol (vista previa, solo para mirar) */}
-          {jardin && (
-            <Card className="border-none bg-card rounded-2xl shadow-sm overflow-hidden">
-              <CardContent className="p-3 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-bold">{tr("El árbol de {0}", [data.peer.nombre.split(" ")[0]])}</p>
-                  <span className="text-[10px] text-muted-foreground flex items-center gap-1"><Eye className="h-3 w-3" />{tr("Solo para mirar")}</span>
-                </div>
-                <VistaArbol f={jardin} grande />
-                <div className="flex items-center gap-3">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-bold truncate">{tr("Nivel {0} · {1}", [Math.max(1, jardin.nivel ?? 1), nivelDe(jardin.nivel).nombre])}</p>
-                    <div className="mt-1 h-1.5 rounded-full bg-muted overflow-hidden">
-                      <div className={cn("h-full rounded-full", colorSalud(jardin.health))} style={{ width: `${Math.max(4, jardin.health)}%` }} />
-                    </div>
-                    <p className="text-[9px] text-muted-foreground mt-0.5">{tr("Salud {0}%", [jardin.health])}</p>
-                  </div>
-                  {onRegar && (
-                    <Button size="sm" disabled={jardin.wateredByMeToday || regando}
-                      onClick={async () => {
-                        setRegando(true)
-                        const xp = await onRegar(jardin.connectionId)
-                        setRegando(false)
-                        if (xp != null) toast({ title: tr("Le diste +{0} XP al árbol de {1}", [xp, data.peer.nombre]) })
-                      }}
-                      className="gap-1 rounded-lg font-bold bg-emerald-500 hover:bg-emerald-600 text-white disabled:bg-transparent disabled:text-muted-foreground disabled:border disabled:border-border h-8 text-[11px] shrink-0">
-                      <Droplet className="h-3 w-3" /> {jardin.wateredByMeToday ? tr("Regado hoy") : regando ? "..." : tr("Regar")}
-                    </Button>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          )}
 
           {/* Creciendo juntos — con datos reales y recomendaciones */}
           <Card className={cn("bg-gradient-to-r rounded-2xl shadow-sm border", t.creciendo)}>
