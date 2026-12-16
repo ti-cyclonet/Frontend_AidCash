@@ -152,10 +152,10 @@ export function ArbolKiri3D(props: Props) {
           alTocarArbol: () => propsRef.current.onTap(),
           alTocarNubes: () => propsRef.current.onNubes(),
           alCosechar: (i, dorado, x, y) => propsRef.current.onCosechar(i, dorado, x, y),
-          alTocarHormiga: g => mostrarAvisoRef.current(g ? tr("🐜 {0} · -{1}", [g.nombre, propsRef.current.formatAmount(g.monto)]) : tr("🐜 De paseo"), 2200),
+          alTocarHormiga: g => mostrarAvisoRef.current(g ? tr("{0} · -{1}", [g.nombre, propsRef.current.formatAmount(g.monto)]) : tr("De paseo"), 2200),
           alTerminarHormigas: (total, frenados) => mostrarAvisoRef.current(frenados > 0
             ? (frenados === 1 ? tr("Tu fondo de emergencia frenó 1 gasto hormiga") : tr("Tu fondo de emergencia frenó {0} gastos hormiga", [frenados]))
-            : tr("🐜 Hoy se fueron {0} en gastos hormiga", [propsRef.current.formatAmount(total)]), 3200),
+            : tr("Hoy se fueron {0} en gastos hormiga", [propsRef.current.formatAmount(total)]), 3200),
           alCompletarCerca: () => mostrarAvisoRef.current(tr("¡Cerca completa! Los gastos hormiga ya no alcanzan tu árbol"), 3200),
           alTocarHabitante: clave => propsRef.current.onHabitante(clave),
           alTocarCapullo: () => propsRef.current.onCapullo?.(),

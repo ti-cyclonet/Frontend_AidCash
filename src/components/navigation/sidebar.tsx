@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { useState, useRef, useEffect } from "react"
-import { Landmark, Sprout, PiggyBank, TrendingUp, Settings, Lock, Coins, Moon, Sun, Camera, Globe, BookOpen, Users, PanelLeftClose, PanelLeftOpen, Bell } from "lucide-react"
+import { Landmark, Sprout, PiggyBank, TrendingUp, Settings, Lock, Coins, Moon, Sun, Camera, Globe, BookOpen, Users, PanelLeftClose, PanelLeftOpen, Bell, X } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
 import { cn } from "@/lib/utils"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
@@ -157,7 +157,7 @@ export function Sidebar() {
                         {notifications.length > 0 && (
                           <button onClick={clearNotifications} className="text-[9px] text-muted-foreground hover:text-destructive">{tr("Limpiar")}</button>
                         )}
-                        <button onClick={() => setNotifsOpen(false)} className="text-muted-foreground hover:text-foreground">✕</button>
+                        <button onClick={() => setNotifsOpen(false)} className="text-muted-foreground hover:text-foreground" aria-label={tr("Cerrar")}><X className="h-4 w-4" /></button>
                       </div>
                     </div>
                     <div className="max-h-[300px] overflow-y-auto">

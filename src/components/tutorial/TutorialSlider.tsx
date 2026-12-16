@@ -10,6 +10,7 @@ import { MODULE_GUIDES, type ModuleGuideData, type GuideItem } from "@/lib/modul
 import { getUserId } from "@/lib/api-client"
 import { guiaVista, marcarGuiaVista } from "@/lib/guias"
 import { tr } from "@/lib/i18n"
+import { IconoEmoji } from "@/components/iconos/IconoKiri"
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════════
@@ -238,7 +239,7 @@ export function TutorialSlider({ module, showAll = false, onClose }: TutorialSli
               <div className="space-y-4">
                 {currentSlide.features.map((feat, i) => (
                   <div key={i} className="flex items-start gap-3">
-                    <span className="text-xl shrink-0">{feat.icon}</span>
+                    <IconoEmoji e={feat.icon} className="h-5 w-5 mt-0.5" />
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-black uppercase tracking-wider">{feat.title}</p>
                       {feat.description && (

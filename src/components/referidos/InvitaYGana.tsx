@@ -10,6 +10,7 @@ import { inviteLinksApi, urlInvitacion } from "@/lib/api-client"
 import type { ResumenReferidos } from "@/lib/plan-context"
 import { cn } from "@/lib/utils"
 import { tr } from "@/lib/i18n"
+import { IconoEmoji } from "@/components/iconos/IconoKiri"
 
 /**
  * "Invita y gana": tu amigo llega con sus 30 días de prueba y el árbol Cerezo
@@ -142,7 +143,7 @@ export function InvitaYGana({ referidos: r }: { referidos: ResumenReferidos }) {
       {/* Siguiente premio */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-xs font-bold gap-2">
-          <span className="truncate">{r.siguiente ? <>{r.siguiente.icono} {tr("Próximo premio: {0}", [r.siguiente.titulo])}</> : tr("🏆 ¡Ganaste todos los niveles!")}</span>
+          <span className="truncate">{r.siguiente ? <span className="inline-flex items-center gap-1"><IconoEmoji e={r.siguiente.icono} className="h-3.5 w-3.5" />{tr("Próximo premio: {0}", [r.siguiente.titulo])}</span> : tr("¡Ganaste todos los niveles!")}</span>
           {r.siguiente && <span className="tabular-nums shrink-0">{r.activos} / {r.siguiente.amigos}</span>}
         </div>
         <div className="h-2.5 rounded-full bg-muted overflow-hidden">
@@ -157,7 +158,7 @@ export function InvitaYGana({ referidos: r }: { referidos: ResumenReferidos }) {
           <div key={n.clave} className={cn("snap-start shrink-0 w-36 rounded-xl border p-2.5 space-y-1",
             n.logrado ? "border-kiri-emerald/50 bg-kiri-emerald/10" : r.siguiente?.clave === n.clave ? "border-amber-400/60 bg-amber-400/10" : "border-border bg-card opacity-80")}>
             <div className="flex items-center justify-between">
-              <span className="text-lg">{n.icono}</span>
+              <IconoEmoji e={n.icono} className="h-5 w-5" />
               {n.logrado ? <span className="h-5 w-5 rounded-full bg-kiri-emerald text-white flex items-center justify-center"><Check className="h-3 w-3" /></span>
                 : <span className="text-[10px] font-black text-muted-foreground flex items-center gap-0.5"><Users className="h-3 w-3" />{n.amigos}</span>}
             </div>
@@ -208,7 +209,7 @@ export function InvitaWidget({ referidos: r }: { referidos: ResumenReferidos }) 
   return (
     <div className="rounded-2xl border border-amber-400/40 bg-gradient-to-r from-amber-400/10 via-card to-kiri-emerald/10 p-4 space-y-2.5">
       <div className="flex items-center gap-3">
-        <div className="h-10 w-10 rounded-xl bg-amber-400/20 flex items-center justify-center text-xl shrink-0">{r.siguiente?.icono ?? "🏆"}</div>
+        <div className="h-10 w-10 rounded-xl bg-amber-400/20 flex items-center justify-center shrink-0"><IconoEmoji e={r.siguiente?.icono ?? "🏆"} className="h-5 w-5" /></div>
         <div className="flex-1 min-w-0">
           <p className="text-sm font-bold leading-tight">{tr("Invita y gana")}{" "}<span className="text-muted-foreground font-medium text-xs">{tr("· {0} {1}", [r.activos, r.activos === 1 ? tr("amigo usa Kiri") : tr("amigos usan Kiri")])}</span></p>
           <p className="text-[11px] text-muted-foreground leading-snug">{textoFalta(r)}</p>

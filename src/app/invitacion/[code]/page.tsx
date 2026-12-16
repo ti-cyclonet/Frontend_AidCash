@@ -9,6 +9,7 @@ import { UserAvatar } from "@/components/social/UserAvatar"
 import { useAuth } from "@/lib/auth-context"
 import { inviteLinksApi, INVITACION_KEY, type InvitacionPublica } from "@/lib/api-client"
 import { tr } from "@/lib/i18n"
+import { IconoEmoji } from "@/components/iconos/IconoKiri"
 
 const ROLE_TEXTO = { FRIEND: "amigo", FAMILY: "familia", PARTNER: "pareja" } as const
 
@@ -70,7 +71,7 @@ export default function InvitacionPage() {
             <>
               <UserAvatar nombre={info.inviter.nombre} avatarUrl={info.inviter.avatarUrl} className="h-20 w-20 mx-auto ring-4 ring-kiri-emerald/20" fallbackClassName="text-xl" />
               <div className="space-y-1">
-                <h2 className="text-2xl font-black">{tr("{0} te invitó a Kiri 🌱", [nombre])}</h2>
+                <h2 className="text-2xl font-black">{tr("{0} te invitó a Kiri", [nombre])}</h2>
                 {info.conectar === false ? (
                   <p className="text-sm text-muted-foreground">{tr("Organiza tu plata, ahorra y cuida tu jardín financiero.")}</p>
                 ) : (
@@ -80,7 +81,7 @@ export default function InvitacionPage() {
               </div>
               {!user && !propio && (
                 <div className="rounded-2xl border border-amber-400/50 bg-amber-400/10 px-4 py-3 text-left flex items-center gap-3">
-                  <span className="text-2xl">🎁</span>
+                  <IconoEmoji e="🎁" className="h-6 w-6" />
                   <p className="text-xs"><strong>{tr("Pruebas Kiri 30 días gratis y te regalan el árbol Cerezo")}</strong>{" "}{tr("por llegar con este enlace. Y cuando empieces a usar Kiri, los dos ganan más mensajes con Kiri Coach.")}</p>
                 </div>
               )}

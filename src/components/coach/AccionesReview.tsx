@@ -9,6 +9,7 @@ import { useAppContext } from "@/lib/app-context"
 import { useFinanceData } from "@/hooks/use-finance-data"
 import { DESTINOS, etiquetaTipo, faltantes, type Accion, type Destinos, type TipoAccion } from "@/lib/kiri-acciones"
 import { tr } from "@/lib/i18n"
+import { IconoEmoji } from "@/components/iconos/IconoKiri"
 
 /**
  * Tarjetas editables de lo que Kiri propone registrar (chat, voz o recibo).
@@ -16,11 +17,6 @@ import { tr } from "@/lib/i18n"
  * destino concreto (categoría, obligación, bolsillo, persona…). Si la IA
  * leyó un valor pero no entendió a qué corresponde, la tarjeta pide elegirlo.
  */
-
-const ICONOS_CAT: Record<string, string> = {
-  utensils: "🍽️", car: "🚗", gamepad: "🎮", dumbbell: "🏋️", heart: "❤️", shopping: "🛍️", wifi: "📶",
-  education: "🎓", paw: "🐾", home: "🏠", baby: "👶", plane: "✈️", gift: "🎁", tools: "🔧", more: "🏷️",
-}
 
 export function AccionesReview({ acciones, destinos, onChange, onRemove, errores, compacto }: {
   acciones: Accion[]
@@ -87,7 +83,7 @@ function AccionCard({ accion: a, destinos, onChange, onRemove, error, compacto }
         <button type="button" onClick={() => setEligiendo(v => !v)}
           className={cn("flex items-center gap-1.5 text-[11px] font-bold px-2 py-1 rounded-lg transition-colors",
             a.tipo === "sin_destino" ? "bg-amber-500/15 text-amber-700 dark:text-amber-400" : "bg-muted/60 hover:bg-muted")}>
-          <span>{meta.emoji}</span> {meta.label} <ChevronDown className={cn("h-3 w-3 transition-transform", eligiendo && "rotate-180")} />
+          <IconoEmoji e={meta.emoji} className="h-3.5 w-3.5" /> {meta.label} <ChevronDown className={cn("h-3 w-3 transition-transform", eligiendo && "rotate-180")} />
         </button>
         <button onClick={onRemove} className="text-muted-foreground hover:text-destructive" aria-label={tr("Quitar")}><X className="h-3.5 w-3.5" /></button>
       </div>
@@ -98,7 +94,7 @@ function AccionCard({ accion: a, destinos, onChange, onRemove, error, compacto }
             <button key={d.tipo} type="button" onClick={() => cambiarTipo(d.tipo)}
               className={cn("text-left px-2 py-1.5 rounded-lg border text-[10px] leading-tight transition-colors",
                 a.tipo === d.tipo ? "border-kiri-emerald bg-kiri-emerald/10" : "border-border hover:border-kiri-emerald/40")}>
-              <span className="font-bold block">{d.emoji} {d.label}</span>
+              <span className="font-bold flex items-center gap-1"><IconoEmoji e={d.emoji} className="h-3.5 w-3.5" />{d.label}</span>
               {!compacto && <span className="text-muted-foreground">{d.ayuda}</span>}
             </button>
           ))}
@@ -127,8 +123,8 @@ function AccionCard({ accion: a, destinos, onChange, onRemove, error, compacto }
           <Chips
             label={tr("Categoría")}
             opciones={[
-              ...destinos.categorias.map(c => ({ id: c.id, label: `${ICONOS_CAT[c.icono] ?? "🏷️"} ${c.nombre}` })),
-              ...(a.categoriaNueva ? [{ id: "__nueva", label: tr("✨ {0} (nueva)", [a.categoriaNueva]) }] : []),
+              ...destinos.categorias.map(c => ({ id: c.id, label: c.nombre })),
+              ...(a.categoriaNueva ? [{ id: "__nueva", label: tr("{0} (nueva)", [a.categoriaNueva]) }] : []),
             ]}
             valor={a.categoriaNueva ? "__nueva" : a.categoriaId ?? null}
             onElegir={id => onChange(id === "__nueva" ? {} : { categoriaId: id, categoriaNueva: null })}
@@ -137,7 +133,7 @@ function AccionCard({ accion: a, destinos, onChange, onRemove, error, compacto }
           {destinos.hogar && destinos.hogar.categorias.length > 0 && (
             <Chips
               label={tr("Del hogar (con {0})", [destinos.hogar.pareja])}
-              opciones={destinos.hogar.categorias.map(c => ({ id: c.id, label: `${c.icono} ${c.nombre}` }))}
+              opciones={destinos.hogar.categorias.map(c => ({ id: c.id, label: c.nombre }))}
               valor={a.hogarCategoriaId ?? null}
               onElegir={id => onChange({ hogarCategoriaId: id })}
               vacio={tr("No")}
@@ -145,13 +141,13 @@ function AccionCard({ accion: a, destinos, onChange, onRemove, error, compacto }
             />
           )}
           <label className="flex items-center gap-2 text-[10px] text-muted-foreground cursor-pointer">
-            <input type="checkbox" checked={a.esHormiga === true} onChange={e => onChange({ esHormiga: e.target.checked })} className="accent-kiri-emerald" />{tr("Es gasto hormiga 🐜")}{" "}{a.esHormiga == null && <span className="opacity-70">{tr("(si no marcas, Kiri decide)")}</span>}
+            <input type="checkbox" checked={a.esHormiga === true} onChange={e => onChange({ esHormiga: e.target.checked })} className="accent-kiri-emerald" />{tr("Es gasto hormiga")}{" "}{a.esHormiga == null && <span className="opacity-70">{tr("(si no marcas, Kiri decide)")}</span>}
           </label>
         </div>
       )}
 
       {a.tipo === "ingreso" && (
-        <Chips label={tr("Tipo")} opciones={[{ id: "salario", label: tr("💼 Mi sueldo") }, { id: "extra", label: tr("✨ Ingreso extra") }]}
+        <Chips label={tr("Tipo")} opciones={[{ id: "salario", label: tr("Mi sueldo") }, { id: "extra", label: tr("Ingreso extra") }]}
           valor={a.tipoIngreso ?? "extra"} onElegir={id => onChange({ tipoIngreso: (id ?? "extra") as "salario" | "extra" })} />
       )}
 
@@ -159,8 +155,8 @@ function AccionCard({ accion: a, destinos, onChange, onRemove, error, compacto }
         <div className="space-y-1.5">
           <Select label={tr("¿Qué pagaste?")} value={a.obligacionId ? `${a.obligacionTipo}:${a.obligacionId}` : ""} onChange={elegirObligacion}
             opciones={[
-              ...debts.filter(d => d.estado !== "saldada").map(d => ({ v: `deuda:${d.id}`, t: tr("💳 {0} · cuota {1}", [d.nombre, formatAmount(d.cuotaPeriodo)]) })),
-              ...fixedExpenses.map(f => ({ v: `fijo:${f.id}`, t: `📅 ${f.nombre} · ${formatAmount(f.monto)}` })),
+              ...debts.filter(d => d.estado !== "saldada").map(d => ({ v: `deuda:${d.id}`, t: tr("{0} · cuota {1}", [d.nombre, formatAmount(d.cuotaPeriodo)]) })),
+              ...fixedExpenses.map(f => ({ v: `fijo:${f.id}`, t: `${f.nombre} · ${formatAmount(f.monto)}` })),
             ]} />
           {/* Recibos de servicios, cuotas con seguro, etc. cambian de valor: si
               el recibo trae menos que la cuota registrada, el usuario decide si
@@ -184,7 +180,7 @@ function AccionCard({ accion: a, destinos, onChange, onRemove, error, compacto }
 
       {a.tipo === "ahorro" && (
         destinos.bolsillos.length > 0 ? (
-          <Chips label={tr("Bolsillo")} opciones={destinos.bolsillos.map(b => ({ id: b.id, label: `🐷 ${b.nombre}` }))}
+          <Chips label={tr("Bolsillo")} opciones={destinos.bolsillos.map(b => ({ id: b.id, label: `${b.nombre}` }))}
             valor={a.bolsilloId ?? null} onElegir={id => onChange({ bolsilloId: id })} />
         ) : (
           <button type="button" onClick={() => onChange({ tipo: "crear_bolsillo" })} className="text-[11px] text-kiri-emerald font-bold">{tr("No tienes bolsillos: crear una meta de ahorro con este monto →")}</button>

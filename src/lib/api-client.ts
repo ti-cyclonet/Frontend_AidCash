@@ -887,7 +887,25 @@ export interface PremioCofre { tipo: string; monedas: number; articulo: { tipo: 
 /** Capullos de la racha (ver backend lib/capullos.ts) */
 export interface EstadoCapullos { porSemana: number; semana: number; ganados: number; total: number; ultimoUso: string | null }
 
+export interface MonedaGanada {
+  id: string
+  delta: number
+  motivo: 'ahorro' | 'obligaciones' | 'deuda' | 'semana' | 'amigo' | 'plan' | string
+  detalle: string | null
+  createdAt: string
+}
+
 export const gamificationApi = {
+  /** Insignias (máximo 3, en orden) que se muestran en la tarjeta de Social */
+  async insigniasTarjeta(ids: string[]) {
+    return api<{ tarjeta: string[] }>('/gamification/badges/tarjeta', { method: 'POST', body: { ids } })
+  },
+
+  /** Monedas ganadas después de `desde` (ISO), para el aviso en pantalla */
+  async monedasGanadas(desde: string) {
+    return api<{ ahora: string; ganadas: MonedaGanada[] }>(`/gamification/monedas/ganadas?desde=${encodeURIComponent(desde)}`)
+  },
+
   async getStatus() {
     return api<{ streak: { actual: number; mejor: number; ultimoCheck: string | null }; badges: Record<string, unknown>[]; xpFromMissions: number; xpFromWatering: number; xpFromJardin?: number; xpFromRacha?: number; capullos?: EstadoCapullos | null }>('/gamification/status')
   },

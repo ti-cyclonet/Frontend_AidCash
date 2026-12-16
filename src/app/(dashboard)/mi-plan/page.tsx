@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { usePlan } from "@/lib/plan-context"
+import { usePlan, type PlanTier } from "@/lib/plan-context"
 import {
   Check, Sparkles, Crown, ExternalLink, FileSignature, AlertTriangle,
   Loader2, CheckCircle2, Clock, Gift, Gauge, Infinity as InfinityIcon, MessageCircle,
@@ -164,8 +164,13 @@ export default function MiPlanPage() {
   // días ganados viven en Kiri y traen su fecha de fin)
   const esPrestado = plan?.fuente === "prueba" || (plan?.fuente === "sin_conexion" && !!plan.pruebaHasta)
   // Nunca ha pagado: precio de bienvenida del primer mes (solo mensual)
+  // (y solo en planes por encima del suyo: bajar de plan no tiene precio de bienvenida)
   const primerDe = (p: PlanDisponible) => {
-    const v = plan?.precioPrimerMes && ciclo === "monthly" && p.price > 0 ? plan.precioPrimerMes[tierDe(p.displayName || p.name)] : 0
+    const t = tierDe(p.displayName || p.name)
+    const rango = { FREE: 0, PLUS: 1, PRO: 2 } as const
+    const sinPagar = plan?.acceso === "prueba" || plan?.acceso === "vencido"
+    if (rango[t] < rango[tierActual as PlanTier] || (rango[t] === rango[tierActual as PlanTier] && !sinPagar)) return 0
+    const v = plan?.precioPrimerMes && ciclo === "monthly" && p.price > 0 ? plan.precioPrimerMes[t] : 0
     return v && v < p.price ? v : 0
   }
   const pagaHoy = plan?.acceso === "pago"
@@ -177,6 +182,15 @@ export default function MiPlanPage() {
   const esActual = (p: PlanDisponible) => pagaHoy && tierDe(p.displayName || p.name) === tierPagado
   const loEstaProbando = (p: PlanDisponible) => esPrestado && tierDe(p.displayName || p.name) === tierActual
   const tienePlanPago = !!plan?.isBillable || (pagaHoy && !esPrestado && plan?.fuente !== "acceso")
+  // Precio de bienvenida: solo los planes por encima del que ya tiene (en la
+  // prueba o con la prueba vencida también el suyo, que aún no ha pagado). Con
+  // PRO no hay nada que ofrecer, y tras la primera compra el servidor ya no lo manda.
+  const RANGO: Record<PlanTier, number> = { FREE: 0, PLUS: 1, PRO: 2 }
+  const NOMBRE_TIER: Record<PlanTier, string> = { FREE: "KIRI BÁSICO", PLUS: "KIRI PLUS", PRO: "KIRI PRO" }
+  const ofertaBienvenida = plan?.precioPrimerMes
+    ? (["FREE", "PLUS", "PRO"] as PlanTier[]).filter(t => RANGO[t] > RANGO[tierActual as PlanTier] || ((enPrueba || vencido) && t === tierActual))
+    : []
+  const textoOferta = ofertaBienvenida.map(t => tr("{0} en {1}", [formatCOP(plan!.precioPrimerMes![t]), NOMBRE_TIER[t]]))
   const diasPrueba = esPrestado && plan?.pruebaHasta
     ? Math.max(0, Math.ceil((new Date(plan.pruebaHasta).getTime() - Date.now()) / 86_400_000))
     : null
@@ -286,11 +300,11 @@ export default function MiPlanPage() {
       )}
 
       {/* Precio de bienvenida del primer mes (desaparece al suscribirse; ese mes se recuerda abajo) */}
-      {plan?.precioPrimerMes && !nativo && !tienePlanPago && !cambioPendiente && !listo && (
+      {ofertaBienvenida.length > 0 && !nativo && !tienePlanPago && !cambioPendiente && !listo && (
         <div className="rounded-2xl border border-amber-400/50 bg-amber-400/10 p-4 flex flex-col sm:flex-row sm:items-center gap-3">
           <div className="h-11 w-11 rounded-xl bg-amber-400/20 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0"><Gift className="h-5 w-5" /></div>
           <div className="flex-1 min-w-0">
-            <p className="font-bold text-sm">{tr("Tu primer mes: {0} en KIRI BÁSICO, {1} en KIRI PLUS o {2} en KIRI PRO", [formatCOP(plan.precioPrimerMes.FREE), formatCOP(plan.precioPrimerMes.PLUS), formatCOP(plan.precioPrimerMes.PRO)])}</p>
+            <p className="font-bold text-sm">{tr("Tu primer mes: {0}", [textoOferta.length > 1 ? tr("{0} o {1}", [textoOferta.slice(0, -1).join(", "), textoOferta[textoOferta.length - 1]]) : textoOferta[0]])}</p>
             <p className="text-xs text-muted-foreground">{tr("Precio de bienvenida pagando mensual, solo la primera vez que te suscribes.")}</p>
           </div>
           <Button size="sm" onClick={() => setVerPlanes(true)} className="shrink-0 bg-amber-500 hover:bg-amber-600 text-white">{tr("Ver planes")}</Button>

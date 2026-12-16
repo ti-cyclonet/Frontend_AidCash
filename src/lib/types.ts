@@ -80,6 +80,8 @@ export interface ConnectionSharedLoan {
 }
 
 export interface ConnectionSharedResponse {
+  /** Insignias que la otra persona muestra en su tarjeta (máximo 3) */
+  insignias?: string[]
   connection: {
     id: string; role: ConnectionRole; createdAt: string;
     pendingRole?: ConnectionRole | null; roleChangeRequestedBy?: string | null;

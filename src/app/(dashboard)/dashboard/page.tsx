@@ -29,11 +29,12 @@ import { TopConsumosSection } from "@/components/gestion/TopConsumosSection"
 import { CategoryDistributionCard } from "@/components/gestion/CategoryDistributionCard"
 import { tr } from "@/lib/i18n"
 import { AvisoMovimientos } from "@/components/movimientos/AvisoMovimientos"
+import { IconoEmoji } from "@/components/iconos/IconoKiri"
 
 export default function DashboardPage() {
   const { formatAmount, incomeFrequency, diasCobro, onboardingDone, user } = useAppContext()
   const { plan } = usePlan()
-  const { debts } = useFinanceData()
+  const { debts, loading: cargandoFinanzas } = useFinanceData()
   const router = useRouter()
 
   // ── Welcome onboarding: se muestra una sola vez después del primer onboarding ──
@@ -110,7 +111,7 @@ export default function DashboardPage() {
       {/* ═══ HEADER ═══ */}
       <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-foreground">{tr("¡Hola, {0}! 👋", [user.nombre?.split(" ")[0] || tr("Usuario")])}</h1>
+          <h1 className="text-2xl sm:text-3xl font-black text-foreground">{tr("¡Hola, {0}!", [user.nombre?.split(" ")[0] || tr("Usuario")])}</h1>
           <div className="flex items-center gap-2 mt-1">
             <p className="text-muted-foreground text-sm">{tr("Estás construyendo tu mejor futuro financiero.")}</p>
             <Link href="/mi-plan" className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-kiri-emerald/10 text-kiri-emerald hover:bg-kiri-emerald/20 transition-colors">
@@ -135,7 +136,7 @@ export default function DashboardPage() {
       <AvisoMovimientos />
 
       {/* ═══ PERIODO + CUÁNTO PUEDES GASTAR ESTA SEMANA ═══ */}
-      <SemanaHero obligaciones={pendientePeriodo} saldo={saldoTotal} frequency={incomeFrequency} diasCobro={diasCobro} formatAmount={formatAmount} />
+      <SemanaHero listo={!cargandoFinanzas} obligaciones={pendientePeriodo} saldo={saldoTotal} frequency={incomeFrequency} diasCobro={diasCobro} formatAmount={formatAmount} />
 
       {/* ═══ KIRI COACH TE ESCRIBE (resumen de la semana, PLUS y PRO) ═══ */}
       <ResumenCoachCard />
@@ -224,7 +225,7 @@ export default function DashboardPage() {
                 estadoDist === "sin-saldo" ? "bg-muted/50" :
                 "bg-emerald-50 dark:bg-emerald-950/20"
               )}>
-                <span className="text-lg shrink-0">{estadoDist === "no-alcanza" || (estadoDist === "sin-saldo" && pendientePeriodo > 0) ? "🚨" : estadoDist === "justo" ? "⚠️" : estadoDist === "sin-saldo" ? "💸" : "🌱"}</span>
+                <IconoEmoji e={estadoDist === "no-alcanza" || (estadoDist === "sin-saldo" && pendientePeriodo > 0) ? "🚨" : estadoDist === "justo" ? "⚠️" : estadoDist === "sin-saldo" ? "💸" : "🌱"} className="h-5 w-5 mt-0.5" />
                 <div>
                   <p className={cn("text-[11px] font-bold",
                     estadoDist === "no-alcanza" || (estadoDist === "sin-saldo" && pendientePeriodo > 0) ? "text-red-700 dark:text-red-300" :
@@ -234,7 +235,7 @@ export default function DashboardPage() {
                     {estadoDist === "sin-saldo" ? tr("No tienes saldo registrado") :
                      estadoDist === "no-alcanza" ? tr("Tu saldo no alcanza para tus obligaciones") :
                      estadoDist === "justo" ? tr("Navegando con poco margen") :
-                     estadoDist === "al-dia" ? tr("¡Obligaciones al día! 🌿") : tr("¡Vas por buen camino! 🌿")}
+                     estadoDist === "al-dia" ? tr("¡Obligaciones al día!") : tr("¡Vas por buen camino!")}
                   </p>
                   <p className={cn("text-[10px] mt-0.5", estadoDist === "no-alcanza" ? "text-red-600/80" : "text-muted-foreground")}>
                     {estadoDist === "sin-saldo" ? (pendientePeriodo > 0
@@ -264,7 +265,7 @@ export default function DashboardPage() {
               {estadoDist === "no-alcanza" && recommendations.strategies && (
                 <Card className="border border-red-200 dark:border-red-900/40 bg-red-50/50 dark:bg-red-950/10 rounded-2xl">
                   <CardContent className="p-4 space-y-2">
-                    <p className="text-xs font-bold text-red-700 dark:text-red-300 flex items-center gap-2">{tr("🎯 Estrategia sugerida: {0}", [recommendations.strategies.avalancheWins ? tr("Avalancha") : tr("Bola de Nieve")])}</p>
+                    <p className="text-xs font-bold text-red-700 dark:text-red-300 flex items-center gap-2">{tr("Estrategia sugerida: {0}", [recommendations.strategies.avalancheWins ? tr("Avalancha") : tr("Bola de Nieve")])}</p>
                     <p className="text-[11px] text-muted-foreground leading-relaxed">
                       {recommendations.strategies.avalancheWins
                         ? tr("Ataca primero \"{0}\".", [recommendations.strategies.avalanche.pasos[0]?.nombre ?? tr("tu deuda más pesada")])

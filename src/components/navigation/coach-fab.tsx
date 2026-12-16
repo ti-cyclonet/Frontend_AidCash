@@ -299,8 +299,8 @@ export function CoachFab() {
     setMessages(p => p.map(m => m.id === msg.id ? { ...m, estado: "guardando" } : m))
     const { ok, errores } = await ejecutar(acciones)
     setMessages(p => p.map(m => m.id !== msg.id ? m : errores.length
-      ? { ...m, estado: "pendiente", acciones: acciones.filter(a => errores.some(e => e.id === a.id)), errores: Object.fromEntries(errores.map(e => [e.id, e.mensaje])), resultado: ok ? tr("✅ {0} guardado{1}. Revisa lo que falló:", [ok, ok === 1 ? "" : "s"]) : undefined }
-      : { ...m, estado: "guardado", resultado: tr("✅ Listo: {0} movimiento{1} guardado{2}.", [ok, ok === 1 ? "" : "s", ok === 1 ? "" : "s"]) }))
+      ? { ...m, estado: "pendiente", acciones: acciones.filter(a => errores.some(e => e.id === a.id)), errores: Object.fromEntries(errores.map(e => [e.id, e.mensaje])), resultado: ok ? tr("{0} guardado{1}. Revisa lo que falló:", [ok, ok === 1 ? "" : "s"]) : undefined }
+      : { ...m, estado: "guardado", resultado: tr("Listo: {0} movimiento{1} guardado{2}.", [ok, ok === 1 ? "" : "s", ok === 1 ? "" : "s"]) }))
   }
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -685,7 +685,7 @@ export function CoachFab() {
           {voicePhase === "done" ? (
             <div className="py-4 text-center">
               <div className="h-16 w-16 rounded-full bg-kiri-emerald/15 flex items-center justify-center mx-auto"><CheckCircle2 className="h-8 w-8 text-kiri-emerald" /></div>
-              <p className="text-base font-bold mt-4">{tr("¡Listo! 🌿")}</p>
+              <p className="text-base font-bold mt-4">{tr("¡Listo!")}</p>
               <p className="text-sm text-muted-foreground mt-1">{tr("Guardamos {0} movimiento{1} en tu app.", [savedCount, savedCount !== 1 ? "s" : ""])}</p>
               <div className="flex gap-2 mt-5">
                 <Button variant="outline" size="sm" onClick={abrirVoz} className="flex-1 rounded-xl h-9 text-xs font-bold gap-1.5"><Mic className="h-3.5 w-3.5" />{" "}{tr("Dictar otro")}</Button>
@@ -831,7 +831,7 @@ export function CoachFab() {
             {scanState === "done" && (
               <div className="py-4 text-center">
                 <div className="h-16 w-16 rounded-full bg-kiri-emerald/15 flex items-center justify-center mx-auto"><CheckCircle2 className="h-8 w-8 text-kiri-emerald" /></div>
-                <p className="text-base font-bold mt-4">{tr("¡Recibo registrado! 🧾")}</p>
+                <p className="text-base font-bold mt-4">{tr("¡Recibo registrado!")}</p>
                 <p className="text-sm text-muted-foreground mt-1">{savedCount}{" "}{tr("movimiento")}{savedCount !== 1 ? "s" : ""}{" "}{tr("guardado")}{savedCount !== 1 ? "s" : ""}.</p>
                 <div className="flex gap-2 mt-5">
                   <Button variant="outline" size="sm" onClick={resetScan} className="flex-1 rounded-xl h-9 text-xs font-bold">{tr("Escanear otro")}</Button>
@@ -898,7 +898,7 @@ export function CoachFab() {
               <div className="flex flex-col items-center justify-center min-h-full gap-4 text-center px-4">
                 <div className="h-20 w-20 bg-kiri-mint/30 rounded-full flex items-center justify-center"><KiriLogo className="h-12 w-12" /></div>
                 <div>
-                  <p className="font-bold">{tr("¡Hola{0}! Soy Kiri 🌱", [user.nombre ? `, ${user.nombre.split(" ")[0]}` : ""])}</p>
+                  <p className="font-bold">{tr("¡Hola{0}! Soy Kiri", [user.nombre ? `, ${user.nombre.split(" ")[0]}` : ""])}</p>
                   <p className="text-sm text-muted-foreground mt-1">{tr("Te explico cualquier parte de la app, analizo tus finanzas y registro lo que me digas.")}</p>
                 </div>
                 {avisoIA}

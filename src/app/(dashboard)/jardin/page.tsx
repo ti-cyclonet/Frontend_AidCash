@@ -10,7 +10,7 @@ import { Progress } from "@/components/ui/progress"
 import {
   Heart, Sparkles,
   Flame, ChevronRight,
-  Droplets, Lock, Check, Gift, Coins, Store, Lightbulb, UserPlus, Volume2, VolumeX, CloudLightning, CalendarClock,
+  Droplets, Lock, Check, Gift, Coins, Store, Lightbulb, UserPlus, Volume2, VolumeX, CloudLightning, CalendarClock, Leaf,
 } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { InviteLinkModal } from "@/components/social/InviteLinkPanel"
@@ -24,6 +24,8 @@ import {
 } from "@/components/jardin/juego"
 import { ArbolKiri3D, type ClimaArbol, type GastoHormigaCola } from "@/components/jardin/arbol3d/ArbolKiri3D"
 import { useTiendaJardin } from "@/components/jardin/tienda/useTiendaJardin"
+import { PremioCofre, type PremioDeCofre } from "@/components/jardin/PremioCofre"
+import { IconoEmoji } from "@/components/iconos/IconoKiri"
 import { COFRE_INFO, premioArticulo, TiendaSheet, type PestanaTienda, type TipoCofre } from "@/components/jardin/tienda/TiendaSheet"
 import { useToast } from "@/hooks/use-toast"
 import { EQUIPADO_INICIAL, type Equipado } from "@/components/jardin/arbol3d/motor/especies"
@@ -39,7 +41,7 @@ import { cn } from "@/lib/utils"
 import { useAppContext } from "@/lib/app-context"
 import { useFinanceData } from "@/hooks/use-finance-data"
 import { useStreaks } from "@/hooks/use-streaks"
-import { RachaChip, RachaSheet } from "@/components/racha/RachaSheet"
+import { RachaChip } from "@/components/racha/RachaSheet"
 import { userApi, loansApi, connectionsApi, emergencyFundApi, gamificationApi, planSemanalApi, WalletState, type PlanSemanalArbol } from "@/lib/api-client"
 import { analyzeEmergencyFund } from "@/lib/recommendations"
 import { useAuth } from "@/lib/auth-context"
@@ -214,11 +216,11 @@ function moodFilter(health: number): string {
 // Frases cortas de "personalidad" — no reemplazan tu gardenRecommendation
 // (esa sigue siendo la instrucción accionable); esto es solo tono/carácter.
 const GARDEN_PHRASES: Record<string, string[]> = {
-  "Floreciendo": [tr("¡Hoy me siento espectacular! 🌳"), tr("Gracias por cuidarme tan bien"), tr("Este es tu mejor periodo hasta ahora")],
-  "Creciendo": [tr("Vamos bien, sigue así 🌿"), tr("Un gasto hormiga menos hoy = más crecimiento"), tr("Me gusta cómo vas esta semana")],
-  "Estable": [tr("Podemos llegar más lejos juntos 🌱"), tr("Un pequeño ahorro hoy ayuda bastante"), tr("Sigamos construyendo el hábito")],
-  "Necesita atención": [tr("Hace días que no me visitas... 🥺"), tr("Necesito que registres algo hoy"), tr("Mis hojas se sienten un poco tristes")],
-  "En tormenta": [tr("Tengo pagos vencidos encima... ⛈️"), tr("Toca las nubes y te muestro qué falta"), tr("Ponte al día y vuelve el sol ☀️")],
+  "Floreciendo": [tr("¡Hoy me siento espectacular!"), tr("Gracias por cuidarme tan bien"), tr("Este es tu mejor periodo hasta ahora")],
+  "Creciendo": [tr("Vamos bien, sigue así"), tr("Un gasto hormiga menos hoy = más crecimiento"), tr("Me gusta cómo vas esta semana")],
+  "Estable": [tr("Podemos llegar más lejos juntos"), tr("Un pequeño ahorro hoy ayuda bastante"), tr("Sigamos construyendo el hábito")],
+  "Necesita atención": [tr("Hace días que no me visitas..."), tr("Necesito que registres algo hoy"), tr("Mis hojas se sienten un poco tristes")],
+  "En tormenta": [tr("Tengo pagos vencidos encima..."), tr("Toca las nubes y te muestro qué falta"), tr("Ponte al día y vuelve el sol")],
 }
 
 function useCyclePhrase(list: string[], intervalMs = 4500): string {
@@ -240,8 +242,7 @@ export default function JardinPage() {
   const { formatAmount, incomeFrequency, user, income } = useAppContext()
   const { user: authUser } = useAuth()
   const { debts, fixedExpenses, totalAhorrado, savingsHistory, loading: financeLoading } = useFinanceData()
-  const { streakActual, streakMejor, ultimoCheck, badgesDesbloqueados, capullos, xpFromMissions, xpFromWatering, xpFromJardin, xpFromRacha, loading: streakLoading } = useStreaks(incomeFrequency)
-  const [rachaOpen, setRachaOpen] = useState(false)
+  const { streakActual, badgesDesbloqueados, capullos, xpFromMissions, xpFromWatering, xpFromJardin, xpFromRacha, loading: streakLoading } = useStreaks(incomeFrequency)
   const { plan } = usePlan()
   const { budgetCategories } = useBudgetCategories()
 
@@ -306,7 +307,7 @@ export default function JardinPage() {
     if (sonidoOn) tocarToque(n)
     if (n !== TOQUES_PARA_SACUDIR || !juego.estado || sacudiendo.current) return
     if (juego.estado.sacudida) {
-      setAvisoJuego(tr("Ya sacudiste tu árbol hoy. Vuelve mañana por otro premio 🌙"))
+      setAvisoJuego(tr("Ya sacudiste tu árbol hoy. Vuelve mañana por otro premio"))
       window.setTimeout(() => setAvisoJuego(null), 2600)
       return
     }
@@ -350,6 +351,7 @@ export default function JardinPage() {
   const [tiendaAbierta, setTiendaAbierta] = useState(false)
   const [pestanaTienda, setPestanaTienda] = useState<PestanaTienda>("habitantes")
   const [cofreElegido, setCofreElegido] = useState<TipoCofre | null>(null)
+  const [premioCofre, setPremioCofre] = useState<PremioDeCofre | null>(null)
   const cofresPendientes = tienda.estado?.cofres ?? []
   // En la isla sale el cofre que eligió en la tienda; si no, el mejor que tenga pendiente
   const cofreIsla: TipoCofre | null = (cofreElegido && cofresPendientes.some(c => c.tipo === cofreElegido) ? cofreElegido : null)
@@ -383,13 +385,11 @@ export default function JardinPage() {
     // El premio se anuncia cuando la tapa ya se abrió y saltan las monedas
     window.setTimeout(() => {
       tienda.setEstado(data.tienda)
-      const { monedas, articulo } = data.premio, nombre = tr(COFRE_INFO[tipo].nombre)
-      tienda.avisar(articulo
-        ? tr("{0}: +{1} monedas y {2}", [nombre, monedas, premioArticulo(articulo.tipo, articulo.clave)])
-        : tr("{0}: +{1} monedas", [nombre, monedas]))
+      const { monedas, articulo } = data.premio
+      setPremioCofre({ tipo, monedas, articulo: articulo ?? null })
       if (sonidoOn) tocarPremio()
       vibrar("logro")
-    }, 450)
+    }, 650)
     return true
   }
 
@@ -461,7 +461,7 @@ export default function JardinPage() {
     if (!r) return false
     sacarRegadera()
     setShowRainCelebration(true)
-    setRainMessage(tr("💧 ¡Regaste tu árbol! +{0} XP", [r.xp]))
+    setRainMessage(tr("¡Regaste tu árbol! +{0} XP", [r.xp]))
     if (rainTimer.current) window.clearTimeout(rainTimer.current)
     rainTimer.current = window.setTimeout(() => { setShowRainCelebration(false); setRainMessage(null) }, 5000)
     return true
@@ -514,13 +514,13 @@ export default function JardinPage() {
   useEffect(() => {
     if (!showLevelUpGlow) return
     if (sonidoOn) tocarPremio()
-    celebrarLogro({ clave: `nivel_${currentLevel.level}`, icono: "🌳", titulo: tr("Mi árbol Kiri subió a nivel {0}: {1}", [currentLevel.level, currentLevel.name]), detalle: tr("Cuidando mi plata todos los días, mi jardín financiero crece.") })
+    celebrarLogro({ clave: `nivel_${currentLevel.level}`, icono: "arbol", titulo: tr("Mi árbol Kiri subió a nivel {0}: {1}", [currentLevel.level, currentLevel.name]), detalle: tr("Cuidando mi plata todos los días, mi jardín financiero crece.") })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showLevelUpGlow])
   useEffect(() => {
     const hitos = [7, 14, 30, 60, 100, 200, 365]
     if (!dataReady || !hitos.includes(streakActual)) return
-    celebrarLogro({ clave: `racha_${streakActual}`, icono: "🔥", titulo: tr("{0} días seguidos cuidando mi plata", [streakActual]), detalle: tr("Mi racha en Kiri sigue viva. ¡La constancia es lo que hace crecer el árbol!") })
+    celebrarLogro({ clave: `racha_${streakActual}`, icono: "llama", titulo: tr("{0} días seguidos cuidando mi plata", [streakActual]), detalle: tr("Mi racha en Kiri sigue viva. ¡La constancia es lo que hace crecer el árbol!") })
   }, [dataReady, streakActual])
 
   // La barra arranca en 0 en cada nivel y se llena con lo que cuesta el siguiente
@@ -537,7 +537,7 @@ export default function JardinPage() {
   const celebrarAhorro = (monto?: number) => {
     sacarRegadera()
     setShowRainCelebration(true)
-    setRainMessage(monto ? tr("💧 Ahorraste {0}. ¡Tu ahorro riega tu árbol!", [formatAmount(monto)]) : tr("💧 Ahorro registrado. ¡Tu ahorro riega tu árbol!"))
+    setRainMessage(monto ? tr("Ahorraste {0}. ¡Tu ahorro riega tu árbol!", [formatAmount(monto)]) : tr("Ahorro registrado. ¡Tu ahorro riega tu árbol!"))
     if (rainTimer.current) window.clearTimeout(rainTimer.current)
     rainTimer.current = window.setTimeout(() => { setShowRainCelebration(false); setRainMessage(null) }, 8000)
   }
@@ -559,7 +559,7 @@ export default function JardinPage() {
   const incomeTimer = useRef<number | null>(null)
   const celebrarIngreso = (monto?: number) => {
     setShowIncome(true)
-    setIncomeMessage(monto ? tr("💰 Llegó tu ingreso de {0}. ¡Sale el sol en tu jardín!", [formatAmount(monto)]) : tr("💰 Ingreso registrado. ¡Sale el sol en tu jardín!"))
+    setIncomeMessage(monto ? tr("Llegó tu ingreso de {0}. ¡Sale el sol en tu jardín!", [formatAmount(monto)]) : tr("Ingreso registrado. ¡Sale el sol en tu jardín!"))
     if (incomeTimer.current) window.clearTimeout(incomeTimer.current)
     incomeTimer.current = window.setTimeout(() => { setShowIncome(false); setIncomeMessage(null) }, 6000)
   }
@@ -579,7 +579,7 @@ export default function JardinPage() {
   const celebrarSemana = (indice: number, lograda: boolean) => {
     if (lograda) {
       setShowIncome(true)
-      setIncomeMessage(tr("Lograste la semana {0} de tu plan: +5 monedas", [indice]))
+      setIncomeMessage(tr("Lograste la semana {0} de tu plan", [indice]))
       if (incomeTimer.current) window.clearTimeout(incomeTimer.current)
       incomeTimer.current = window.setTimeout(() => { setShowIncome(false); setIncomeMessage(null) }, 6000)
     } else {
@@ -658,7 +658,7 @@ export default function JardinPage() {
   const [gastosHormiga, setGastosHormiga] = useState<GastoHormigaCola[]>([])
   const gastoIdRef = useRef(0)
   const dispararTormentaHormiga = (nombre?: string) => {
-    setStormMessage(nombre ? tr("🐜 Gasto hormiga: \"{0}\". La tormenta debilita el jardín", [nombre]) : tr("🐜 Gasto hormiga detectado. La tormenta debilita el jardín"))
+    setStormMessage(nombre ? tr("Gasto hormiga: \"{0}\". La tormenta debilita el jardín", [nombre]) : tr("Gasto hormiga detectado. La tormenta debilita el jardín"))
     setShowStorm(true)
     if (stormTimer.current) window.clearTimeout(stormTimer.current)
     stormTimer.current = window.setTimeout(() => { setShowStorm(false); setStormMessage(null) }, 4500)
@@ -745,8 +745,8 @@ export default function JardinPage() {
   const climaArbol: ClimaArbol = hayVencidas ? "tormenta" : clima.proximas.length > 0 || planNublado ? "nubes" : "sol"
   const frase = useCyclePhrase(GARDEN_PHRASES[healthLabel] ?? [])
   const cloudBadge = hayVencidas
-    ? tr("⚡ {0} vencida{1} · toca aquí", [clima.vencidas.length, clima.vencidas.length === 1 ? "" : "s"])
-    : clima.proximas.length > 0 ? tr("☁️ {0} por vencer · toca aquí", [clima.proximas.length]) : null
+    ? tr("{0} vencida{1} · toca aquí", [clima.vencidas.length, clima.vencidas.length === 1 ? "" : "s"])
+    : clima.proximas.length > 0 ? tr("{0} por vencer · toca aquí", [clima.proximas.length]) : null
 
   // Colchón: cuántos meses de obligaciones podrías cubrir solo con tus ahorros (Consejo Kiri)
   const deudasActivas = debts.filter(d => d.estado === "activa")
@@ -766,19 +766,19 @@ export default function JardinPage() {
     else if (planArbol?.ritmo === "rapido") lista.push({ texto: tr("Esta semana vas gastando más rápido de lo planeado y se acercan nubes. Baja el ritmo unos días y vuelve el sol."), href: planHref, cta: tr("Ver plan") })
     if (semanaFallida) lista.push({ texto: tr("Unas hojas se secaron porque te pasaste en la semana {0} de tu plan. Logra la próxima y reverdecen.", [planArbol!.ultima!.indice]), href: planHref, cta: tr("Ver plan") })
     else if (planArbol?.ultima?.estado === "lograda") lista.push({ texto: tr("Lograste la semana {0} de tu plan: tu árbol ganó XP y tú monedas. Llevas {1} seguida(s).", [planArbol.ultima.indice, planArbol.racha]), href: planHref, cta: tr("Ver plan") })
-    if (hayVencidas) lista.push({ texto: tr("Tienes {0} pago{1} vencido{2}. Empieza por el más antiguo: los atrasos suelen cobrar intereses de mora. ⛈️", [clima.vencidas.length, clima.vencidas.length === 1 ? "" : "s", clima.vencidas.length === 1 ? "" : "s"]), href: "/obligaciones", cta: tr("Pagar") })
-    if (clima.proximas.length > 0) lista.push({ texto: tr("{0} vence pronto ({1}). Separa ese dinero desde ya para no gastarlo. ☁️", [clima.proximas[0].nombre, clima.proximas[0].etiqueta.toLowerCase()]), href: "/obligaciones", cta: tr("Ver") })
-    if (wallet.cashBalance <= 0) lista.push({ texto: tr("Registra tu sueldo real cuando lo recibas: es la base para que Kiri reparta tu dinero y veas el sol en tu jardín. ☀️"), href: "/gestion?tab=billetera", cta: tr("Registrar") })
-    if (totalAhorrado <= 0) lista.push({ texto: tr("Aún no tienes ahorros. Empieza con poco: un bolsillo con una meta pequeña ya riega tu jardín. 💧"), href: "/ahorro", cta: tr("Ahorrar") })
-    if (mesesColchon !== null && mesesColchon < 1) lista.push({ texto: tr("Tu colchón de emergencia cubre menos de un mes de obligaciones. La meta sana son 3 meses. 🛡️"), href: "/ahorro", cta: tr("Ahorrar") })
-    if (!hasBudgetCategories) lista.push({ texto: tr("Crea categorías de presupuesto y Kiri te avisará cuando estés cerca del límite en cada una. 📊"), href: "/gestion", cta: tr("Crear") })
+    if (hayVencidas) lista.push({ texto: tr("Tienes {0} pago{1} vencido{2}. Empieza por el más antiguo: los atrasos suelen cobrar intereses de mora.", [clima.vencidas.length, clima.vencidas.length === 1 ? "" : "s", clima.vencidas.length === 1 ? "" : "s"]), href: "/obligaciones", cta: tr("Pagar") })
+    if (clima.proximas.length > 0) lista.push({ texto: tr("{0} vence pronto ({1}). Separa ese dinero desde ya para no gastarlo.", [clima.proximas[0].nombre, clima.proximas[0].etiqueta.toLowerCase()]), href: "/obligaciones", cta: tr("Ver") })
+    if (wallet.cashBalance <= 0) lista.push({ texto: tr("Registra tu sueldo real cuando lo recibas: es la base para que Kiri reparta tu dinero y veas el sol en tu jardín."), href: "/gestion?tab=billetera", cta: tr("Registrar") })
+    if (totalAhorrado <= 0) lista.push({ texto: tr("Aún no tienes ahorros. Empieza con poco: un bolsillo con una meta pequeña ya riega tu jardín."), href: "/ahorro", cta: tr("Ahorrar") })
+    if (mesesColchon !== null && mesesColchon < 1) lista.push({ texto: tr("Tu colchón de emergencia cubre menos de un mes de obligaciones. La meta sana son 3 meses."), href: "/ahorro", cta: tr("Ahorrar") })
+    if (!hasBudgetCategories) lista.push({ texto: tr("Crea categorías de presupuesto y Kiri te avisará cuando estés cerca del límite en cada una."), href: "/gestion", cta: tr("Crear") })
     lista.push(
-      { texto: tr("Cuando pagues una deuda, escribe el saldo que te muestra el banco: Kiri calcula el interés real que pagaste. 🏦") },
-      { texto: tr("¿Le prestaste plata a alguien que no usa Kiri? Regístralo en Obligaciones → Me deben y recuérdale por WhatsApp. 🤝"), href: "/obligaciones?tab=me_deben", cta: tr("Ver") },
-      { texto: tr("Los gastos hormiga de $5.000 al día suman $150.000 al mes. Anótalos todos, así ves a dónde se va tu plata. 🐜") },
-      { texto: tr("Invita a alguien con tu enlace: le regalas el árbol Cerezo y, cuando empiece a usar Kiri, los dos ganan más mensajes con Kiri Coach. 💌"), href: "/mi-plan#invita", cta: tr("Ver") },
-      ...(currentLevelIdx >= 3 ? [{ texto: tr("Cada gasto, ingreso, pago o ahorro que registras hace caer un fruto de tu árbol. ¡Cosecha los 5 del día! 🍎") }] : []),
-      { texto: tr("Completa tus misiones diarias: la racha de días es lo que más hace crecer tu árbol. 🔥"), href: "/misiones", cta: tr("Misiones") },
+      { texto: tr("Cuando pagues una deuda, escribe el saldo que te muestra el banco: Kiri calcula el interés real que pagaste.") },
+      { texto: tr("¿Le prestaste plata a alguien que no usa Kiri? Regístralo en Obligaciones → Me deben y recuérdale por WhatsApp."), href: "/obligaciones?tab=me_deben", cta: tr("Ver") },
+      { texto: tr("Los gastos hormiga de $5.000 al día suman $150.000 al mes. Anótalos todos, así ves a dónde se va tu plata.") },
+      { texto: tr("Invita a alguien con tu enlace: le regalas el árbol Cerezo y, cuando empiece a usar Kiri, los dos ganan más mensajes con Kiri Coach."), href: "/mi-plan#invita", cta: tr("Ver") },
+      ...(currentLevelIdx >= 3 ? [{ texto: tr("Cada gasto, ingreso, pago o ahorro que registras hace caer un fruto de tu árbol. ¡Cosecha los 5 del día!") }] : []),
+      { texto: tr("Completa tus misiones diarias: la racha de días es lo que más hace crecer tu árbol."), href: "/misiones", cta: tr("Misiones") },
     )
     return lista
   }, [hayVencidas, clima, wallet.cashBalance, totalAhorrado, mesesColchon, hasBudgetCategories, currentLevelIdx, planArbol, semanaFallida])
@@ -793,8 +793,8 @@ export default function JardinPage() {
       {/* ═══ HEADER ═══ */}
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1">{tr("🌿 Tu jardín financiero")}</p>
-          <h1 className="text-xl font-black mt-0.5">{tr("¡Hola, {0}! 👋", [user.nombre?.split(" ")[0] || tr("Usuario")])}</h1>
+          <p className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1">{tr("Tu jardín financiero")}</p>
+          <h1 className="text-xl font-black mt-0.5">{tr("¡Hola, {0}!", [user.nombre?.split(" ")[0] || tr("Usuario")])}</h1>
           <p className="text-muted-foreground text-xs">{tr("Así va tu jardín financiero hoy, {0}", [new Date().toLocaleDateString(localeFecha(), { day: "numeric", month: "long", year: "numeric" })])}</p>
         </div>
         <div className="flex items-center gap-2">
@@ -806,13 +806,13 @@ export default function JardinPage() {
               hayVencidas ? "border-red-500/40" : "border-border"
             )}
           >
-            <span className="text-base leading-none shrink-0">{WEATHER_META[gardenWeather].icon}</span>
+            <IconoEmoji e={WEATHER_META[gardenWeather].icon} className="h-4 w-4" />
             <div className="text-right min-w-0">
               <p className="text-[8px] text-muted-foreground whitespace-nowrap">{tr("Clima financiero")}</p>
               <p className={cn("text-[11px] font-black whitespace-nowrap", hayVencidas && "text-red-500")}>{WEATHER_META[gardenWeather].label}</p>
             </div>
           </button>
-          <RachaChip dias={streakActual} onClick={() => setRachaOpen(true)} className="flex-1 sm:flex-none" />
+          <RachaChip dias={streakActual} className="flex-1 sm:flex-none" />
         </div>
       </header>
 
@@ -844,7 +844,7 @@ export default function JardinPage() {
           <div className="grid gap-4">
             <div>
               <h2 className={cn("text-2xl lg:text-3xl font-black flex items-center gap-2 whitespace-nowrap", hayVencidas ? "text-slate-600 dark:text-slate-300" : "text-emerald-600 dark:text-emerald-400")}>
-                {tr(healthLabel)} {healthEmoji}
+                {tr(healthLabel)} <IconoEmoji e={healthEmoji} className="h-6 w-6" />
               </h2>
               <p className="text-[11px] lg:text-xs text-muted-foreground mt-1">{gardenRecommendation}</p>
             </div>
@@ -863,7 +863,6 @@ export default function JardinPage() {
                   datosListos={dataReady}
                   capullos={capullos.total}
                   capulloAbierto={capulloAbierto}
-                  onCapullo={() => setRachaOpen(true)}
                   equipado={equipado}
                   habitantes={habitantes}
                   finanzas={finanzasIsla}
@@ -966,6 +965,7 @@ export default function JardinPage() {
                   onRecargar={() => tienda.recargar()}
                   onAviso={m => tienda.avisar(m)}
                 />
+                <PremioCofre premio={premioCofre} onCerrar={() => setPremioCofre(null)} />
                 <VuelosXP vuelos={cosecha.vuelos} />
               </div>
             ) : (
@@ -1098,7 +1098,7 @@ export default function JardinPage() {
       <Card className="border-none bg-card shadow-sm rounded-2xl">
         <CardContent className="p-5 space-y-4">
           <div>
-            <h3 className="text-sm font-bold flex items-center gap-2">{tr("🌿 Así crece tu jardín")}</h3>
+            <h3 className="text-sm font-bold flex items-center gap-2">{tr("Así crece tu jardín")}</h3>
             <p className="text-[10px] text-muted-foreground">{tr("Cada paso cuenta. Tú decides hasta dónde puede llegar.")}</p>
           </div>
 
@@ -1184,7 +1184,6 @@ export default function JardinPage() {
         onIr={() => { setClimaOpen(false); router.push("/obligaciones") }}
       />
       <InviteLinkModal open={invitarOpen} onClose={() => setInvitarOpen(false)} />
-      <RachaSheet open={rachaOpen} onOpenChange={setRachaOpen} dias={streakActual} mejor={streakMejor} ultimoCheck={ultimoCheck} desbloqueadas={badgesDesbloqueados} capullos={capullos} />
     </div>
     </>
   )
@@ -1202,7 +1201,7 @@ function ClimaObligacionesModal({ open, onClose, vencidas, proximas, formatAmoun
 }) {
   const Fila = ({ o, color }: { o: ObligacionClima; color: string }) => (
     <div className="flex items-center gap-3 rounded-xl border border-border bg-muted/20 px-3 py-2.5">
-      <span className="text-base shrink-0">{o.tipo === "deuda" ? "🏦" : "🏠"}</span>
+      <IconoEmoji e={o.tipo === "deuda" ? "🏦" : "🏠"} className="h-4 w-4" />
       <div className="flex-1 min-w-0">
         <p className="text-xs font-bold truncate">{o.nombre}</p>
         <p className={cn("text-[10px] font-semibold", color)}>{o.etiqueta}</p>
@@ -1218,19 +1217,19 @@ function ClimaObligacionesModal({ open, onClose, vencidas, proximas, formatAmoun
             {vencidas.length > 0 ? <CloudLightning className="h-5 w-5 text-red-500" /> : <CalendarClock className="h-5 w-5 text-amber-500" />}{tr("El clima de tus obligaciones")}</DialogTitle>
           <DialogDescription>
             {vencidas.length > 0
-              ? tr("La tormenta sigue mientras haya pagos vencidos. Ponte al día y vuelve el sol ☀️")
-              : proximas.length > 0 ? tr("Nada vencido. Estos pagos se acercan:") : tr("¡Todo al día! No hay pagos vencidos ni próximos ☀️")}
+              ? tr("La tormenta sigue mientras haya pagos vencidos. Ponte al día y vuelve el sol")
+              : proximas.length > 0 ? tr("Nada vencido. Estos pagos se acercan:") : tr("¡Todo al día! No hay pagos vencidos ni próximos")}
           </DialogDescription>
         </DialogHeader>
         {vencidas.length > 0 && (
           <div className="space-y-2">
-            <p className="text-[11px] font-black uppercase tracking-wide text-red-500">{tr("⚡ Vencidas ({0})", [vencidas.length])}</p>
+            <p className="text-[11px] font-black uppercase tracking-wide text-red-500">{tr("Vencidas ({0})", [vencidas.length])}</p>
             {vencidas.map(o => <Fila key={o.key} o={o} color="text-red-500" />)}
           </div>
         )}
         {proximas.length > 0 && (
           <div className="space-y-2">
-            <p className="text-[11px] font-black uppercase tracking-wide text-amber-600">{tr("☁️ Próximas a vencer ({0})", [proximas.length])}</p>
+            <p className="text-[11px] font-black uppercase tracking-wide text-amber-600">{tr("Próximas a vencer ({0})", [proximas.length])}</p>
             {proximas.map(o => <Fila key={o.key} o={o} color="text-amber-600" />)}
           </div>
         )}
@@ -1335,7 +1334,7 @@ function TapBurst({ x, y, special, emoji }: { x: number; y: number; special: boo
           animate={{ y: -34, opacity: 0, scale: 1.1 }}
           transition={{ duration: 0.9, ease: "easeOut" }}
         >
-          {emoji}
+          <IconoEmoji e={emoji} className="h-5 w-5" />
         </motion.span>
       )}
     </div>
@@ -1408,7 +1407,7 @@ function GardenTreeVisual({
   persistentStorm?: boolean
   soundOn?: boolean
   onToggleSound?: () => void
-  /** Texto de la píldora bajo las nubes ("⚡ 2 vencidas · toca aquí"). */
+  /** Texto de la píldora bajo las nubes ("2 vencidas · toca aquí"). */
   cloudBadge?: string | null
   /** Tocar las nubes abre el detalle de vencidas / próximas. */
   onCloudsClick?: () => void
@@ -1894,7 +1893,7 @@ function GardenTreeVisual({
             className="absolute top-1/2 z-20 text-sm pointer-events-none"
             style={{ left: `${l.x}%`, animation: `kiriLeafFall 3s ease-in ${l.delay}s forwards` }}
           >
-            🍃
+            <Leaf className="h-3.5 w-3.5 text-amber-600/80" />
           </span>
         ))}
 

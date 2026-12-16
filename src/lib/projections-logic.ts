@@ -229,7 +229,7 @@ export function calculateProjections(input: ProjectionInput): ProjectionResult {
       }
       if (libreK === null && !kiri.some(d => d.saldo > 0)) {
         libreK = m
-        if (m <= meses) hitos.push({ mes: m, mesLabel: etiquetaMes(now, m, true), titulo: tr("¡Libre de deudas! 🎉"), descripcion: tr("Desde aquí todo lo que pagabas en cuotas va a tu ahorro."), tipo: "meta" })
+        if (m <= meses) hitos.push({ mes: m, mesLabel: etiquetaMes(now, m, true), titulo: tr("¡Libre de deudas!"), descripcion: tr("Desde aquí todo lo que pagabas en cuotas va a tu ahorro."), tipo: "meta" })
       }
     } else {
       ahorroK += input.ahorroMensualActual + extraKiri + cuotasMes
@@ -253,7 +253,7 @@ export function calculateProjections(input: ProjectionInput): ProjectionResult {
     }
     if (obligacionesMensual > 0 && !hitoFondo.tres && ahorroK >= obligacionesMensual * 3) {
       hitoFondo.tres = true
-      hitos.push({ mes: m, mesLabel: etiquetaMes(now, m, true), titulo: tr("Fondo de emergencia completo 🛡️"), descripcion: tr("3 meses de obligaciones cubiertos ({0}).", [fmt(obligacionesMensual * 3)]), tipo: "emergencia" })
+      hitos.push({ mes: m, mesLabel: etiquetaMes(now, m, true), titulo: tr("Fondo de emergencia completo"), descripcion: tr("3 meses de obligaciones cubiertos ({0}).", [fmt(obligacionesMensual * 3)]), tipo: "emergencia" })
     }
     if (!patrimonioPositivo && ahorroK - deudaK >= 0) {
       patrimonioPositivo = true

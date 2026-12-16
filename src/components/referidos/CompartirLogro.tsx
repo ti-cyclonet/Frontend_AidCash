@@ -6,10 +6,11 @@
  * cumplida, deuda en ceros). Arma una imagen bonita para estados de WhatsApp
  * e Instagram con tu enlace, o manda el mensaje directo por WhatsApp.
  *
- * Cualquier pantalla lo dispara con `celebrarLogro({ icono, titulo, detalle })`.
+ * Cualquier pantalla lo dispara con `celebrarLogro({ icono, titulo, detalle })`;
+ * `icono` es un premio dibujado (components/iconos/PremioKiri: "meta", "arbol", "llama"...).
  * No sale más de una vez cada 6 horas para no cansar.
  */
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { motion } from "framer-motion"
 import { Download, Share2 } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -17,6 +18,7 @@ import { Button } from "@/components/ui/button"
 import { WhatsAppIcon } from "@/components/social/InviteLinkPanel"
 import { inviteLinksApi, urlInvitacion } from "@/lib/api-client"
 import { tr } from "@/lib/i18n"
+import { PremioKiri } from "@/components/iconos/PremioKiri"
 
 export interface Logro { icono: string; titulo: string; detalle: string; clave: string }
 
@@ -39,7 +41,7 @@ export function celebrarLogro(logro: Logro) {
 }
 
 /** Imagen 1080×1350 (formato de estado) con el logro y el enlace. */
-async function dibujarImagen(logro: Logro, enlace: string | null): Promise<Blob | null> {
+async function dibujarImagen(logro: Logro, enlace: string | null, svg: SVGSVGElement | null): Promise<Blob | null> {
   const c = document.createElement("canvas")
   c.width = 1080; c.height = 1350
   const g = c.getContext("2d")
@@ -55,8 +57,18 @@ async function dibujarImagen(logro: Logro, enlace: string | null): Promise<Blob 
   g.fillStyle = "rgba(255,255,255,.08)"
   g.beginPath(); g.arc(540, 470, 260, 0, Math.PI * 2); g.fill()
   g.textAlign = "center"
-  g.font = "280px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif"
-  g.fillText(logro.icono, 540, 570)
+  // El dibujo del premio (el mismo SVG que se ve en pantalla)
+  if (svg) {
+    const copia = svg.cloneNode(true) as SVGSVGElement
+    copia.setAttribute("width", "420"); copia.setAttribute("height", "420")
+    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copia)], { type: "image/svg+xml" }))
+    await new Promise<void>(res => {
+      const img = new Image()
+      img.onload = () => { g.drawImage(img, 330, 250, 420, 420); URL.revokeObjectURL(url); res() }
+      img.onerror = () => { URL.revokeObjectURL(url); res() }
+      img.src = url
+    })
+  }
   g.fillStyle = "#ffffff"
   g.font = "bold 76px system-ui, -apple-system, 'Segoe UI', sans-serif"
   const lineas = (texto: string, max: number) => {
@@ -75,7 +87,7 @@ async function dibujarImagen(logro: Logro, enlace: string | null): Promise<Blob 
   for (const l of lineas(logro.detalle, 900).slice(0, 3)) { g.fillText(l, 540, y + 10); y += 58 }
   g.fillStyle = "#b9f5d3"
   g.font = "bold 46px system-ui, -apple-system, 'Segoe UI', sans-serif"
-  g.fillText(tr("🌱 Kiri Finance · organiza tu plata"), 540, 1230)
+  g.fillText(tr("Kiri Finance · organiza tu plata"), 540, 1230)
   if (enlace) {
     g.fillStyle = "rgba(255,255,255,.75)"
     g.font = "34px system-ui, -apple-system, 'Segoe UI', sans-serif"
@@ -88,6 +100,7 @@ export function LogroCompartible() {
   const [logro, setLogro] = useState<Logro | null>(null)
   const [enlace, setEnlace] = useState<string | null>(null)
   const [trabajando, setTrabajando] = useState(false)
+  const dibujoRef = useRef<HTMLSpanElement>(null)
 
   useEffect(() => {
     const h = (e: Event) => setLogro((e as CustomEvent<Logro>).detail)
@@ -100,14 +113,14 @@ export function LogroCompartible() {
   }, [logro, enlace])
 
   const mensaje = useCallback(() => logro
-    ? tr("{0} {1} en Kiri 🌱 Organiza tu plata conmigo: entra con mi enlace, pruébala 30 días gratis y te regalo un árbol para tu jardín.", [logro.icono, logro.titulo])
+    ? tr("{0} en Kiri. Organiza tu plata conmigo: entra con mi enlace, pruébala 30 días gratis y te regalo un árbol para tu jardín.", [logro.titulo])
     : "", [logro])
 
   const compartirImagen = async () => {
     if (!logro) return
     setTrabajando(true)
     try {
-      const blob = await dibujarImagen(logro, enlace)
+      const blob = await dibujarImagen(logro, enlace, dibujoRef.current?.querySelector("svg") ?? null)
       if (!blob) return
       const archivo = new File([blob], "logro-kiri.png", { type: "image/png" })
       const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean }
@@ -141,8 +154,8 @@ export function LogroCompartible() {
                   animate={{ x: p.x, y: [0, p.y, p.y + 220], opacity: [1, 1, 0], rotate: p.r }}
                   transition={{ duration: 1.8, delay: p.d, ease: "easeOut" }} />
               ))}
-              <motion.span className="text-7xl" initial={{ scale: 0, rotate: -30 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 260, damping: 11 }}>
-                {logro.icono}
+              <motion.span ref={dibujoRef} className="block" initial={{ scale: 0, rotate: -30 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 260, damping: 11 }}>
+                <PremioKiri icono={logro.icono} className="h-24 w-24 drop-shadow-lg" />
               </motion.span>
             </div>
             <DialogTitle className="text-xl">{tr("¡Lo lograste!")} {logro.titulo}</DialogTitle>

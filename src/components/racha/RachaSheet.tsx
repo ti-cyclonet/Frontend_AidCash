@@ -1,39 +1,49 @@
 "use client"
 
 /**
- * Todo lo de la racha en un solo lugar: se abre al tocar la racha (arriba en
- * el Jardín, Misiones o el inicio). Racha actual y mejor, los últimos 7 días,
- * la próxima insignia y todas las insignias de racha (las que ya tienes y las
- * que faltan) y los capullos del árbol que la salvan si un día no entras.
+ * La racha tiene su propia pantalla (/racha): se llega tocando la racha arriba
+ * en el Jardín, Misiones o el inicio, y al cerrarla vuelve a donde estaba.
+ * Racha actual y mejor, los últimos 7 días, los capullos que la salvan, la
+ * próxima insignia, todas las insignias (al tocar una se ve en grande) y las
+ * 3 que se muestran en la tarjeta de Social.
  */
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
+import { usePathname, useRouter } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
-import { Check, Flame, Lock, Sparkles, Trophy, X } from "lucide-react"
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog"
+import { createPortal } from "react-dom"
+import { Check, Flame, IdCard, Lock, Plus, Sparkles, Trophy, X } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { BADGES } from "@/hooks/use-streaks"
+import { BADGES, type BadgeDefinition } from "@/hooks/use-streaks"
 import type { EstadoCapullos } from "@/lib/api-client"
+import { InsigniaKiri } from "@/components/iconos/InsigniaKiri"
+import { useToast } from "@/hooks/use-toast"
+import { vibrar } from "@/lib/nativo"
 import { CapulloIcono } from "./CapulloIcono"
 import { tr, localeFecha } from "@/lib/i18n"
 
 /** XP que suma cada día de racha al árbol (XP_POR_DIA_RACHA en el backend). */
 const XP_POR_DIA = 40
+const MAX_TARJETA = 3
 
 const INSIGNIAS_RACHA = BADGES.filter(b => b.minStreak > 0).sort((a, b) => a.minStreak - b.minStreak)
+const OTRAS_INSIGNIAS = BADGES.filter(b => b.minStreak === 0)
 
 function claveDia(d: Date): string {
   const dos = (n: number) => String(n).padStart(2, "0")
   return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`
 }
 
-// ─── Botón de la racha (abre la hoja) ─────────────────────────────────────────
+// ─── Botón de la racha (abre la pantalla de la racha) ─────────────────────────
 
-export function RachaChip({ dias, onClick, className }: { dias: number; onClick: () => void; className?: string }) {
+export function RachaChip({ dias, className }: { dias: number; className?: string }) {
   const reducir = useReducedMotion()
+  const router = useRouter()
+  const ruta = usePathname()
   return (
-    <motion.button type="button" onClick={onClick} whileTap={{ scale: 0.95 }} whileHover={{ y: -1 }}
+    <motion.button type="button" onClick={() => router.push(`/racha?volver=${encodeURIComponent(ruta ?? "/jardin")}`)}
+      whileTap={{ scale: 0.95 }} whileHover={{ y: -1 }}
       aria-label={tr("Ver tu racha")}
       className={cn("flex items-center justify-between sm:justify-start gap-2 bg-card border border-border rounded-2xl px-3 py-2 text-left hover:border-orange-400/60 transition-colors", className)}>
       <motion.span className="relative flex shrink-0"
@@ -49,19 +59,25 @@ export function RachaChip({ dias, onClick, className }: { dias: number; onClick:
   )
 }
 
-// ─── Hoja de la racha ─────────────────────────────────────────────────────────
+// ─── Pantalla de la racha ─────────────────────────────────────────────────────
 
-export function RachaSheet({ open, onOpenChange, dias, mejor, ultimoCheck, desbloqueadas, capullos }: {
-  open: boolean; onOpenChange: (v: boolean) => void
+export function RachaPantalla({ dias, mejor, ultimoCheck, desbloqueadas, capullos, enTarjeta, fechas, onTarjeta, onCerrar }: {
   dias: number; mejor: number; ultimoCheck: string | null; desbloqueadas: string[]
   capullos?: EstadoCapullos
+  enTarjeta: string[]; fechas: Record<string, string>
+  onTarjeta: (ids: string[]) => Promise<string | null>
+  onCerrar: () => void
 }) {
   const reducir = useReducedMotion()
-  const [abierta, setAbierta] = useState<string | null>(null)
+  const { toast } = useToast()
+  const [grande, setGrande] = useState<string | null>(null)
+  const [montado, setMontado] = useState(false)
+  useEffect(() => setMontado(true), [])
   const hoy = new Date()
   const hoyClave = claveDia(hoy)
   const ultimo = ultimoCheck ? ultimoCheck.slice(0, 10) : null
   const hoyCuenta = ultimo === hoyClave
+  const tope = Math.max(dias, mejor)
 
   // Últimos 7 días: encendidos los que caen dentro de la racha
   const finRacha = ultimo ? new Date(`${ultimo}T12:00:00`) : null
@@ -71,17 +87,54 @@ export function RachaSheet({ open, onOpenChange, dias, mejor, ultimoCheck, desbl
     return { d, encendido: dias > 0 && atras >= 0 && atras < dias, esHoy: i === 6 }
   })
 
-  const siguiente = INSIGNIAS_RACHA.find(b => !desbloqueadas.includes(b.id) && b.minStreak > dias) ?? INSIGNIAS_RACHA.find(b => b.minStreak > dias)
+  const tiene = (b: BadgeDefinition) => desbloqueadas.includes(b.id) || (b.minStreak > 0 && tope >= b.minStreak)
+  const siguiente = INSIGNIAS_RACHA.find(b => !tiene(b) && b.minStreak > dias) ?? INSIGNIAS_RACHA.find(b => b.minStreak > dias)
   const pct = siguiente ? Math.min(100, (dias / siguiente.minStreak) * 100) : 100
-  const ganadas = INSIGNIAS_RACHA.filter(b => desbloqueadas.includes(b.id) || dias >= b.minStreak).length
+  const ganadasRacha = INSIGNIAS_RACHA.filter(tiene).length
+  const ganadasOtras = OTRAS_INSIGNIAS.filter(tiene).length
+
+  const guardar = async (ids: string[], aviso: string) => {
+    const error = await onTarjeta(ids)
+    if (error) toast({ title: error, variant: "destructive" })
+    else { vibrar("toque"); toast({ title: aviso }) }
+  }
+  const ponerEnTarjeta = (id: string, quitar?: string) => {
+    if (enTarjeta.includes(id)) return guardar(enTarjeta.filter(x => x !== id), tr("Ya no se muestra en tu tarjeta"))
+    const lista = quitar ? enTarjeta.map(x => (x === quitar ? id : x)) : [...enTarjeta, id]
+    return guardar(lista.slice(0, MAX_TARJETA), tr("Lista: tus amigos la ven en tu tarjeta"))
+  }
+
+  // Función (no componente) para que la grilla no se vuelva a montar en cada cambio
+  const ficha = (b: BadgeDefinition, i: number, etiqueta: string) => {
+    const ok = tiene(b)
+    return (
+      <motion.button key={b.id} type="button" onClick={() => setGrande(b.id)}
+        initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.1 + i * 0.03, type: "spring", stiffness: 320, damping: 18 }}
+        whileTap={{ scale: 0.92 }} aria-label={b.nombre}
+        className={cn("relative flex flex-col items-center gap-1 rounded-2xl p-2 pt-2.5",
+          ok ? "bg-gradient-to-b from-amber-50 to-orange-50 dark:from-amber-500/10 dark:to-orange-500/5" : "bg-muted/50")}>
+        <InsigniaKiri id={b.id} bloqueada={!ok} className="h-14 w-14" />
+        <span className={cn("text-[10px] font-black leading-tight text-center", ok ? "text-orange-700 dark:text-orange-300" : "text-muted-foreground")}>{etiqueta}</span>
+        {enTarjeta.includes(b.id) && (
+          <span className="absolute -top-1 -left-1 h-4 w-4 rounded-full bg-sky-500 text-white flex items-center justify-center" title={tr("En tu tarjeta")}><IdCard className="h-2.5 w-2.5" /></span>
+        )}
+        <span className={cn("absolute -top-1 -right-1 h-4 w-4 rounded-full flex items-center justify-center",
+          ok ? "bg-emerald-500 text-white" : "bg-muted text-muted-foreground")}>
+          {ok ? <Check className="h-2.5 w-2.5" /> : <Lock className="h-2.5 w-2.5" />}
+        </span>
+      </motion.button>
+    )
+  }
+
+  const b = grande ? BADGES.find(x => x.id === grande) ?? null : null
 
   return (
-    <Dialog open={open} onOpenChange={v => { onOpenChange(v); if (!v) setAbierta(null) }}>
-      <DialogContent className="sm:max-w-md p-0 lg:p-0 gap-0 overflow-hidden max-h-[90vh] overflow-y-auto [&>button:last-child]:hidden">
+    <>
+      <div className="mx-auto w-full max-w-xl pb-10">
         {/* Encabezado con la llama */}
-        <div className="relative overflow-hidden px-6 pt-6 pb-5 text-white" style={{ background: "linear-gradient(160deg,#9a3412,#431407)" }}>
-          <button onClick={() => onOpenChange(false)} aria-label={tr("Cerrar")}
-            className="absolute right-3 top-3 z-10 h-8 w-8 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20">
+        <div className="relative overflow-hidden rounded-b-[32px] sm:rounded-[32px] px-6 pt-6 pb-5 text-white -mx-4 sm:mx-0" style={{ background: "linear-gradient(160deg,#9a3412,#431407)" }}>
+          <button onClick={onCerrar} aria-label={tr("Cerrar")}
+            className="absolute right-3 top-3 z-10 h-9 w-9 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20">
             <X className="h-4 w-4" />
           </button>
           {[0, 1, 2, 3, 4, 5].map(i => (
@@ -100,13 +153,13 @@ export function RachaSheet({ open, onOpenChange, dias, mejor, ultimoCheck, desbl
               </motion.span>
             </motion.div>
             <div className="min-w-0">
-              <DialogTitle className="text-4xl font-black leading-none text-white">
+              <h1 className="text-4xl font-black leading-none text-white">
                 <motion.span key={dias} initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="inline-block">{dias}</motion.span>
                 <span className="ml-2 text-lg font-bold text-white/80">{dias === 1 ? tr("día") : tr("días")}</span>
-              </DialogTitle>
-              <DialogDescription className="mt-1 text-sm text-white/75">
+              </h1>
+              <p className="mt-1 text-sm text-white/75">
                 {dias === 0 ? tr("Entra hoy y arranca una racha nueva") : hoyCuenta ? tr("Hoy ya cuenta. ¡Vuelve mañana!") : tr("Entra hoy para no perderla")}
-              </DialogDescription>
+              </p>
               <p className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-bold">
                 <Trophy className="h-3 w-3 text-amber-300" />{tr("Tu mejor racha: {0}", [mejor === 1 ? tr("1 día") : tr("{0} días", [mejor])])}
               </p>
@@ -131,15 +184,15 @@ export function RachaSheet({ open, onOpenChange, dias, mejor, ultimoCheck, desbl
           </div>
         </div>
 
-        <div className="px-5 py-5 space-y-5">
-          {capullos && <SeccionCapullos c={capullos} cerrar={() => onOpenChange(false)} />}
+        <div className="py-5 space-y-5">
+          {capullos && <SeccionCapullos c={capullos} cerrar={onCerrar} />}
 
           {/* Próxima insignia */}
           {siguiente && (
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
-              className="rounded-2xl bg-orange-500/10 p-4">
+            <motion.button type="button" onClick={() => setGrande(siguiente.id)} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
+              className="w-full text-left rounded-2xl bg-orange-500/10 p-4">
               <div className="flex items-center gap-3">
-                <span className="h-12 w-12 shrink-0 rounded-2xl bg-background/70 flex items-center justify-center text-2xl grayscale-[40%]">{siguiente.icono}</span>
+                <InsigniaKiri id={siguiente.id} bloqueada className="h-14 w-14 shrink-0" />
                 <div className="min-w-0 flex-1">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-orange-700 dark:text-orange-300">{tr("Próxima insignia")}</p>
                   <p className="text-sm font-black truncate">{siguiente.nombre}</p>
@@ -152,55 +205,51 @@ export function RachaSheet({ open, onOpenChange, dias, mejor, ultimoCheck, desbl
                 <motion.div className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500"
                   initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 1, delay: 0.3, ease: [0.22, 1, 0.36, 1] }} />
               </div>
-            </motion.div>
+            </motion.button>
           )}
 
-          {/* Todas las insignias de racha */}
-          <div>
-            <div className="flex items-baseline justify-between mb-2.5">
-              <p className="text-sm font-bold">{tr("Insignias de racha")}</p>
-              <p className="text-xs font-bold text-orange-600 dark:text-orange-400">{tr("{0} de {1}", [ganadas, INSIGNIAS_RACHA.length])}</p>
-            </div>
-            <div className="grid grid-cols-4 gap-2">
-              {INSIGNIAS_RACHA.map((b, i) => {
-                const tiene = desbloqueadas.includes(b.id) || dias >= b.minStreak
-                return (
-                  <motion.button key={b.id} type="button" onClick={() => setAbierta(abierta === b.id ? null : b.id)}
-                    initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.15 + i * 0.03, type: "spring", stiffness: 320, damping: 18 }}
-                    whileTap={{ scale: 0.92 }}
-                    className={cn("relative flex flex-col items-center gap-1 rounded-2xl p-2 pt-2.5 transition-colors",
-                      abierta === b.id ? "ring-2 ring-orange-400" : "",
-                      tiene ? "bg-gradient-to-b from-amber-100 to-orange-100 dark:from-amber-500/20 dark:to-orange-500/10" : "bg-muted/50")}>
-                    <span className={cn("text-2xl leading-none", !tiene && "grayscale opacity-40")}>{b.icono}</span>
-                    <span className={cn("text-[10px] font-black", tiene ? "text-orange-700 dark:text-orange-300" : "text-muted-foreground")}>{tr("{0} d", [b.minStreak])}</span>
-                    <span className={cn("absolute -top-1 -right-1 h-4 w-4 rounded-full flex items-center justify-center",
-                      tiene ? "bg-emerald-500 text-white" : "bg-muted text-muted-foreground")}>
-                      {tiene ? <Check className="h-2.5 w-2.5" /> : <Lock className="h-2.5 w-2.5" />}
-                    </span>
-                  </motion.button>
+          {/* Las 3 de la tarjeta de Social */}
+          <div className="rounded-2xl border border-sky-500/25 bg-sky-500/5 p-4">
+            <p className="text-sm font-bold flex items-center gap-1.5"><IdCard className="h-4 w-4 text-sky-600 dark:text-sky-400" />{tr("Tu tarjeta en Social")}</p>
+            <p className="text-xs text-muted-foreground mt-0.5">{tr("Elige hasta 3 insignias para que tus amigos las vean. Toca una insignia ganada para ponerla o cambiarla.")}</p>
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {Array.from({ length: MAX_TARJETA }, (_, i) => {
+                const id = enTarjeta[i]
+                const def = id ? BADGES.find(x => x.id === id) : undefined
+                return def ? (
+                  <button key={id} type="button" onClick={() => setGrande(id)} className="flex flex-col items-center gap-1 rounded-2xl bg-background/70 p-2">
+                    <InsigniaKiri id={id} className="h-14 w-14" />
+                    <span className="text-[10px] font-bold text-center leading-tight line-clamp-2">{def.nombre}</span>
+                  </button>
+                ) : (
+                  <div key={`vacio-${i}`} className="flex flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-sky-500/25 p-2 min-h-[92px] text-sky-600/60 dark:text-sky-400/60">
+                    <Plus className="h-5 w-5" /><span className="text-[10px] font-bold">{tr("Libre")}</span>
+                  </div>
                 )
               })}
             </div>
-            <AnimatePresence initial={false}>
-              {abierta && (() => {
-                const b = INSIGNIAS_RACHA.find(x => x.id === abierta)!
-                const tiene = desbloqueadas.includes(b.id) || dias >= b.minStreak
-                return (
-                  <motion.div key={abierta} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-                    <div className="mt-2.5 flex items-center gap-3 rounded-2xl bg-muted/50 p-3">
-                      <span className="text-3xl">{b.icono}</span>
-                      <div className="min-w-0">
-                        <p className="text-sm font-black">{b.nombre}</p>
-                        <p className="text-xs text-muted-foreground">{b.getDescripcion("mensual")}</p>
-                        <p className={cn("text-[11px] font-bold mt-0.5", tiene ? "text-emerald-600 dark:text-emerald-400" : "text-orange-600 dark:text-orange-400")}>
-                          {tiene ? tr("¡Ya es tuya! +50 XP para tu árbol") : tr("Se gana con {0} días seguidos", [b.minStreak])}
-                        </p>
-                      </div>
-                    </div>
-                  </motion.div>
-                )
-              })()}
-            </AnimatePresence>
+          </div>
+
+          {/* Insignias de racha */}
+          <div>
+            <div className="flex items-baseline justify-between mb-2.5">
+              <p className="text-sm font-bold">{tr("Insignias de racha")}</p>
+              <p className="text-xs font-bold text-orange-600 dark:text-orange-400">{tr("{0} de {1}", [ganadasRacha, INSIGNIAS_RACHA.length])}</p>
+            </div>
+            <div className="grid grid-cols-4 gap-2">
+              {INSIGNIAS_RACHA.map((x, i) => ficha(x, i, tr("{0} d", [x.minStreak])))}
+            </div>
+          </div>
+
+          {/* Otras insignias: logros, PRO e invitar amigos */}
+          <div>
+            <div className="flex items-baseline justify-between mb-2.5">
+              <p className="text-sm font-bold">{tr("Más insignias")}</p>
+              <p className="text-xs font-bold text-orange-600 dark:text-orange-400">{tr("{0} de {1}", [ganadasOtras, OTRAS_INSIGNIAS.length])}</p>
+            </div>
+            <div className="grid grid-cols-4 gap-2">
+              {OTRAS_INSIGNIAS.map((x, i) => ficha(x, i, x.pro ? "PRO" : x.nombre))}
+            </div>
           </div>
 
           {/* Cómo funciona */}
@@ -213,8 +262,73 @@ export function RachaSheet({ open, onOpenChange, dias, mejor, ultimoCheck, desbl
             </ul>
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      </div>
+
+      {/* Insignia en grande */}
+      {montado && createPortal(<AnimatePresence>
+        {b && (() => {
+          const ok = tiene(b)
+          const puesta = enTarjeta.includes(b.id)
+          const llena = enTarjeta.length >= MAX_TARJETA
+          const fecha = fechas[b.id]
+          return (
+            <motion.div key="grande" className="fixed inset-0 z-[80] flex flex-col items-center justify-center overflow-hidden bg-black/75 px-6"
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setGrande(null)}>
+              {ok && !reducir && (
+                <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+                <motion.div className="absolute left-1/2 top-[38%] h-[120vmax] w-[120vmax] -translate-x-1/2 -translate-y-1/2"
+                  style={{ background: "repeating-conic-gradient(from 0deg, rgba(253,224,140,0.22) 0deg 8deg, transparent 8deg 22deg)", maskImage: "radial-gradient(circle, black 0%, transparent 40%)", WebkitMaskImage: "radial-gradient(circle, black 0%, transparent 40%)" }}
+                  initial={{ opacity: 0 }} animate={{ opacity: 1, rotate: 360 }} transition={{ opacity: { duration: 0.5 }, rotate: { duration: 40, repeat: Infinity, ease: "linear" } }} />
+                </div>
+              )}
+              <button onClick={() => setGrande(null)} aria-label={tr("Cerrar")} className="absolute right-4 top-4 h-10 w-10 rounded-full bg-white/10 text-white flex items-center justify-center"><X className="h-5 w-5" /></button>
+              <motion.div className="relative" onClick={e => e.stopPropagation()}
+                initial={{ scale: 0.3, rotate: -14, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} exit={{ scale: 0.5, opacity: 0 }}
+                transition={{ type: "spring", stiffness: 220, damping: 16 }}>
+                <motion.div animate={ok && !reducir ? { y: [0, -8, 0] } : undefined} transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}>
+                  <InsigniaKiri id={b.id} bloqueada={!ok} animada className="h-60 w-60 drop-shadow-2xl" />
+                </motion.div>
+              </motion.div>
+              <motion.div className="relative mt-4 w-full max-w-sm text-center text-white" onClick={e => e.stopPropagation()}
+                initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ delay: 0.15 }}>
+                <p className="text-2xl font-black">{b.nombre}</p>
+                <p className="mt-1 text-sm text-white/75">{b.getDescripcion("mensual")}</p>
+                <p className={cn("mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-bold", ok ? "bg-emerald-500/20 text-emerald-200" : "bg-white/10 text-white/80")}>
+                  {ok ? <Check className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                  {ok
+                    ? (fecha ? tr("Ganada el {0}", [new Date(fecha).toLocaleDateString(localeFecha(), { day: "numeric", month: "long", year: "numeric" })]) : tr("Ya es tuya"))
+                    : b.getCondicion("mensual")}
+                </p>
+                {ok && (
+                  <div className="mt-5 space-y-2">
+                    {(puesta || !llena) ? (
+                      <button onClick={() => ponerEnTarjeta(b.id)}
+                        className={cn("w-full rounded-2xl px-4 py-3 text-sm font-black flex items-center justify-center gap-2",
+                          puesta ? "bg-white/10 text-white" : "bg-sky-500 text-white")}>
+                        <IdCard className="h-4 w-4" />{puesta ? tr("Quitar de mi tarjeta") : tr("Mostrar en mi tarjeta de Social")}
+                      </button>
+                    ) : (
+                      <>
+                        <p className="text-[12px] text-white/70">{tr("Tu tarjeta ya tiene 3. Toca cuál quieres cambiar por esta:")}</p>
+                        <div className="grid grid-cols-3 gap-2">
+                          {enTarjeta.map(id => (
+                            <button key={id} onClick={() => ponerEnTarjeta(b.id, id)} className="flex flex-col items-center gap-1 rounded-2xl bg-white/10 p-2 hover:bg-white/20">
+                              <InsigniaKiri id={id} className="h-12 w-12" />
+                              <span className="text-[10px] font-bold leading-tight line-clamp-2">{BADGES.find(x => x.id === id)?.nombre}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+                {!ok && b.pro && <Link href="/mi-plan" className="mt-4 inline-block text-sm font-bold text-amber-300 underline underline-offset-2">{tr("Ver KIRI PRO")}</Link>}
+              </motion.div>
+            </motion.div>
+          )
+        })()}
+      </AnimatePresence>, document.body)}
+    </>
   )
 }
 

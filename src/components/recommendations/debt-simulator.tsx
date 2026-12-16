@@ -375,7 +375,7 @@ function ScenarioImpactPanel({ data, formatAmount, periodLabel, productName }: {
         <Card className="border border-destructive/30 bg-destructive/10 rounded-2xl shadow-none">
           <CardContent className="p-3 flex gap-2 items-start">
             <AlertTriangle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
-            <p className="text-xs text-destructive font-bold">{tr("⚠ Esta compra haría que tus obligaciones superen tu ingreso. No es viable.")}</p>
+            <p className="text-xs text-destructive font-bold">{tr("Esta compra haría que tus obligaciones superen tu ingreso. No es viable.")}</p>
           </CardContent>
         </Card>
       )}
@@ -496,7 +496,7 @@ function ScenarioImpactPanel({ data, formatAmount, periodLabel, productName }: {
         </CardContent>
       </Card>
 
-      <p className="text-[10px] text-muted-foreground text-center italic">{tr("⚡ Esto es solo una simulación. Nada se guarda hasta que pulses \"Aceptar escenario\".")}</p>
+      <p className="text-[10px] text-muted-foreground text-center italic">{tr("Esto es solo una simulación. Nada se guarda hasta que pulses \"Aceptar escenario\".")}</p>
     </div>
   )
 }

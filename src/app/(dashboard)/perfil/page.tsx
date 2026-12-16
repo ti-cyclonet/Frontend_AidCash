@@ -255,8 +255,8 @@ export default function PerfilPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="es">{tr("🇨🇴 Español")}</SelectItem>
-                  <SelectItem value="en">{tr("🇺🇸 English")}</SelectItem>
+                  <SelectItem value="es">Español</SelectItem>
+                  <SelectItem value="en">English</SelectItem>
                 </SelectContent>
               </Select>
             </div>

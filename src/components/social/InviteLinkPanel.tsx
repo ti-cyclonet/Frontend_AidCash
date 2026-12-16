@@ -19,8 +19,8 @@ const ROLE_TEXTO: Record<ConnectionRole, string> = { FRIEND: "amigo", FAMILY: "f
 
 /** Mensaje de invitación ya escrito, con lo que gana quien llega con el enlace. */
 export function mensajeInvitacion(rol: string | null = "amigo"): string {
-  if (rol === null) return tr("¡Únete a Kiri Finance! Organizo mi plata, ahorro y cuido mi jardín financiero ahí 🌱 Entra con mi enlace: la pruebas 30 días gratis y te regalo el árbol Cerezo.")
-  return tr("¡Únete a Kiri Finance! Organizo mi plata, ahorro y cuido mi jardín financiero ahí 🌱 Entra con mi enlace: la pruebas 30 días gratis, te regalo el árbol Cerezo y quedamos conectados como {0}.", [rol])
+  if (rol === null) return tr("¡Únete a Kiri Finance! Organizo mi plata, ahorro y cuido mi jardín financiero ahí. Entra con mi enlace: la pruebas 30 días gratis y te regalo el árbol Cerezo.")
+  return tr("¡Únete a Kiri Finance! Organizo mi plata, ahorro y cuido mi jardín financiero ahí. Entra con mi enlace: la pruebas 30 días gratis, te regalo el árbol Cerezo y quedamos conectados como {0}.", [rol])
 }
 
 /** Logo de WhatsApp (lucide no lo trae). */
@@ -181,7 +181,7 @@ export function InviteLinkModal({ open, onClose }: { open: boolean; onClose: () 
     <Dialog open={open} onOpenChange={v => { if (!v) onClose() }}>
       <DialogContent className="sm:max-w-md [&>*]:min-w-0 overflow-x-hidden">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">{tr("💌 Invita a alguien a Kiri")}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">{tr("Invita a alguien a Kiri")}</DialogTitle>
           <DialogDescription>{tr("Compártele tu enlace: le regalas el árbol Cerezo y los dos ganan cuando empiece a usar Kiri.")}</DialogDescription>
         </DialogHeader>
         <InviteLinkPanel />

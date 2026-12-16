@@ -10,6 +10,7 @@ import { Eye, EyeOff, AlertCircle, Sprout, Mail, CheckCircle2 } from "lucide-rea
 import Link from "next/link"
 import { useAuth } from "@/lib/auth-context"
 import { tr } from "@/lib/i18n"
+import { IconoEmoji } from "@/components/iconos/IconoKiri"
 
 export default function LoginPage() {
   const { signIn } = useAuth()
@@ -75,7 +76,7 @@ export default function LoginPage() {
         </div>
         <div className="flex gap-2 mt-4">
           {["🌱", "🌿", "🌳"].map((e, i) => (
-            <span key={i} className="text-3xl animate-bounce-slow" style={{ animationDelay: `${i * 200}ms` }}>{e}</span>
+            <span key={i} className="animate-bounce-slow" style={{ animationDelay: `${i * 200}ms` }}><IconoEmoji e={e} className="h-8 w-8 text-emerald-300" sinColor /></span>
           ))}
         </div>
       </div>

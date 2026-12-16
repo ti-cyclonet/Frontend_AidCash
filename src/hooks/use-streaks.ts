@@ -12,7 +12,6 @@ export interface BadgeDefinition {
   id: string
   nombre: string
   getDescripcion: (freq: IncomeFrequency) => string
-  icono: string
   getCondicion: (freq: IncomeFrequency) => string
   minStreak: number
   /** Exclusiva de KIRI PRO (la otorga el backend: ver lib/planes.ts) */
@@ -31,7 +30,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'primer_periodo',
     nombre: tr("Primer Paso"),
     getDescripcion: () => tr("Usaste Kiri hoy — tu racha empezó."),
-    icono: '🌱',
     getCondicion: () => tr("1 día en racha"),
     minStreak: 1,
   },
@@ -39,7 +37,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'dos_periodos',
     nombre: tr("Vas Bien"),
     getDescripcion: () => tr("3 días seguidos usando Kiri."),
-    icono: '🌿',
     getCondicion: () => tr("3 días en racha"),
     minStreak: 3,
   },
@@ -47,7 +44,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'racha_5',
     nombre: tr("Calentando Motores"),
     getDescripcion: () => tr("5 días seguidos: ya le estás cogiendo el ritmo."),
-    icono: '🔥',
     getCondicion: () => tr("5 días en racha"),
     minStreak: 5,
   },
@@ -55,7 +51,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'tres_periodos',
     nombre: tr("Racha de una Semana"),
     getDescripcion: () => tr("7 días consecutivos con tus finanzas en orden."),
-    icono: '🌻',
     getCondicion: () => tr("7 días en racha"),
     minStreak: 7,
   },
@@ -63,7 +58,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'racha_10',
     nombre: tr("Diez de Diez"),
     getDescripcion: () => tr("10 días sin fallarle a tu plata."),
-    icono: '✨',
     getCondicion: () => tr("10 días en racha"),
     minStreak: 10,
   },
@@ -71,7 +65,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'cuatro_periodos',
     nombre: tr("Hábito Formado"),
     getDescripcion: () => tr("14 días sin romper la racha."),
-    icono: '🌳',
     getCondicion: () => tr("14 días en racha"),
     minStreak: 14,
   },
@@ -79,7 +72,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'racha_21',
     nombre: tr("Hábito de Hierro"),
     getDescripcion: () => tr("21 días: dicen que así se forma un hábito."),
-    icono: '💪',
     getCondicion: () => tr("21 días en racha"),
     minStreak: 21,
   },
@@ -87,7 +79,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'seis_periodos',
     nombre: tr("Disciplina de Acero"),
     getDescripcion: () => tr("30 días seguidos. Tu jardín florece."),
-    icono: '🏆',
     getCondicion: () => tr("30 días en racha"),
     minStreak: 30,
   },
@@ -95,7 +86,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'racha_50',
     nombre: tr("Medio Centenar"),
     getDescripcion: () => tr("50 días seguidos. Ya es parte de tu vida."),
-    icono: '🌟',
     getCondicion: () => tr("50 días en racha"),
     minStreak: 50,
   },
@@ -103,7 +93,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'racha_60',
     nombre: tr("Dos Meses Firmes"),
     getDescripcion: () => tr("60 días: dos meses cuidando cada peso."),
-    icono: '🌙',
     getCondicion: () => tr("60 días en racha"),
     minStreak: 60,
   },
@@ -111,7 +100,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'doce_periodos',
     nombre: tr("Leyenda Financiera"),
     getDescripcion: () => tr("100 días. Eres un ejemplo."),
-    icono: '👑',
     getCondicion: () => tr("100 días en racha"),
     minStreak: 100,
   },
@@ -119,7 +107,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'racha_150',
     nombre: tr("Imparable"),
     getDescripcion: () => tr("150 días. Nada te frena."),
-    icono: '🚀',
     getCondicion: () => tr("150 días en racha"),
     minStreak: 150,
   },
@@ -127,7 +114,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'racha_200',
     nombre: tr("Raíces Profundas"),
     getDescripcion: () => tr("200 días. Tu árbol tiene raíces de verdad."),
-    icono: '🌲',
     getCondicion: () => tr("200 días en racha"),
     minStreak: 200,
   },
@@ -135,7 +121,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'racha_365',
     nombre: tr("Un Año Contigo"),
     getDescripcion: () => tr("365 días seguidos. Un año entero cuidando tu plata."),
-    icono: '🏅',
     getCondicion: () => tr("365 días en racha"),
     minStreak: 365,
   },
@@ -143,7 +128,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'fin_semana_sin_gastos',
     nombre: tr("Fin de Semana Zen"),
     getDescripcion: () => tr("Un fin de semana sin gastos hormiga."),
-    icono: '🧘',
     getCondicion: () => tr("Registrar un fin de semana sin gastos extra"),
     minStreak: 0,
   },
@@ -151,7 +135,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'ahorro_completo',
     nombre: tr("Autopagarme Primero"),
     getDescripcion: () => tr("Registraste el ahorro sugerido completo."),
-    icono: '💰',
     getCondicion: () => tr("Ahorrar el monto sugerido del periodo"),
     minStreak: 0,
   },
@@ -160,7 +143,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'pro_jardin_dorado',
     nombre: tr("Jardín Dorado"),
     getDescripcion: () => tr("Eres KIRI PRO: tu jardín brilla en dorado."),
-    icono: '🌟',
     getCondicion: () => tr("Tener KIRI PRO"),
     minStreak: 0,
     pro: true,
@@ -169,7 +151,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'pro_hogar_equipo',
     nombre: tr("Hogar en Equipo"),
     getDescripcion: () => tr("Crearon su primer presupuesto del hogar en pareja."),
-    icono: '💞',
     getCondicion: () => tr("Con KIRI PRO, crear una categoría del hogar"),
     minStreak: 0,
     pro: true,
@@ -178,7 +159,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'pro_estratega',
     nombre: tr("Estratega"),
     getDescripcion: () => tr("Guardaste tu primer escenario de proyección."),
-    icono: '♟️',
     getCondicion: () => tr("Con KIRI PRO, guardar un escenario de Kiri Coach"),
     minStreak: 0,
     pro: true,
@@ -188,7 +168,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'ref_primer_brote',
     nombre: tr("Primer brote"),
     getDescripcion: () => tr("Tu primer amigo ya usa Kiri con tu enlace."),
-    icono: '🌱',
     getCondicion: () => tr("1 amigo invitado que use Kiri"),
     minStreak: 0,
   },
@@ -196,7 +175,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'ref_jardinero_social',
     nombre: tr("Jardinero social"),
     getDescripcion: () => tr("5 amigos usan Kiri gracias a ti."),
-    icono: '🌳',
     getCondicion: () => tr("5 amigos invitados que usen Kiri"),
     minStreak: 0,
   },
@@ -204,7 +182,6 @@ export const BADGES: BadgeDefinition[] = [
     id: 'ref_embajador',
     nombre: tr("Embajador Kiri"),
     getDescripcion: () => tr("10 amigos usan Kiri gracias a ti."),
-    icono: '👑',
     getCondicion: () => tr("10 amigos invitados que usen Kiri (2 con plan)"),
     minStreak: 0,
   },
@@ -217,6 +194,10 @@ export interface StreakData {
   streakMejor: number
   ultimoCheck: string | null
   badgesDesbloqueados: string[]
+  /** Insignias que muestra en su tarjeta de Social (máximo 3, en orden) */
+  enTarjeta: string[]
+  /** Cuándo ganó cada insignia (las que están guardadas) */
+  fechasInsignias: Record<string, string>
   xpFromMissions: number
   xpFromWatering: number
   /** XP del minijuego del árbol (frutos, sacudida, riego) */
@@ -240,6 +221,11 @@ function aDatos(result: NonNullable<EstadoServidor>): StreakData {
     streakMejor: result.streak.mejor,
     ultimoCheck: result.streak.ultimoCheck,
     badgesDesbloqueados: (result.badges ?? []).map((b: Record<string, unknown>) => b.badgeId as string),
+    enTarjeta: (result.badges ?? [])
+      .filter((b: Record<string, unknown>) => typeof b.enTarjeta === "number")
+      .sort((a: Record<string, unknown>, b: Record<string, unknown>) => (a.enTarjeta as number) - (b.enTarjeta as number))
+      .map((b: Record<string, unknown>) => b.badgeId as string),
+    fechasInsignias: Object.fromEntries((result.badges ?? []).map((b: Record<string, unknown>) => [b.badgeId as string, b.unlockedAt as string])),
     xpFromMissions: result.xpFromMissions ?? 0,
     xpFromWatering: result.xpFromWatering ?? 0,
     xpFromJardin: result.xpFromJardin ?? 0,
@@ -267,6 +253,8 @@ export function useStreaks(incomeFrequency: IncomeFrequency = 'mensual') {
     streakMejor: 0,
     ultimoCheck: null,
     badgesDesbloqueados: [],
+    enTarjeta: [],
+    fechasInsignias: {},
     xpFromMissions: 0,
     xpFromWatering: 0,
     xpFromJardin: 0,
@@ -329,8 +317,19 @@ export function useStreaks(incomeFrequency: IncomeFrequency = 'mensual') {
     }))
   }, [userId, data.badgesDesbloqueados])
 
+  // ── Insignias de la tarjeta de Social (hasta 3) ──────────────────────────
+  const guardarTarjeta = useCallback(async (ids: string[]) => {
+    const antes = data.enTarjeta
+    setData(prev => ({ ...prev, enTarjeta: ids }))
+    const { error } = await gamificationApi.insigniasTarjeta(ids)
+    if (error) { setData(prev => ({ ...prev, enTarjeta: antes })); return error }
+    if (cacheRacha && cacheRacha.userId === userId) cacheRacha = { userId, data: { ...cacheRacha.data, enTarjeta: ids } }
+    return null
+  }, [data.enTarjeta, userId])
+
   return {
     ...data,
+    guardarTarjeta,
     periodDays,
     incomeFrequency,
     breakStreak,

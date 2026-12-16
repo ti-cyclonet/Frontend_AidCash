@@ -30,6 +30,7 @@ import { diasDeQuincenas, ingresoDeQuincena, quincenasDistintas } from "@/lib/in
 import { calcularDistribucionReal, getDisplayAmount } from "@/lib/distribucion-billetera"
 import { tr } from "@/lib/i18n"
 import { toast } from "@/hooks/use-toast"
+import { IconoEmoji } from "@/components/iconos/IconoKiri"
 
 // ─── Animated Amount ──────────────────────────────────────────────────────────
 
@@ -157,7 +158,7 @@ export function BilleteraTab() {
   const distintas = quincenasDistintas(perfilIngreso)
   // Monto sugerido al registrar el sueldo: lo de ESTA quincena (o el mes). Con ingresos variables no hay sugerido.
   const sugeridoSueldo = variable ? 0 : ingresoPeriodo
-  const { debts, fixedExpenses, extraIncomes, markPaid, markFixedPaid, refetch } = useFinanceData()
+  const { debts, fixedExpenses, extraIncomes, markPaid, markFixedPaid, refetch, loading: cargandoFinanzas } = useFinanceData()
   const [wallet, setWallet] = useState<WalletState>({ cashBalance: 0, ahorro: 0, obligaciones: 0, libre: 0, endeudamiento: 0 })
   const [incomeOpen, setIncomeOpen] = useState(false)
   const [editIncomeOpen, setEditIncomeOpen] = useState(false)
@@ -421,7 +422,7 @@ export function BilleteraTab() {
 
       {/* ═══ BOLSILLOS PRESUPUESTO ═══ */}
       <div className="flex items-center justify-between">
-        <h2 className="text-base font-bold flex items-center gap-2">{tr("Gestión inteligente 💰")}</h2>
+        <h2 className="text-base font-bold flex items-center gap-2">{tr("Gestión inteligente")}</h2>
       </div>
       <div className="grid grid-cols-2 gap-3">
         {POCKETS.map(pocket => <PocketCard key={pocket.key} pocket={pocket} amount={pocketValues[pocket.key]} pct={pocketPcts[pocket.key]} formatAmount={formatAmount} />)}
@@ -436,9 +437,7 @@ export function BilleteraTab() {
       )}>
         <CardContent className="p-4 space-y-2">
           <div className="flex items-start gap-3">
-            <span className="text-2xl shrink-0">
-              {realAllocation.isOverloaded ? "🚨" : realAllocation.isTight ? "⚠️" : total <= 0 && displayObligationsTotal > 0 ? "💡" : "🌱"}
-            </span>
+            <IconoEmoji e={realAllocation.isOverloaded ? "🚨" : realAllocation.isTight ? "⚠️" : total <= 0 && displayObligationsTotal > 0 ? "💡" : "🌱"} className="h-6 w-6 mt-0.5" />
             <div className="flex-1">
               <p className={cn("font-bold text-sm",
                 realAllocation.isOverloaded ? "text-red-700 dark:text-red-300"
@@ -452,7 +451,7 @@ export function BilleteraTab() {
                     : total <= 0 && displayObligationsTotal > 0
                       ? tr("Registra tu ingreso para distribuir tu presupuesto")
                       : total > 0 && displayObligationsTotal === 0
-                        ? tr("¡Todas tus obligaciones están al día! 🎉")
+                        ? tr("¡Todas tus obligaciones están al día!")
                         : tr("¡Tu presupuesto está equilibrado!")
                 }
               </p>
@@ -476,7 +475,7 @@ export function BilleteraTab() {
       </Card>
 
       {/* ═══ PLAN SEMANAL: cuánto gastar cada semana hasta el próximo cobro ═══ */}
-      <PlanSemanalCard obligaciones={displayObligationsTotal} saldo={total} formatAmount={formatAmount} />
+      <PlanSemanalCard listo={!cargandoFinanzas} obligaciones={displayObligationsTotal} saldo={total} formatAmount={formatAmount} />
 
       {/* ═══ MODAL REGISTRAR INGRESO ═══ */}
       <Dialog open={incomeOpen} onOpenChange={v => { setIncomeOpen(v); if (!v) resetAvance() }}>
@@ -664,8 +663,8 @@ function PocketCard({ pocket, amount, pct, formatAmount }: { pocket: typeof POCK
   return (
     <Card className={cn("border-none rounded-2xl overflow-hidden shadow-sm", pocket.bg)}>
       <CardContent className="p-3.5 space-y-1.5 relative min-h-[130px]">
-        <div className="absolute top-2 right-2 text-xl opacity-70 pointer-events-none">{pocket.illustration}</div>
-        <h3 className="font-bold text-xs">{pocket.title} {pocket.emoji}</h3>
+        <div className="absolute top-2 right-2 opacity-70 pointer-events-none"><IconoEmoji e={pocket.illustration} className="h-5 w-5" /></div>
+        <h3 className="font-bold text-xs flex items-center gap-1">{pocket.title} <IconoEmoji e={pocket.emoji} className="h-3.5 w-3.5" /></h3>
         <AnimatedAmount value={amount} formatAmount={formatAmount} className="text-lg font-black block" />
         <div className="flex items-center justify-between">
           <span className={cn("text-[9px] font-bold px-1.5 py-0.5 rounded-full", pocket.badgeBg)}>{pct}%</span>

@@ -15,6 +15,7 @@ import { AccesoPlan } from "@/components/plan/AccesoPlan"
 import { LogroCompartible } from "@/components/referidos/CompartirLogro"
 import { CofreRegaloBienvenida } from "@/components/jardin/CofreRegaloBienvenida"
 import { RachaDiaria } from "@/components/providers/RachaDiaria"
+import { AvisoMonedas } from "@/components/providers/AvisoMonedas"
 
 export default function DashboardLayout({
   children,
@@ -56,6 +57,7 @@ export default function DashboardLayout({
       <LogroCompartible />
       <CofreRegaloBienvenida />
       <RachaDiaria />
+      <AvisoMonedas />
     </div>
   )
 }

@@ -9,25 +9,12 @@ import { Info, TrendingDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import Link from "next/link"
 import { tr } from "@/lib/i18n"
+import { iconoDeGasto } from "@/components/iconos/IconoKiri"
 
 // Colores para las barras (degradado por posición)
 const BAR_COLORS = ["#ef4444", "#f97316", "#f59e0b", "#3b82f6", "#6366f1"]
 
-// Emojis por tipo de gasto detectado
-function getItemEmoji(nombre: string): string {
-  const lower = nombre.toLowerCase()
-  if (lower.includes("hamburguesa") || lower.includes("comida") || lower.includes("almuerzo")) return "🍔"
-  if (lower.includes("mercado") || lower.includes("supermercado")) return "🛒"
-  if (lower.includes("café") || lower.includes("cafe") || lower.includes("starbucks")) return "☕"
-  if (lower.includes("rappi") || lower.includes("domicilio") || lower.includes("uber eats")) return "🛵"
-  if (lower.includes("cine") || lower.includes("netflix")) return "🎬"
-  if (lower.includes("uber") || lower.includes("taxi") || lower.includes("didi")) return "🚕"
-  if (lower.includes("cerveza") || lower.includes("bar") || lower.includes("trago")) return "🍺"
-  if (lower.includes("gas") || lower.includes("tanqueo")) return "⛽"
-  if (lower.includes("ropa") || lower.includes("zapatos")) return "👕"
-  if (lower.includes("gym") || lower.includes("gimnasio")) return "💪"
-  return "💸"
-}
+
 
 /**
  * Sección "Top Mayores Consumos" para la vista general de presupuesto.
@@ -103,7 +90,7 @@ export function TopConsumosSection() {
             return (
               <div key={item.nombre} className="flex items-center gap-3">
                 {/* Emoji */}
-                <span className="text-base w-6 text-center shrink-0">{getItemEmoji(item.nombre)}</span>
+                {(() => { const I = iconoDeGasto(item.nombre); return <I className="h-4 w-4 w-6 shrink-0 text-muted-foreground" /> })()}
 
                 {/* Nombre */}
                 <span className="text-xs font-medium w-[120px] truncate shrink-0">

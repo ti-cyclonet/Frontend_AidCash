@@ -35,6 +35,7 @@ import { SavingsSimulator } from "@/components/recommendations/savings-simulator
 import type { SharedPocket } from "@/lib/types"
 import { tr } from "@/lib/i18n"
 import { celebrarLogro } from "@/components/referidos/CompartirLogro"
+import { IconoEmoji } from "@/components/iconos/IconoKiri"
 
 // ─── Tipos de bolsillos ───────────────────────────────────────────────────────
 type PocketIcon = "piggybank" | "plane" | "home" | "education" | "car" | "health" | "star" | "wallet"
@@ -420,13 +421,13 @@ function AhorroContent() {
       // bolsillo, sin ningún festejo en el momento real en que pasó.
       if (updatedPocket.meta > 0 && txPocket.acumulado < txPocket.meta && updatedPocket.acumulado >= updatedPocket.meta) {
         setCelebration({
-          icon: "🎉",
+          icon: "meta",
           title: tr("¡Alcanzaste tu meta de \"{0}\"!", [updatedPocket.nombre]),
           subtitle: tr("Ahorraste {0}. ¡Bien hecho!", [formatAmount(updatedPocket.meta)]),
         })
         // Después del festejo: compartir el logro e invitar a un amigo
         window.setTimeout(() => celebrarLogro({
-          clave: `meta_${updatedPocket.id}`, icono: "🎯",
+          clave: `meta_${updatedPocket.id}`, icono: "meta",
           titulo: tr("Cumplí mi meta de ahorro: {0}", [updatedPocket.nombre]),
           detalle: tr("Ahorrando poco a poco con Kiri, lo logré."),
         }), 3500)
@@ -644,7 +645,7 @@ function AhorroContent() {
                                   }} title={pocket.pagoAutomatico ? tr("Desactivar pago automático") : tr("Activar pago automático")}
                                     className={cn("h-7 w-7 rounded-lg flex items-center justify-center transition-colors",
                                       pocket.pagoAutomatico ? "text-amber-500 bg-amber-500/10" : "text-muted-foreground/50 hover:text-amber-500 hover:bg-amber-500/10")}>
-                                    <span className="text-[10px]">⚡</span>
+                                    <IconoEmoji e="⚡" className="h-3 w-3" sinColor />
                                   </button>
                                   <button onClick={() => toggleHidden(pocket.id)}
                                     className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground/50 hover:text-foreground hover:bg-muted/50 transition-colors">
@@ -699,7 +700,7 @@ function AhorroContent() {
                               <Progress value={pct} className="h-2" indicatorClassName={cn(c.bar, done && "animate-pulse")} />
                               <div className="flex justify-between text-[10px] text-muted-foreground font-bold">
                                 <span>{tr("{0}% completado", [Math.round(pct)])}</span>
-                                {done && <span className="text-emerald-600 dark:text-emerald-400">{tr("🎉 ¡Meta alcanzada!")}</span>}
+                                {done && <span className="text-emerald-600 dark:text-emerald-400">{tr("¡Meta alcanzada!")}</span>}
                               </div>
                             </div>
                           )}
@@ -774,7 +775,7 @@ function AhorroContent() {
                 <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
                   <History className="h-3.5 w-3.5" />{" "}{tr("Historial de periodos")}</h3>
                 <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
-                  <span>{tr("🔥 Racha:")}{" "}<strong>{streakCount}</strong></span>
+                  <span>{tr("Racha:")}{" "}<strong>{streakCount}</strong></span>
                   {lastSaving && <span>{tr("Último:")}{" "}<strong>{formatAmount(lastSaving.monto)}</strong></span>}
                 </div>
               </div>
@@ -911,7 +912,7 @@ function AhorroContent() {
                   if (faltante <= 0) {
                     return (
                       <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 text-center space-y-1">
-                        <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{tr("🎉 ¡Ya alcanzaste tu meta!")}</p>
+                        <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{tr("¡Ya alcanzaste tu meta!")}</p>
                         <p className="text-[10px] text-muted-foreground">{tr("El monto ahorrado ya cubre tu objetivo.")}</p>
                       </div>
                     )
@@ -920,7 +921,7 @@ function AhorroContent() {
                   if (meses <= 0) {
                     return (
                       <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 text-center space-y-1">
-                        <p className="text-xs font-bold text-amber-500">{tr("⚠️ Fecha muy cercana")}</p>
+                        <p className="text-xs font-bold text-amber-500">{tr("Fecha muy cercana")}</p>
                         <p className="text-[10px] text-muted-foreground">{tr("Selecciona al menos el próximo mes para calcular tu cuota.")}</p>
                       </div>
                     )
@@ -1154,7 +1155,7 @@ function AhorroContent() {
       <CelebrationModal
         open={!!celebration}
         onClose={() => setCelebration(null)}
-        icon={celebration?.icon ?? "🎉"}
+        icon={celebration?.icon ?? "meta"}
         title={celebration?.title ?? ""}
         subtitle={celebration?.subtitle ?? ""}
       />

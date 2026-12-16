@@ -10,18 +10,19 @@ import { useAppContext } from "@/lib/app-context"
 import { useStreaks } from "@/hooks/use-streaks"
 import { useMissions } from "@/hooks/use-missions"
 import { calculateGardenXP } from "@/lib/garden-xp"
-import { RachaChip, RachaSheet } from "@/components/racha/RachaSheet"
+import { RachaChip } from "@/components/racha/RachaSheet"
 import type { Mission, RewardResult } from "@/lib/types"
 import { tr } from "@/lib/i18n"
+import { IconoEmoji } from "@/components/iconos/IconoKiri"
+import { PremioKiri } from "@/components/iconos/PremioKiri"
 
 /** Recompensa fija de las misiones de la semana (SEMANAL_CATALOG en el backend). */
 const XP_SEMANAL: Record<string, number> = { racha_semanal: 60, regalar_cofre: 40, nueva_conexion: 40 }
 
 export default function MisionesPage() {
   const { incomeFrequency } = useAppContext()
-  const { streakActual, streakMejor, ultimoCheck, badgesDesbloqueados, capullos, xpFromMissions, xpFromWatering, xpFromJardin, xpFromRacha, loading: streakLoading, refetch: refetchStreaks } = useStreaks(incomeFrequency)
+  const { streakActual, badgesDesbloqueados, xpFromMissions, xpFromWatering, xpFromJardin, xpFromRacha, loading: streakLoading, refetch: refetchStreaks } = useStreaks(incomeFrequency)
   const { daily, semanales, onboarding, loading: missionsLoading, claim } = useMissions()
-  const [rachaOpen, setRachaOpen] = useState(false)
   const [claiming, setClaiming] = useState<string | null>(null)
   const [reward, setReward] = useState<{ missionKey: string; result: RewardResult } | null>(null)
 
@@ -54,7 +55,7 @@ export default function MisionesPage() {
             <p className="text-muted-foreground text-xs">{tr("Cumple, reclama tu cofre y haz crecer tu árbol.")}</p>
           </div>
           <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
-            <RachaChip dias={streakActual} onClick={() => setRachaOpen(true)} />
+            <RachaChip dias={streakActual} />
             <div className="flex items-center justify-between sm:justify-start gap-2 bg-card border border-border rounded-2xl px-3 py-2">
               <Sparkles className="h-4 w-4 text-amber-500" />
               <div className="text-right">
@@ -134,8 +135,6 @@ export default function MisionesPage() {
         </>
       )}
 
-      <RachaSheet open={rachaOpen} onOpenChange={setRachaOpen} dias={streakActual} mejor={streakMejor} ultimoCheck={ultimoCheck} desbloqueadas={badgesDesbloqueados} capullos={capullos} />
-
       {/* ═══ COFRE SORPRESA ═══ */}
       <Dialog open={!!reward} onOpenChange={(open) => { if (!open) setReward(null) }}>
         <DialogContent className="text-center">
@@ -143,7 +142,7 @@ export default function MisionesPage() {
           {reward && (
             <>
               <motion.div initial={{ scale: 0, rotate: -30 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", damping: 10, stiffness: 200 }}
-                className="text-6xl mb-3">{reward.result.icon}</motion.div>
+                className="mb-3 flex justify-center"><PremioKiri icono={reward.result.icon} className="h-24 w-24 drop-shadow-lg" /></motion.div>
               <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
                 <p className="text-lg font-black">{reward.result.label}</p>
                 <p className="text-xs text-muted-foreground mb-5">{tr("¡Misión completada!")}</p>
@@ -194,7 +193,7 @@ function FilaMision({ m, i, oscuro, tono = "verde", xp, unidad, claiming, onClai
         oscuro ? "bg-white/10" : m.claimed ? "bg-muted/30" : lista ? (ambar ? "bg-amber-500/15" : "bg-emerald-500/10") : "bg-muted/50")}>
       <div className={cn("relative h-10 w-10 sm:h-11 sm:w-11 shrink-0 rounded-2xl flex items-center justify-center text-xl",
         oscuro ? "bg-white/15" : "bg-background shadow-sm", m.claimed && "opacity-60")}>
-        {m.claimed ? <Check className={cn("h-5 w-5", oscuro ? "text-emerald-300" : "text-emerald-500")} /> : m.icon}
+        {m.claimed ? <Check className={cn("h-5 w-5", oscuro ? "text-emerald-300" : "text-emerald-500")} /> : <IconoEmoji e={m.icon} className={cn("h-5 w-5", oscuro && "text-white")} sinColor={oscuro} />}
       </div>
       <div className="flex-1 min-w-0">
         <p className={cn("text-sm font-bold leading-tight", m.claimed && "line-through opacity-60")}>{m.title}</p>

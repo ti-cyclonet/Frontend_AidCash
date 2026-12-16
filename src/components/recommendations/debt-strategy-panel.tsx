@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils"
 import { DebtStrategy } from "@/lib/recommendations"
 import { useAppContext } from "@/lib/app-context"
 import { tr } from "@/lib/i18n"
+import { IconoEmoji } from "@/components/iconos/IconoKiri"
 
 interface Props {
   snowball: DebtStrategy
@@ -171,7 +172,7 @@ export function DebtStrategyPanel({ snowball, avalanche, avalancheWins }: Props)
                 <Card className="border-none bg-cyclon-lavender/5 rounded-2xl">
                   <CardContent className="p-3">
                     <p className="text-[11px] text-muted-foreground leading-relaxed">
-                      💡 {detailStrategy.nombre === 'Bola de Nieve'
+                      <IconoEmoji e="💡" className="inline h-3.5 w-3.5 -mt-0.5 mr-1" />{detailStrategy.nombre === 'Bola de Nieve'
                         ? tr("Cada deuda que liquidas libera su cuota para atacar la siguiente más rápido. El efecto se acelera con el tiempo.")
                         : tr("Al atacar la deuda con mayor carga relativa, reduces más rápido el total de lo que debes, aunque tarde un poco más en ver la primera victoria.")
                       }

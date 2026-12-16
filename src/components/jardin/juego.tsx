@@ -17,7 +17,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { AnimatePresence, motion } from "framer-motion"
-import { Droplets, Sparkles, Sprout } from "lucide-react"
+import { Apple, Check, Droplets, Gift, Pointer, Sparkles, Sprout, Zap } from "lucide-react"
+import { PremioKiri } from "@/components/iconos/PremioKiri"
 import { gamificationApi, type EstadoJardin } from "@/lib/api-client"
 import { tocarCosecha, tocarRiego, prepararAudio } from "@/lib/thunder-sound"
 import { GARDEN_EVENT_RAIN, GARDEN_EVENT_STORM, GARDEN_EVENT_INCOME } from "@/lib/garden-events"
@@ -200,7 +201,7 @@ function Fruto({ dorado }: { dorado: boolean }) {
           boxShadow: dorado ? "0 0 14px 4px rgba(252,211,77,.75)" : "0 3px 6px rgba(0,0,0,.25)",
         }}
       />
-      {dorado && <span className="absolute -right-1 -top-1 text-[10px]">✨</span>}
+      {dorado && <Sparkles className="absolute -right-1.5 -top-1.5 h-3 w-3 text-amber-300" />}
     </span>
   )
 }
@@ -305,7 +306,7 @@ export function ComboBadge({ combo, sacudidaLista }: { combo: number; sacudidaLi
               combo >= TOQUES_PARA_SACUDIR ? "bg-amber-400 text-amber-950" : "bg-emerald-500 text-white")}
           >
             {tr("x{0} combo", [combo])}
-            {sacudidaLista && combo < TOQUES_PARA_SACUDIR && <span className="ml-1 opacity-80">· {TOQUES_PARA_SACUDIR - combo} 🎁</span>}
+            {sacudidaLista && combo < TOQUES_PARA_SACUDIR && <span className="ml-1 inline-flex items-center gap-0.5 opacity-80">· {TOQUES_PARA_SACUDIR - combo} <Gift className="h-3 w-3" /></span>}
           </motion.span>
         </motion.div>
       )}
@@ -333,7 +334,7 @@ export function PremioSacudida({ premio, onCerrar }: { premio: { icono: string; 
             exit={{ opacity: 0, scale: 0.6, y: -20 }}
             transition={{ duration: 0.9, ease: "easeOut" }}
           >
-            <motion.span className="text-5xl drop-shadow-lg" animate={{ rotate: [0, -12, 12, -6, 0] }} transition={{ delay: 0.8, duration: 0.6 }}>{premio.icono}</motion.span>
+            <motion.span className="block drop-shadow-lg" animate={{ rotate: [0, -12, 12, -6, 0] }} transition={{ delay: 0.8, duration: 0.6 }}><PremioKiri icono={premio.icono} className="h-16 w-16" /></motion.span>
             <span className="whitespace-nowrap rounded-full bg-amber-400 px-3 py-1 text-xs font-black text-amber-950 shadow-lg">{tr("¡Premio! {0}", [tr(premio.etiqueta)])}</span>
           </motion.button>
         </motion.div>
@@ -414,37 +415,37 @@ export function HoyEnTuJardin({ estado, toques }: { estado: EstadoJardin; toques
   const pendientes = estado.frutos.length - cosechados
   // Los frutos (y su chip) solo existen desde el nivel 4
   const items = [
-    ...(estado.frutosDesbloqueados ? [{ ok: pendientes === 0 && estado.frutosPorGanar === 0, icono: "🍎", texto: tr("Frutos {0}/{1}", [cosechados, estado.frutosMaximo]) }] : []),
-    { ok: !!estado.sacudida, icono: "🎁", texto: estado.sacudida ? tr("Sacudido") : tr("Toca 5 veces") },
-    { ok: estado.regado, icono: "💧", texto: estado.regado ? tr("Regado") : tr("Riega") },
-    { ok: !!estado.premioToques, icono: "👆", texto: estado.premioToques ? tr("{0} toques", [estado.toquesPremio]) : tr("Toques {0}/{1}", [Math.min(toques, estado.toquesPremio), estado.toquesPremio]) },
+    ...(estado.frutosDesbloqueados ? [{ ok: pendientes === 0 && estado.frutosPorGanar === 0, icono: Apple, texto: tr("Frutos {0}/{1}", [cosechados, estado.frutosMaximo]) }] : []),
+    { ok: !!estado.sacudida, icono: Gift, texto: estado.sacudida ? tr("Sacudido") : tr("Toca 5 veces") },
+    { ok: estado.regado, icono: Droplets, texto: estado.regado ? tr("Regado") : tr("Riega") },
+    { ok: !!estado.premioToques, icono: Pointer, texto: estado.premioToques ? tr("{0} toques", [estado.toquesPremio]) : tr("Toques {0}/{1}", [Math.min(toques, estado.toquesPremio), estado.toquesPremio]) },
   ]
   const pista = pendientes > 0
-    ? tr("Toca los frutos que cayeron al pie del árbol para cosecharlos 🍎")
+    ? tr("Toca los frutos que cayeron al pie del árbol para cosecharlos")
     : estado.frutosPorGanar > 0
       ? tr("Registra un gasto, ingreso, pago o ahorro y cae otro fruto ({0} más hoy)", [estado.frutosPorGanar])
       : !estado.sacudida
-        ? tr("Toca el árbol 5 veces seguidas para sacudirlo: suelta un premio 🎁")
+        ? tr("Toca el árbol 5 veces seguidas para sacudirlo: suelta un premio")
         : !estado.regado
-          ? tr("Mantén presionado Regar para darle agua a tu árbol 💧")
+          ? tr("Mantén presionado Regar para darle agua a tu árbol")
           : !estado.premioToques
-            ? tr("Toca tu árbol {0} veces seguidas, sin parar, y suelta un premio grande 🎉", [estado.toquesPremio])
+            ? tr("Toca tu árbol {0} veces seguidas, sin parar, y suelta un premio grande", [estado.toquesPremio])
           : estado.frutosDesbloqueados
-            ? tr("¡Jardín al día! Mañana hay frutos nuevos 🌙")
-            : tr("¡Jardín al día! Desde el nivel {0} tu árbol también da frutos 🍎", [estado.nivelFrutos])
+            ? tr("¡Jardín al día! Mañana hay frutos nuevos")
+            : tr("¡Jardín al día! Desde el nivel {0} tu árbol también da frutos", [estado.nivelFrutos])
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 flex-wrap">
         <span className="text-[11px] font-black uppercase tracking-wide text-muted-foreground">{tr("Hoy en tu jardín")}</span>
         {items.map(i => (
-          <span key={i.icono} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold border",
+          <span key={i.texto} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold border",
             i.ok ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "border-border bg-muted/40 text-muted-foreground")}>
-            {i.icono} {i.texto}{i.ok && " ✓"}
+            <i.icono className="h-3 w-3" /> {i.texto}{i.ok && <Check className="h-3 w-3" />}
           </span>
         ))}
         {estado.xpHoy > 0 && (
           <span className="ml-auto inline-flex items-center gap-1 text-[11px] font-black text-amber-600 dark:text-amber-400">
-            <Sparkles className="h-3 w-3" />{tr("+{0} XP hoy", [estado.xpHoy])}{estado.boost && " ⚡x2"}
+            <Sparkles className="h-3 w-3" />{tr("+{0} XP hoy", [estado.xpHoy])}{estado.boost && <span className="inline-flex items-center"><Zap className="h-3 w-3" />x2</span>}
           </span>
         )}
       </div>

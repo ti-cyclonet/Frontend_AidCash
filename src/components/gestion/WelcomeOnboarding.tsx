@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils"
 import { useAppContext } from "@/lib/app-context"
 import { tr, localeFecha } from "@/lib/i18n"
 import { userApi } from "@/lib/api-client"
+import { IconoEmoji } from "@/components/iconos/IconoKiri"
 
 /** Fecha de ejemplo a `dias` de hoy ("3 oct 2026" / "Oct 3, 2026"). */
 const fechaEjemplo = (dias: number) =>
@@ -74,7 +75,7 @@ const steps = [
     title: tr("Registra sin"),
     titleHighlight: "escribir nada",
     description: tr("Dile a Kiri qué gastaste, cuánto ganaste o qué deuda tienes — por voz o con una foto — y él lo ubica solo."),
-    cardExplanation: tr("Todo esto vive en el botón de Kiri Coach 🌱 (abajo a la derecha, o el + de la barra inferior en el celular)."),
+    cardExplanation: tr("Todo esto vive en el botón de Kiri Coach (abajo a la derecha, o el + de la barra inferior en el celular)."),
     icon: <Mic className="h-6 w-6" />,
     accentColor: "from-kiri-emerald/20 to-kiri-forest/5",
   },
@@ -209,7 +210,7 @@ export function WelcomeOnboarding({ onComplete }: WelcomeOnboardingProps) {
 
                     <div className="relative z-10 space-y-3 flex-1 flex flex-col justify-center">
                       <div className="h-14 w-14 rounded-2xl bg-emerald-500/10 flex items-center justify-center">
-                        <span className="text-3xl">🌱</span>
+                        <IconoEmoji e="🌱" className="h-8 w-8" />
                       </div>
                       <h2 className="text-2xl font-black leading-tight text-white">
                         {step.title}{" "}
@@ -278,7 +279,7 @@ export function WelcomeOnboarding({ onComplete }: WelcomeOnboardingProps) {
                   {/* Left: text */}
                   <div className="flex flex-col justify-center space-y-3">
                     <div className="h-14 w-14 rounded-2xl bg-amber-500/10 flex items-center justify-center">
-                      <span className="text-3xl">📋</span>
+                      <IconoEmoji e="📋" className="h-8 w-8" />
                     </div>
                     <h2 className="text-xl font-black leading-tight">
                       {step.title}{" "}
@@ -304,7 +305,7 @@ export function WelcomeOnboarding({ onComplete }: WelcomeOnboardingProps) {
                         { name: tr("Tarjeta de crédito"), date: fechaEjemplo(10), amount: formatAmount(250000), icon: "💳" },
                       ].map((item, i) => (
                         <div key={i} className="flex items-center gap-3 bg-gray-50 dark:bg-slate-700/50 rounded-xl px-3 py-2.5">
-                          <span className="text-sm">{item.icon}</span>
+                          <IconoEmoji e={item.icon} className="h-4 w-4" />
                           <div className="flex-1 min-w-0">
                             <p className="text-xs font-bold text-gray-900 dark:text-white truncate">{item.name}</p>
                             <p className="text-[9px] text-gray-500 dark:text-gray-400">{item.date}</p>
@@ -326,7 +327,7 @@ export function WelcomeOnboarding({ onComplete }: WelcomeOnboardingProps) {
                   {/* Left: text */}
                   <div className="flex flex-col justify-center space-y-3">
                     <div className="h-14 w-14 rounded-2xl bg-blue-500/10 flex items-center justify-center">
-                      <span className="text-3xl">📊</span>
+                      <IconoEmoji e="📊" className="h-8 w-8" />
                     </div>
                     <h2 className="text-xl font-black leading-tight">
                       {step.title}{" "}
@@ -437,7 +438,7 @@ export function WelcomeOnboarding({ onComplete }: WelcomeOnboardingProps) {
                   {/* Left: text */}
                   <div className="flex flex-col justify-center space-y-3">
                     <div className="h-14 w-14 rounded-2xl bg-kiri-emerald/10 flex items-center justify-center">
-                      <span className="text-3xl">🌱</span>
+                      <IconoEmoji e="🌱" className="h-8 w-8" />
                     </div>
                     <h2 className="text-xl font-black leading-tight">
                       {step.title}{" "}
@@ -487,7 +488,7 @@ export function WelcomeOnboarding({ onComplete }: WelcomeOnboardingProps) {
                 <div className="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-5">
                   <div className="flex flex-col justify-center space-y-3">
                     <div className="h-14 w-14 rounded-2xl bg-kiri-emerald/10 flex items-center justify-center">
-                      <span className="text-3xl">🌳</span>
+                      <IconoEmoji e="🌳" className="h-8 w-8" />
                     </div>
                     <h2 className="text-xl font-black leading-tight">
                       {step.title}{" "}
@@ -506,7 +507,7 @@ export function WelcomeOnboarding({ onComplete }: WelcomeOnboardingProps) {
                       { e: "🪙", t: tr("Cumples tu semana"), d: tr("Sale el sol y ganas monedas para la tienda del jardín.") },
                     ].map(x => (
                       <div key={x.t} className="flex items-start gap-3 bg-emerald-50 dark:bg-emerald-500/5 border border-emerald-200 dark:border-emerald-500/20 rounded-xl px-3 py-2.5">
-                        <span className="text-xl shrink-0">{x.e}</span>
+                        <IconoEmoji e={x.e} className="h-5 w-5 mt-0.5" />
                         <div>
                           <p className="text-xs font-bold text-gray-900 dark:text-white">{x.t}</p>
                           <p className="text-[10px] text-gray-600 dark:text-gray-300 leading-relaxed">{x.d}</p>
@@ -583,7 +584,7 @@ export function WelcomeOnboarding({ onComplete }: WelcomeOnboardingProps) {
               transition={{ delay: 0.3 }}
               className="mt-3 text-center"
             >
-              <p className="text-[10px] text-muted-foreground">{tr("👆 Tu primer paso: registra tu Sueldo Real con \"")}<span className="text-emerald-600 dark:text-emerald-400 font-bold">{tr("+ Registrar Ingreso")}</span>{tr("\", o simplemente dile a Kiri Coach cuánto ganas.")}</p>
+              <p className="text-[10px] text-muted-foreground">{tr("Tu primer paso: registra tu Sueldo Real con \"")}<span className="text-emerald-600 dark:text-emerald-400 font-bold">{tr("+ Registrar Ingreso")}</span>{tr("\", o simplemente dile a Kiri Coach cuánto ganas.")}</p>
             </motion.div>
           )}
         </div>

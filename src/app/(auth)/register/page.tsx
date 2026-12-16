@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils"
 import { inviteLinksApi, INVITACION_KEY } from "@/lib/api-client"
 import { ConsentChecks } from "@/components/legal/ConsentChecks"
 import { tr } from "@/lib/i18n"
+import { IconoEmoji } from "@/components/iconos/IconoKiri"
 
 export default function RegisterPage() {
   return (
@@ -106,7 +107,7 @@ function RegisterContent() {
             <div className="h-20 w-20 bg-kiri-emerald/10 rounded-3xl flex items-center justify-center mx-auto">
               <CheckCircle2 className="h-10 w-10 text-kiri-emerald" strokeWidth={1.5} />
             </div>
-            <h2 className="text-2xl font-black text-foreground">{tr("¡Revisa tu correo! 📧")}</h2>
+            <h2 className="text-2xl font-black text-foreground">{tr("¡Revisa tu correo!")}</h2>
             <p className="text-muted-foreground text-sm leading-relaxed">{tr("Te enviamos un enlace de verificación a")}{" "}<strong className="text-foreground">{email}</strong>{tr(". Confirma tu correo para activar tu cuenta y empezar a organizar tus finanzas.")}</p>
             <Link href="/login" className="inline-block mt-4 font-bold text-kiri-emerald hover:underline">{tr("Ir a Iniciar sesión")}</Link>
           </div>
@@ -138,7 +139,7 @@ function RegisterContent() {
 
         {invitadoPor && (
           <div className="flex items-center gap-3 rounded-2xl border border-kiri-emerald/30 bg-kiri-emerald/5 px-4 py-3">
-            <span className="text-xl">💌</span>
+            <IconoEmoji e="💌" className="h-5 w-5" />
             <p className="text-xs">
               <strong>{invitadoPor.nombre}</strong>{" "}{invitadoPor.rol
                 ? <>{tr("te invitó a Kiri. Al crear tu cuenta quedarán conectados como")}{" "}<strong>{invitadoPor.rol}</strong>{". "}</>
