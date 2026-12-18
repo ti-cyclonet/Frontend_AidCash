@@ -39,7 +39,7 @@ export function GanarMonedas({ abonos }: { abonos: EstadoTienda["abonos"] }) {
     {
       icono: CalendarDays, tono: "from-amber-400 to-orange-500",
       titulo: tr("Cumple tu semana"), detalle: tr("No te pases de lo que puedes gastar en la semana"),
-      premio: "+5",
+      premio: "+15",
     },
     {
       icono: PartyPopper, tono: "from-rose-400 to-pink-600",

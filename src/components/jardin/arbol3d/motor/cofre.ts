@@ -6,7 +6,7 @@ import { backOut, glowTex, smooth } from "./utilidades"
  * Cofre 3D en la isla (a la derecha, fuera de la cerca). Caja de tablas con
  * esquineros y bandas, tapa abovedada con bisagra y cerradura. Mientras espera
  * da saltitos; al tocarlo tiembla hasta que el servidor sortea el premio, y
- * entonces la tapa se abre, sale brillo y saltan monedas. El premio nunca se
+ * entonces la tapa se abre, sale el destello y saltan monedas. El premio nunca se
  * decide aquí: este módulo solo anima.
  */
 export type TipoCofre3D = "comun" | "raro" | "legendario"
@@ -49,8 +49,18 @@ export function crearCofre(world: THREE.Group, estallido: (x: number, y: number,
   const inner = new THREE.Mesh(new THREE.BoxGeometry(W - 0.06, 0.02, D - 0.06), new THREE.MeshBasicMaterial({ color: 0xffe08a })); inner.position.y = H - 0.03; g.add(inner)
   const brillo = (k: TipoCofre3D) => glowTex(ASPECTO[k].glow + "1)", ASPECTO[k].glow + "0)")
   const glowTexs: Record<TipoCofre3D, THREE.Texture> = { comun: brillo("comun"), raro: brillo("raro"), legendario: brillo("legendario") }
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexs.comun, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55 }))
-  glow.scale.set(1.7, 1.7, 1); glow.position.y = 0.3; g.add(glow)
+  // El destello grande solo se ve al abrir: mientras espera, un halo suave en
+  // el piso y unos destellos chiquitos que titilan alrededor de la tapa (antes
+  // un brillo enorme encima del cofre lo tapaba y lo hacía ver borroso).
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexs.comun, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }))
+  glow.scale.set(1.7, 1.7, 1); glow.position.y = 0.3; glow.visible = false; g.add(glow)
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25), new THREE.MeshBasicMaterial({ map: glowTexs.comun, transparent: true, depthWrite: false, opacity: 0.4 }))
+  halo.rotation.x = -Math.PI / 2; halo.position.y = 0.012; halo.renderOrder = -1; g.add(halo)
+  const chispas = [[-0.34, 0.5, 0.12], [0.36, 0.44, -0.05], [0.05, 0.66, 0.1], [-0.12, 0.38, 0.3]].map(([x, y, z], i) => {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexs.comun, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }))
+    sp.position.set(x, y, z); sp.scale.setScalar(0.1); g.add(sp)
+    return { sp, fase: i * 1.7 }
+  })
 
   /* monedas que saltan al abrir */
   const coinGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.015, 14); coinGeo.rotateX(Math.PI / 2)
@@ -63,7 +73,9 @@ export function crearCofre(world: THREE.Group, estallido: (x: number, y: number,
 
   function aparecer(k: TipoCofre3D) {
     tipo = k; estado = 1; t = 0; estallo = false
-    const A = ASPECTO[k]; body.color.set(A.body); band.color.set(A.band); glow.material.map = glowTexs[k]; glow.material.needsUpdate = true
+    const A = ASPECTO[k]; body.color.set(A.body); band.color.set(A.band)
+    for (const m of [glow.material, halo.material, ...chispas.map(c => c.sp.material)]) { m.map = glowTexs[k]; m.needsUpdate = true }
+    glow.visible = false; glow.material.opacity = 0; halo.visible = true
     g.visible = true; g.scale.setScalar(0.0001); lid.rotation.x = 0
   }
 
@@ -107,12 +119,18 @@ export function crearCofre(world: THREE.Group, estallido: (x: number, y: number,
         g.position.y = POS.y + hop * hop * 0.08
         g.rotation.z = Math.sin(t * (fuerte ? 26 : 14)) * (fuerte ? 0.06 : 0.04) * tiembla
         lid.rotation.x = -(fuerte ? 0.09 : 0.05) * Math.max(0, Math.sin(t * 14)) * tiembla
-        glow.material.opacity = 0.35 + 0.2 * Math.sin(t * 3)
+        halo.material.opacity = 0.3 + 0.12 * Math.sin(t * 2.2)
+        for (const c of chispas) {
+          const v = Math.max(0, Math.sin(t * 2.6 + c.fase))
+          c.sp.material.opacity = v * v * 0.95; c.sp.scale.setScalar(0.05 + 0.09 * v)
+        }
         return
       }
       /* abriéndose */
       lid.rotation.x = -1.95 * backOut(Math.min(1, t / 0.45)); g.position.y = POS.y; g.rotation.z = 0
-      glow.material.opacity = 0.95 * (1 - smooth((t - 0.8) / 0.9))
+      glow.visible = true; glow.material.opacity = 0.95 * smooth(t / 0.25) * (1 - smooth((t - 0.8) / 0.9))
+      halo.material.opacity = 0.55 * (1 - smooth((t - 0.6) / 0.8))
+      for (const c of chispas) c.sp.material.opacity = 0
       if (t > 0.3 && !estallo) {
         estallo = true; g.updateMatrixWorld(true)
         world.worldToLocal(g.localToWorld(p.set(0, 0.42, 0)))

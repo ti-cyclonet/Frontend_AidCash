@@ -16,6 +16,7 @@ import { useSocket, SOCKET_EVENTS } from "@/lib/socket-context"
 import { useToast } from "@/hooks/use-toast"
 import { hogarApi, type HogarCategoria, type HogarResumen } from "@/lib/api-client"
 import { tr } from "@/lib/i18n"
+import { IconoCategoria, claveIcono } from "@/components/iconos/IconoKiri"
 
 /**
  * Presupuesto del hogar — categorías compartidas en pareja.
@@ -28,18 +29,18 @@ import { tr } from "@/lib/i18n"
  */
 
 const SUGERIDAS = [
-  { nombre: tr("Comida"), icono: "🍽️", color: "#10b981" },
-  { nombre: tr("Mercado"), icono: "🛒", color: "#22c55e" },
-  { nombre: tr("Salidas"), icono: "🎉", color: "#8b5cf6" },
-  { nombre: tr("Viajes"), icono: "✈️", color: "#0ea5e9" },
-  { nombre: tr("Renta"), icono: "🏠", color: "#f97316" },
-  { nombre: tr("Servicios"), icono: "💡", color: "#eab308" },
+  { nombre: tr("Comida"), icono: "utensils", color: "#10b981" },
+  { nombre: tr("Mercado"), icono: "mercado", color: "#22c55e" },
+  { nombre: tr("Salidas"), icono: "salidas", color: "#8b5cf6" },
+  { nombre: tr("Viajes"), icono: "plane", color: "#0ea5e9" },
+  { nombre: tr("Renta"), icono: "home", color: "#f97316" },
+  { nombre: tr("Servicios"), icono: "servicios", color: "#eab308" },
 ]
-const ICONOS = ["🍽️", "🛒", "🎉", "✈️", "🏠", "💡", "🚗", "🐶", "👶", "🎁", "💊", "📺"]
+const ICONOS = ["utensils", "mercado", "salidas", "plane", "home", "servicios", "car", "mascota", "baby", "gift", "salud", "tv"]
 const COLORES = ["#10b981", "#22c55e", "#8b5cf6", "#0ea5e9", "#f97316", "#eab308", "#ec4899", "#ef4444"]
 
 type Form = { id?: string; nombre: string; icono: string; color: string; monto: string }
-const vacio = (): Form => ({ nombre: "", icono: "🏠", color: "#10b981", monto: "" })
+const vacio = (): Form => ({ nombre: "", icono: "home", color: "#10b981", monto: "" })
 
 export function HogarPresupuesto() {
   const { formatAmount } = useAppContext()
@@ -112,7 +113,7 @@ export function HogarPresupuesto() {
     const { error } = form.id ? await hogarApi.actualizar(form.id, body) : await hogarApi.crear(body)
     setGuardando(false)
     if (error) { toast({ title: error, variant: "destructive" }); return }
-    if (!form.id) toast({ title: `${form.icono} ${form.nombre} creada`, description: tr("Le avisamos a {0}.", [pareja]) })
+    if (!form.id) toast({ title: tr("{0} creada", [form.nombre]), description: tr("Le avisamos a {0}.", [pareja]) })
     setForm(null)
     cargar()
   }
@@ -132,7 +133,7 @@ export function HogarPresupuesto() {
     const { error } = await hogarApi.cambiarPeriodo(nuevoPeriodo, convertirTopes)
     setGuardando(false)
     if (error) { toast({ title: error, variant: "destructive" }); return }
-    toast({ title: nuevoPeriodo === "quincenal" ? tr("🗓️ Ahora el presupuesto es por quincena") : tr("🗓️ Ahora el presupuesto es mensual"), description: tr("Le avisamos a {0}.", [pareja]) })
+    toast({ title: nuevoPeriodo === "quincenal" ? tr("Ahora el presupuesto es por quincena") : tr("Ahora el presupuesto es mensual"), description: tr("Le avisamos a {0}.", [pareja]) })
     setNuevoPeriodo(null)
     cargar()
   }
@@ -182,7 +183,7 @@ export function HogarPresupuesto() {
               {SUGERIDAS.map(s => (
                 <button key={s.nombre} onClick={() => setForm({ ...vacio(), ...s })}
                   className="px-3 py-1.5 rounded-xl border border-border text-xs font-bold hover:border-pink-500/50 hover:bg-pink-500/5">
-                  {s.icono} {s.nombre}
+                  <IconoCategoria icono={s.icono} className="inline h-3.5 w-3.5 -mt-0.5 mr-1" />{s.nombre}
                 </button>
               ))}
             </div>
@@ -207,14 +208,14 @@ export function HogarPresupuesto() {
                 return (
                   <div key={c.id} className="space-y-1.5">
                     <div className="flex items-center gap-2">
-                      <span className="text-lg shrink-0">{c.icono}</span>
+                      <span className="h-8 w-8 shrink-0 rounded-xl flex items-center justify-center" style={{ background: `${c.color}22` }}><IconoCategoria icono={c.icono} className="h-4 w-4" color={c.color} /></span>
                       <div className="flex-1 min-w-0">
                         <p className="text-xs font-bold leading-tight break-words">{c.nombre}</p>
                         <p className={cn("text-[10px]", c.porcentaje >= 100 ? "text-red-500 font-bold" : "text-muted-foreground")}>
                           {formatAmount(c.gastado)}{" "}{tr("de")}{" "}{formatAmount(c.montoLimite)} · {c.porcentaje >= 100 ? tr("se pasaron por {0}", [formatAmount(c.gastado - c.montoLimite)]) : tr("quedan {0}", [formatAmount(c.disponible)])}
                         </p>
                       </div>
-                      <button onClick={() => setForm({ id: c.id, nombre: c.nombre, icono: c.icono, color: c.color, monto: String(c.montoLimite) })}
+                      <button onClick={() => setForm({ id: c.id, nombre: c.nombre, icono: claveIcono(c.icono), color: c.color, monto: String(c.montoLimite) })}
                         className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground/60 hover:text-foreground hover:bg-muted" aria-label={tr("Editar {0}", [c.nombre])}>
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
@@ -273,7 +274,7 @@ export function HogarPresupuesto() {
                 <div className="flex flex-wrap gap-1.5">
                   {ICONOS.map(i => (
                     <button key={i} type="button" onClick={() => setForm({ ...form, icono: i })}
-                      className={cn("h-9 w-9 rounded-xl border text-lg", form.icono === i ? "border-pink-500 bg-pink-500/10" : "border-border")}>{i}</button>
+                      aria-label={i} className={cn("h-9 w-9 rounded-xl border flex items-center justify-center", form.icono === i ? "border-pink-500 bg-pink-500/10 text-pink-600" : "border-border text-muted-foreground")}><IconoCategoria icono={i} className="h-4 w-4" /></button>
                   ))}
                 </div>
               </div>
@@ -301,7 +302,7 @@ export function HogarPresupuesto() {
       <Dialog open={!!nuevoPeriodo} onOpenChange={v => { if (!v) setNuevoPeriodo(null) }}>
         <DialogContent className="sm:max-w-sm [&>*]:min-w-0">
           <DialogHeader>
-            <DialogTitle>{tr("🗓️ Presupuesto {0}", [nuevoPeriodo === "quincenal" ? tr("por quincena") : tr("mensual")])}</DialogTitle>
+            <DialogTitle>{tr("Presupuesto {0}", [nuevoPeriodo === "quincenal" ? tr("por quincena") : tr("mensual")])}</DialogTitle>
             <DialogDescription>{tr("{0} Le avisamos a {1}.", [nuevoPeriodo === "quincenal"
                 ? tr("Cada tope se cuenta del 1 al 15 y del 16 a fin de mes. Lo gastado vuelve a cero al empezar cada quincena.")
                 : tr("Cada tope se cuenta de todo el mes."), pareja])}</DialogDescription>
@@ -310,7 +311,7 @@ export function HogarPresupuesto() {
             <div className="rounded-xl bg-muted/40 p-3 space-y-1 text-[11px]">
               {cats.slice(0, 4).map(c => (
                 <div key={c.id} className="flex justify-between gap-2">
-                  <span className="truncate">{c.icono} {c.nombre}</span>
+                  <span className="truncate flex items-center gap-1"><IconoCategoria icono={c.icono} className="h-3 w-3 shrink-0" />{c.nombre}</span>
                   <span className="shrink-0 text-muted-foreground">
                     {formatAmount(c.montoLimite)} → <strong className="text-foreground">{formatAmount(Math.round(c.montoLimite * (nuevoPeriodo === "quincenal" ? 0.5 : 2)))}</strong>
                   </span>

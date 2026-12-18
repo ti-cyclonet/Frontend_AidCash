@@ -369,8 +369,6 @@ export function ConnectionsTab({ myId, showInviteModal = false, onCloseInviteMod
         open={!!profileCardConnId}
         onClose={() => setProfileCardConnId(null)}
         onChanged={load}
-        jardin={friends.find(f => f.connectionId === profileCardConnId) ?? null}
-        onRegar={water}
       />
 
     </div>

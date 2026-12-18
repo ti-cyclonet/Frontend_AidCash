@@ -53,7 +53,7 @@ export function PlanWelcomeModal() {
           <div className="h-20 w-20 bg-white/15 backdrop-blur-sm rounded-3xl flex items-center justify-center mx-auto mb-4">
             <Sparkles className="h-10 w-10 text-white" strokeWidth={1.5} />
           </div>
-          <h2 className="text-2xl font-black text-white">{tr("¡En hora buena! 🎉")}</h2>
+          <h2 className="text-2xl font-black text-white">{tr("¡En hora buena!")}</h2>
           <p className="text-white/70 text-sm mt-1">{tr("Tu plan {0} está activo", [welcomePackage])}</p>
         </div>
 
@@ -77,7 +77,7 @@ export function PlanWelcomeModal() {
           )}
 
           <div className="bg-kiri-emerald/8 rounded-2xl p-4">
-            <p className="text-kiri-forest dark:text-kiri-emerald text-xs leading-relaxed">{tr("💚 Ya tienes acceso a todas las herramientas premium de Kiri. Recuerda: las mejores decisiones financieras no son las más grandes, sino las más constantes.")}</p>
+            <p className="text-kiri-forest dark:text-kiri-emerald text-xs leading-relaxed">{tr("Ya tienes acceso a todas las herramientas premium de Kiri. Recuerda: las mejores decisiones financieras no son las más grandes, sino las más constantes.")}</p>
           </div>
           <Button
             onClick={dismissWelcome}

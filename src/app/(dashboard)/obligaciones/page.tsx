@@ -8,8 +8,9 @@ import { Progress } from "@/components/ui/progress"
 import {
   Plus, CheckCircle2, Pencil, Trash2,
   AlertTriangle, Eye, EyeOff, Wallet as WalletIcon, PiggyBank, CircleDollarSign, Users,
-  ChevronDown, ChevronUp, ChevronRight, PartyPopper, CreditCard,
+  ChevronDown, ChevronUp, ChevronRight, PartyPopper, CreditCard, X, Zap, ShoppingBag, Landmark,
 } from "lucide-react"
+import { IconoEmoji } from "@/components/iconos/IconoKiri"
 import { UserAvatar } from "@/components/social/UserAvatar"
 import { agruparPorPersona } from "@/components/social/PorPersona"
 import { Debt, FixedExpense, PagosPeriodo, CuotaAtrasada } from "@/lib/types"
@@ -117,20 +118,20 @@ export default function ObligacionesPage() {
     }
     if (result?.liquidada) {
       setCelebration({
-        icon: "🎉",
+        icon: "trofeo",
         title: tr("¡Terminaste de pagar \"{0}\"!", [result.nombre]),
         subtitle: tr("Una deuda menos, un paso más cerca de tu libertad financiera."),
       })
       // Después del festejo: compartir el logro (sin cifras) e invitar a un amigo
       window.setTimeout(() => celebrarLogro({
-        clave: `deuda_${debtId}`, icono: "🎉",
+        clave: `deuda_${debtId}`, icono: "trofeo",
         titulo: tr("Terminé de pagar una deuda"),
         detalle: tr("Una deuda menos, un paso más cerca de mi libertad financiera."),
       }), 3500)
     } else if (result?.enCeros) {
       // Una tarjeta o crédito de compras no "se termina": queda en ceros y su cupo libre
       setCelebration({
-        icon: "💳",
+        icon: "chispa",
         title: tr("¡{0} quedó en ceros!", [result.nombre]),
         subtitle: result.cupoDisponible != null
           ? tr("Tu cupo de {0} quedó libre. La tarjeta sigue disponible para tus compras.", [formatAmount(result.cupoDisponible)])
@@ -851,7 +852,7 @@ export default function ObligacionesPage() {
       {categorySuggestion && (
         <Card className="border-2 border-kiri-emerald/30 bg-kiri-emerald/5 rounded-2xl animate-in fade-in slide-in-from-top-2">
           <CardContent className="p-4 flex items-start gap-3">
-            <span className="text-lg shrink-0">🌱</span>
+            <IconoEmoji e="🌱" className="h-5 w-5" />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-bold text-kiri-emerald">{tr("Kiri sugiere vincular este gasto")}</p>
               <p className="text-[11px] text-muted-foreground mt-0.5">{tr("“{0}” parece pertenecer a la categoría", [categorySuggestion.fixedName])}{" "}<strong>{categorySuggestion.suggestedCategory}</strong>{tr(". ¿Deseas registrarlo ahí para que se contabilice en tu presupuesto?")}</p>
@@ -1688,7 +1689,7 @@ export default function ObligacionesPage() {
                 className="w-full text-left p-4 rounded-2xl border-2 border-amber-400/40 bg-amber-50/50 dark:bg-amber-950/10 hover:border-amber-400 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="text-lg">🛡️</span>
+                    <IconoEmoji e="🛡️" className="h-5 w-5" />
                     <div>
                       <p className="font-bold text-sm">{tr("Fondo de Emergencia")}</p>
                       <p className="text-[10px] text-muted-foreground">{tr("Disponible: {0}", [formatAmount(fondoEmergencia)])}</p>
@@ -1705,7 +1706,7 @@ export default function ObligacionesPage() {
                 className="w-full text-left p-4 rounded-2xl border-2 border-emerald-400/40 bg-emerald-50/50 dark:bg-emerald-950/10 hover:border-emerald-400 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="text-lg">🐷</span>
+                    <IconoEmoji e="🐷" className="h-5 w-5" />
                     <div>
                       <p className="font-bold text-sm">{pocket.nombre}</p>
                       <p className="text-[10px] text-muted-foreground">{tr("Disponible: {0}", [formatAmount(pocket.acumulado)])}</p>
@@ -1900,7 +1901,7 @@ export default function ObligacionesPage() {
       <CelebrationModal
         open={!!celebration}
         onClose={() => setCelebration(null)}
-        icon={celebration?.icon ?? "🎉"}
+        icon={celebration?.icon ?? "meta"}
         title={celebration?.title ?? ""}
         subtitle={celebration?.subtitle ?? ""}
       />
@@ -1956,9 +1957,9 @@ function DebtCard({ debt, formatAmount, onPay, onUndoPay, onAbonar, onAdelantar,
           <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/30 rounded-xl p-3 space-y-2 -mb-1 animate-in fade-in slide-in-from-top-1 duration-200">
             <div className="flex items-start justify-between">
               <p className="text-xs font-bold text-amber-700 dark:text-amber-300">
-                {strategyBadge?.includes('Nieve') ? tr("❄️ Estrategia Bola de Nieve") : tr("⚡ Estrategia Avalancha")}
+                {strategyBadge?.includes('Nieve') ? tr("Estrategia Bola de Nieve") : tr("Estrategia Avalancha")}
               </p>
-              <button onClick={(e) => { e.stopPropagation(); setShowStrategyInfo(false) }} className="text-[10px] text-muted-foreground hover:text-foreground">✕</button>
+              <button onClick={(e) => { e.stopPropagation(); setShowStrategyInfo(false) }} className="text-muted-foreground hover:text-foreground" aria-label={tr("Cerrar")}><X className="h-3 w-3" /></button>
             </div>
             <p className="text-[10px] text-muted-foreground leading-relaxed">
               {strategyBadge?.includes('Nieve')
@@ -1968,8 +1969,8 @@ function DebtCard({ debt, formatAmount, onPay, onUndoPay, onAbonar, onAdelantar,
             </p>
             <p className="text-[9px] font-bold text-amber-600 dark:text-amber-400">
               {strategyBadge?.includes('Nieve')
-                ? tr("💡 Paga primero esta deuda porque es la más pequeña. Cuando la liquides, usa esa cuota para la siguiente.")
-                : tr("💡 Paga primero esta deuda porque es la que más interés te cobra. Cada peso extra que abonas aquí te ahorra más.")
+                ? tr("Paga primero esta deuda porque es la más pequeña. Cuando la liquides, usa esa cuota para la siguiente.")
+                : tr("Paga primero esta deuda porque es la que más interés te cobra. Cada peso extra que abonas aquí te ahorra más.")
               }
             </p>
           </div>
@@ -2009,7 +2010,7 @@ function DebtCard({ debt, formatAmount, onPay, onUndoPay, onAbonar, onAdelantar,
                 <p className={cn("text-[10px] font-medium mt-0.5", payInfo.statusColor)}>
                   {payInfo.status === 'pagado' ? tr("Próximo: {0}", [payInfo.nextDate]) : payInfo.nextDate}
                   {" · "}{debt.frecuenciaPago === 'quincenal' ? tr("Quincenal") : tr("Mensual")}
-                  {debt.pagoAutomatico && <span className="ml-1.5 text-amber-500">{tr("⚡ Auto")}</span>}
+                  {debt.pagoAutomatico && <span className="ml-1.5 text-amber-500">{tr("Auto")}</span>}
                 </p>
               )}
             </div>
@@ -2019,7 +2020,7 @@ function DebtCard({ debt, formatAmount, onPay, onUndoPay, onAbonar, onAdelantar,
             <button onClick={onToggleAutoPay} title={debt.pagoAutomatico ? tr("Pago automático activado: se paga sola al registrar tu sueldo en Billetera") : tr("Pagar sola al registrar tu sueldo en Billetera")}
               className={cn("h-7 w-7 rounded-lg flex items-center justify-center transition-colors",
                 debt.pagoAutomatico ? "text-amber-500 bg-amber-500/10" : "text-muted-foreground/50 hover:text-amber-500 hover:bg-amber-500/10")}>
-              <span className="text-[10px]">⚡</span>
+              <Zap className="h-2.5 w-2.5" />
             </button>
             )}
             <button onClick={onToggleHidden} aria-label={hidden ? tr("Mostrar") : tr("Ocultar")} className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground/50 hover:text-foreground hover:bg-muted transition-colors">
@@ -2525,7 +2526,7 @@ function FixedCard({ item, tarjetaNombre, formatAmount, onEdit, onDelete, onTogg
                   {payInfo.status === 'pagado' ? tr("Próximo: {0}", [payInfo.nextDate]) : payInfo.nextDate}
                   {" · "}{item.frecuencia === 'quincenal' ? tr("Quincenal") : tr("Mensual")}
                   {item.pagoAutomatico && (
-                    <span className="ml-1.5 text-amber-500">{tr("⚡ Auto{0}", [tarjetaNombre ? tr(" con TC") : ""])}</span>
+                    <span className="ml-1.5 text-amber-500">{tr("Auto{0}", [tarjetaNombre ? tr(" con TC") : ""])}</span>
                   )}
                 </p>
               )}
@@ -2542,7 +2543,7 @@ function FixedCard({ item, tarjetaNombre, formatAmount, onEdit, onDelete, onTogg
             }
               className={cn("h-7 w-7 rounded-lg flex items-center justify-center transition-colors",
                 item.pagoAutomatico ? "text-amber-500 bg-amber-500/10" : "text-muted-foreground/50 hover:text-amber-500 hover:bg-amber-500/10")}>
-              <span className="text-[10px]">⚡</span>
+              <Zap className="h-2.5 w-2.5" />
             </button>
             )}
             <button onClick={onToggleHidden} aria-label={hidden ? tr("Mostrar") : tr("Ocultar")} className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground/50 hover:text-foreground hover:bg-muted transition-colors">
@@ -2790,7 +2791,7 @@ function DebtFormFields({
       {/* Cálculo reactivo */}
       {cuotasEstimadas && cuotasEstimadas > 0 && (
         <div className="bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/40 rounded-2xl p-3 flex items-center gap-3">
-          <span className="text-lg">✅</span>
+          <IconoEmoji e="✅" className="h-5 w-5" />
           <div>
             <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">{tr("Pagarás esta deuda en aproximadamente {0} cuotas", [cuotasEstimadas])}</p>
             <p className="text-[10px] text-muted-foreground">{tr("Cálculo: {0} / {1} = {2}", [form.montoTotal ? formatAmount(Number(form.montoTotal)) : '?', form.cuotaPeriodo ? formatAmount(Number(form.cuotaPeriodo)) : '?', cuotasEstimadas])}</p>
@@ -2805,8 +2806,8 @@ function DebtFormFields({
 function TipoDeudaSelector({ value, onChange }: { value: Debt["tipoDeuda"]; onChange: (t: Debt["tipoDeuda"]) => void }) {
   const opciones: { v: Debt["tipoDeuda"]; t: string; icon: React.ReactNode }[] = [
     { v: "TARJETA_CREDITO", t: tr("Tarjeta"), icon: <CreditCard className="h-3.5 w-3.5" /> },
-    { v: "CREDITO_COMPRAS", t: tr("Crédito de compras"), icon: <span className="text-[11px]">🛍️</span> },
-    { v: "PRESTAMO", t: tr("Préstamo"), icon: <span className="text-[11px]">🏦</span> },
+    { v: "CREDITO_COMPRAS", t: tr("Crédito de compras"), icon: <ShoppingBag className="h-3 w-3" /> },
+    { v: "PRESTAMO", t: tr("Préstamo"), icon: <Landmark className="h-3 w-3" /> },
   ]
   return (
     <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-muted/40">
@@ -2958,7 +2959,7 @@ function ResumenPeriodo({ items, rango, rangoFechas, formatAmount, tipo }: {
   if (items.length === 0) {
     return (
       <div className="rounded-2xl bg-emerald-500/10 px-4 py-3 text-xs font-bold text-emerald-700 dark:text-emerald-300">
-        {tipo === "gastos" ? tr("Este periodo ({0}) no te toca pagar ningún gasto fijo 🎉", [rango]) : tr("Este periodo ({0}) no te toca pagar ninguna deuda 🎉", [rango])}
+        {tipo === "gastos" ? tr("Este periodo ({0}) no te toca pagar ningún gasto fijo", [rango]) : tr("Este periodo ({0}) no te toca pagar ninguna deuda", [rango])}
       </div>
     )
   }
@@ -2980,7 +2981,7 @@ function ResumenPeriodo({ items, rango, rangoFechas, formatAmount, tipo }: {
       <p className="text-[11px] text-muted-foreground">
         {pendientes > 0
           ? tr("{0} de {1} por pagar · ya pagaste {2} de {3}", [pendientes, items.length, formatAmount(pagado), formatAmount(total)])
-          : tr("Pagaste las {0} de este periodo 🎉", [items.length])}
+          : tr("Pagaste las {0} de este periodo", [items.length])}
       </p>
     </div>
   )

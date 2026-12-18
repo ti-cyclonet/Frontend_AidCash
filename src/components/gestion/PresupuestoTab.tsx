@@ -444,7 +444,7 @@ export function PresupuestoTab() {
               {/* Sugerencia inteligente de Kiri */}
               {realFreeAmount > 0 && !editingId && (
                 <div className="bg-kiri-emerald/5 border border-kiri-emerald/20 rounded-xl p-3 space-y-1.5">
-                  <p className="text-[9px] font-bold text-kiri-emerald flex items-center gap-1">{tr("🌱 Sugerencia de Kiri")}</p>
+                  <p className="text-[9px] font-bold text-kiri-emerald flex items-center gap-1">{tr("Sugerencia de Kiri")}</p>
                   <p className="text-[9px] text-muted-foreground leading-relaxed">{tr("Tu disponible para gastar es")}{" "}<strong className="text-foreground">{formatAmount(realFreeAmount)}</strong>.
                     {categories.length === 0
                       ? tr(" Si creas 4 categorías, podrías asignar ~{0} a cada una.", [formatAmount(Math.round(realFreeAmount / 4))])

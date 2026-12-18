@@ -11,6 +11,8 @@ import { RegistrarGastoDialog } from "@/components/gastos/RegistrarGastoDialog"
 import { useAppContext } from "@/lib/app-context"
 import { getCategoryInsight } from "@/lib/budget-insights"
 import { tr } from "@/lib/i18n"
+import { iconoDeGasto } from "@/components/iconos/IconoKiri"
+import { MapPin } from "lucide-react"
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════════
@@ -82,22 +84,7 @@ function resolveIcon(iconKey: string) {
   return ICON_MAP[iconKey] || MoreHorizontal
 }
 
-// Emoji por nombre de gasto
-function getItemEmoji(nombre: string): string {
-  const l = nombre.toLowerCase()
-  if (l.includes("pizza") || l.includes("hamburguesa")) return "🍕"
-  if (l.includes("mercado") || l.includes("éxito") || l.includes("d1")) return "🛒"
-  if (l.includes("café") || l.includes("cafe")) return "☕"
-  if (l.includes("uber") || l.includes("taxi")) return "🚕"
-  if (l.includes("gas") || l.includes("gasolina")) return "⛽"
-  if (l.includes("netflix") || l.includes("cine")) return "🎬"
-  if (l.includes("rappi") || l.includes("domicilio")) return "🛵"
-  if (l.includes("cerveza") || l.includes("bar")) return "🍺"
-  if (l.includes("arriendo")) return "🏠"
-  if (l.includes("internet") || l.includes("claro")) return "📶"
-  if (l.includes("energia") || l.includes("epm")) return "💡"
-  return "💸"
-}
+
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
@@ -169,7 +156,7 @@ export function CategoryDetail({ cat, onEdit, frequency }: { cat: RadialCategory
 
       {/* Consejo Kiri */}
       <div className="p-3 rounded-xl bg-muted/20 text-muted-foreground text-xs leading-relaxed">
-        📍 <strong className="text-foreground">{tr("Consejo Kiri:")}</strong> {insightFor(cat, frequency, diasCobro)}
+        <MapPin className="inline h-3.5 w-3.5 -mt-0.5 text-kiri-emerald" /> <strong className="text-foreground">{tr("Consejo Kiri:")}</strong> {insightFor(cat, frequency, diasCobro)}
       </div>
 
       {/* Desglose */}
@@ -181,7 +168,7 @@ export function CategoryDetail({ cat, onEdit, frequency }: { cat: RadialCategory
               const pct = Math.round((it.amount / totalItems) * 100)
               return (
                 <div key={idx} className="flex items-center gap-2.5">
-                  <span className="text-base">{it.emoji || getItemEmoji(it.name)}</span>
+                  {(() => { const I = iconoDeGasto(it.name); return <I className="h-4 w-4 shrink-0 text-muted-foreground" /> })()}
                   <div className="flex-1 min-w-0">
                     <p className="text-xs text-foreground mb-1">{it.name}</p>
                     <div className="h-1 rounded-full bg-muted/30 overflow-hidden">

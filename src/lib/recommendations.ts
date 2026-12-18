@@ -215,7 +215,7 @@ export function analyzeFinances(
     alerts.push({
       id: 'all_good',
       level: 'info',
-      title: tr("Vas por buen camino 🌟"),
+      title: tr("Vas por buen camino"),
       message: tr("Tu presupuesto está equilibrado. Tienes margen para ahorrar, para el día a día, y para metas nuevas. ¡Sigue así!"),
     })
   }

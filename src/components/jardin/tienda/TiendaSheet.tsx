@@ -56,10 +56,10 @@ const QUE_HACE_GRUPO: Record<Grupo, string> = {
   regadera: "Sale cuando ahorras o riegas tu árbol.",
   frutos: "Cuelgan de tu árbol cuando está frondoso.",
 }
-const esGrupo = (t: TipoCosmetico): t is Grupo => t === "hormiguero" || t === "cerca" || t === "regadera" || t === "frutos"
+export const esGrupo = (t: TipoCosmetico): t is Grupo => t === "hormiguero" || t === "cerca" || t === "regadera" || t === "frutos"
 
 /** Imagen del accesorio armado con los mismos modelos 3D de la isla (se genera una vez y queda guardada). */
-function VistaAccesorio({ tipo, clave, className }: { tipo: TipoVista; clave: string; className?: string }) {
+export function VistaAccesorio({ tipo, clave, className }: { tipo: TipoVista; clave: string; className?: string }) {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => { let vivo = true; vistaPrevia(tipo, clave).then(u => { if (vivo) setUrl(u) }); return () => { vivo = false } }, [tipo, clave])
   const a = (ACCESORIOS[tipo] as Record<string, { c?: number }>)[clave]

@@ -609,7 +609,7 @@ export function LoansTab({ myId, acceptedConnections, focoId, focoPersona }: Loa
                               })
                             }}
                             className="h-8 px-3 rounded-xl text-xs font-bold gap-1 border-amber-500/30 text-amber-500"
-                          >{tr("📢 Recordar pago")}</Button>
+                          >{tr("Recordar pago")}</Button>
                           <Button
                             size="sm"
                             variant="ghost"

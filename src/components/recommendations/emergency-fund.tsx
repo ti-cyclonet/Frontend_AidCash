@@ -140,7 +140,7 @@ export function EmergencyFundSection({ totalGastosFijos, fondoActual, aporteMens
           <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">{tr("¿Qué es esto?")}</p>
           <p className="text-xs text-muted-foreground leading-relaxed">{tr("El Fondo de Emergencia es un colchón financiero separado de tus metas de ahorro. Cubre entre")}{" "}<strong>{tr("3 y 6 meses")}</strong>{" "}{tr("de tus gastos fijos para que puedas enfrentar imprevistos sin tocar tus deudas ni tu inversión libre.")}</p>
           {totalGastosFijos === 0 && (
-            <p className="text-xs text-pink-600 dark:text-pink-400 font-bold">{tr("⚠ Agrega gastos fijos en la sección Deudas para calcular tu meta.")}</p>
+            <p className="text-xs text-pink-600 dark:text-pink-400 font-bold">{tr("Agrega gastos fijos en la sección Deudas para calcular tu meta.")}</p>
           )}
         </CardContent>
       </Card>
@@ -166,7 +166,7 @@ export function EmergencyFundSection({ totalGastosFijos, fondoActual, aporteMens
         <DialogContent >
           <DialogHeader>
             <DialogTitle>
-              {modalType === 'aporte' ? tr("💰 Aportar al Fondo") : tr("📤 Retirar del Fondo")}
+              {modalType === 'aporte' ? tr("Aportar al Fondo") : tr("Retirar del Fondo")}
             </DialogTitle>
             <DialogDescription>
               {modalType === 'aporte'

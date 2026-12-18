@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils"
 import { useRouter } from "next/navigation"
 import { MODULE_GUIDES, type ModuleGuideData } from "@/lib/module-guide-content"
 import { tr } from "@/lib/i18n"
+import { IconoEmoji } from "@/components/iconos/IconoKiri"
 
 // ─── Sidebar Navigation Item ──────────────────────────────────────────────────
 
@@ -92,7 +93,7 @@ function ModuleCard({ mod }: { mod: ModuleGuideData }) {
                 {mod.items.map((item, i) => (
                   <div key={i} className="flex items-start gap-3">
                     <div className="h-8 w-8 rounded-lg bg-muted/50 flex items-center justify-center text-base shrink-0">
-                      {item.icon}
+                      <IconoEmoji e={item.icon} className="h-4 w-4" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-bold">{item.title}</p>
@@ -168,7 +169,7 @@ export function GuiaKiriContent() {
             <div className="flex items-center gap-2">
               <Sprout className="h-5 w-5 text-kiri-emerald" />
               <h1 className="text-xl font-black">{tr("Guía de Módulos")}</h1>
-              <span className="text-lg">🌱</span>
+              <IconoEmoji e="🌱" className="h-5 w-5" />
             </div>
             <p className="text-xs text-muted-foreground ml-7">{tr("Descubre cómo funciona cada módulo de Kiri Finance.")}</p>
           </div>

@@ -81,7 +81,7 @@ export function MovementList({ movements, formatAmount, vacio = tr("No hay movim
                   <p className="text-[10px] text-muted-foreground truncate">
                     {m.tipoLabel}
                     {m.acreedor && ` · ${m.acreedor}`}
-                    {m.tarjetaNombre && tr(" · 💳 pagado con {0}", [m.tarjetaNombre])}
+                    {m.tarjetaNombre && tr(" · pagado con {0}", [m.tarjetaNombre])}
                     {" · "}
                     {m.fecha ? new Date(m.fecha).toLocaleDateString(localeFecha(), { day: "numeric", month: "short", year: "numeric" }) : "—"}
                   </p>
@@ -179,7 +179,7 @@ export function MovimientoDetalle({ movimiento: m, onClose, formatAmount, onElim
                 {m.tarjetaNombre && <CreditCard className="inline h-3 w-3 mr-1 -mt-0.5" />}{medioDePago(m)}
               </Fila>
               {m.tipo === "hormiga" && (
-                <Fila label={tr("¿Gasto hormiga?")}>{m.esHormiga ? tr("Sí 🐜 · gasto pequeño que se repite") : tr("No · gasto variable")}</Fila>
+                <Fila label={tr("¿Gasto hormiga?")}>{m.esHormiga ? tr("Sí · gasto pequeño que se repite") : tr("No · gasto variable")}</Fila>
               )}
               {(categoria || m.tipo === "hormiga" || m.tipo === "gastos_fijos") && (
                 <Fila label={tr("Categoría")}>

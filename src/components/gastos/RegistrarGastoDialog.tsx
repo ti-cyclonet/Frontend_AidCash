@@ -17,6 +17,7 @@ import { esGastoHormiga, nombreBaseGasto } from "@/lib/hormiga"
 import { lineasDeCredito } from "@/lib/debt-utils"
 import { TarjetaOpcion } from "@/components/obligaciones/TarjetaOpcion"
 import { tr } from "@/lib/i18n"
+import { IconoCategoria } from "@/components/iconos/IconoKiri"
 
 export interface GastoRegistrado { nombre: string; monto: number; esHormiga: boolean }
 
@@ -105,7 +106,7 @@ export function RegistrarGastoDialog({ open, onOpenChange, categoriaInicial, nom
             />
             {/* Categoría sugerida por Kiri */}
             {expNombre && expCategoriaSugerida && !expCategoriaManual && (
-              <p className="text-[9px] text-kiri-emerald flex items-center gap-1">{tr("📁 Categoría sugerida: {0}", [expCategoriaSugerida.nombre])}{expCategoriaSugerida.fuente === 'historial' && <span className="text-muted-foreground">{tr("· así lo registraste antes")}</span>}
+              <p className="text-[9px] text-kiri-emerald flex items-center gap-1">{tr("Categoría sugerida: {0}", [expCategoriaSugerida.nombre])}{expCategoriaSugerida.fuente === 'historial' && <span className="text-muted-foreground">{tr("· así lo registraste antes")}</span>}
               </p>
             )}
           </div>
@@ -121,7 +122,7 @@ export function RegistrarGastoDialog({ open, onOpenChange, categoriaInicial, nom
               <button type="button" onClick={() => setExpHormiga(!activo)}
                 className={cn("w-full flex items-center justify-between p-2.5 rounded-xl border text-left transition-colors",
                   activo ? "border-cyclon-pink/40 bg-cyclon-pink/5" : "border-muted")}>
-                <span className="text-[10px] font-bold">{tr("🐜 Gasto hormiga")}{" "}{expHormiga === null && auto && <span className="font-normal text-muted-foreground">{tr("· sugerido por Kiri")}</span>}
+                <span className="text-[10px] font-bold">{tr("Gasto hormiga")}{" "}{expHormiga === null && auto && <span className="font-normal text-muted-foreground">{tr("· sugerido por Kiri")}</span>}
                 </span>
                 <span className={cn("relative h-5 w-9 rounded-full transition-colors", activo ? "bg-cyclon-pink" : "bg-muted")}>
                   <span className={cn("absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform", activo && "translate-x-4")} />
@@ -164,7 +165,7 @@ export function RegistrarGastoDialog({ open, onOpenChange, categoriaInicial, nom
                       expHogarId === c.id ? "border-pink-500 bg-pink-500/10 text-pink-600 dark:text-pink-400" : "border-muted text-muted-foreground hover:border-pink-500/40"
                     )}
                   >
-                    {c.icono} {c.nombre} <span className="font-normal opacity-70">{tr("· quedan {0}", [formatAmount(c.disponible)])}</span>
+                    <IconoCategoria icono={c.icono} className="inline h-3.5 w-3.5 -mt-0.5 mr-1" />{c.nombre} <span className="font-normal opacity-70">{tr("· quedan {0}", [formatAmount(c.disponible)])}</span>
                   </button>
                 ))}
               </div>

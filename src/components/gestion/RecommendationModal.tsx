@@ -58,7 +58,7 @@ export function RecommendationModal({ type, open, onClose, formatAmount }: Recom
           "rounded-2xl p-4 text-center space-y-1",
           config.suggestionBg
         )}>
-          <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">{tr("💡 Sugerencia Kiri")}</p>
+          <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">{tr("Sugerencia Kiri")}</p>
           <p className="text-sm font-medium">
             {config.suggestion}
           </p>
@@ -86,7 +86,7 @@ const RECOMMENDATIONS: Record<NonNullable<RecommendationType>, {
   suggestionBg: string
 }> = {
   no_obligations: {
-    title: tr("¡Excelente! 🎉"),
+    title: tr("¡Excelente!"),
     message: tr("No tienes obligaciones que pagar este periodo. Todo tu presupuesto está libre para avanzar en tus metas."),
     suggestion: tr("Puedes ir abonando a tus obligaciones futuras para salir pronto de ellas y liberar capacidad financiera."),
     icon: <PartyPopper className="h-8 w-8 text-emerald-600" />,
@@ -94,7 +94,7 @@ const RECOMMENDATIONS: Record<NonNullable<RecommendationType>, {
     suggestionBg: "bg-emerald-50 dark:bg-emerald-950/20",
   },
   extra_income: {
-    title: tr("¡Excelente! 💰"),
+    title: tr("¡Excelente!"),
     message: tr("Recibiste más de lo esperado. Tu presupuesto total supera tu ingreso base configurado."),
     suggestion: tr("Puedes abonar un poco más en tus deudas para salir pronto de ellas y reducir los intereses acumulados."),
     icon: <TrendingUp className="h-8 w-8 text-cyclon-lavender" />,

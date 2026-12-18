@@ -49,7 +49,7 @@ function numeroWhatsApp(tel: string | null): string {
 
 function mensajeCobro(l: ExternalLoan, formatAmount: (n: number) => string): string {
   const nombre = l.persona.split(" ")[0]
-  const base = tr("Hola {0} 👋, te escribo por los {1} que te presté", [nombre, formatAmount(l.saldoPendiente)])
+  const base = tr("Hola {0}, te escribo por los {1} que te presté", [nombre, formatAmount(l.saldoPendiente)])
   if (l.fechaCompromiso && (l.diasParaCompromiso ?? 0) < 0) return tr("{0} y que quedamos en saldar el {1}. ¿Cuándo me los puedes pasar? ¡Gracias!", [base, fmtFecha(l.fechaCompromiso)])
   if (l.fechaCompromiso && l.diasParaCompromiso === 0) return tr("{0}. Te recuerdo que quedamos en que hoy me los pasabas. ¡Gracias!", [base])
   if (l.fechaCompromiso) return tr("{0}. Te recuerdo que quedamos para el {1}. ¡Gracias!", [base, fmtFecha(l.fechaCompromiso)])
@@ -182,7 +182,7 @@ export function MeDebenTab() {
       : await externalLoansApi.ampliar(loan.id, { monto: Number(montoValue), salioDeBilletera: montoBilletera, nota: montoNota || null })
     setSaving(false)
     if (res.error) { toast({ title: tr("No se pudo guardar"), description: res.error, variant: "destructive" }); return }
-    if (tipo === "abono" && (res.data as { saldado?: boolean })?.saldado) toast({ title: tr("🎉 {0} terminó de pagarte", [loan.persona]), description: tr("Recuperaste {0}.", [formatAmount(loan.montoPrestado)]) })
+    if (tipo === "abono" && (res.data as { saldado?: boolean })?.saldado) toast({ title: tr("{0} terminó de pagarte", [loan.persona]), description: tr("Recuperaste {0}.", [formatAmount(loan.montoPrestado)]) })
     setMontoTarget(null)
     if (montoBilletera) walletChanged()
     refresh()
@@ -205,7 +205,7 @@ export function MeDebenTab() {
     inviteLinksApi.get("FRIEND", false).then(({ data }) => { if (data?.code) setEnlace(urlInvitacion(data.code)) }).catch(() => {})
   }, [])
   const mensajeConInvitacion = (l: ExternalLoan) => mensajeCobro(l, formatAmount)
-    + (enlace ? `\n\n${tr("P.D.: yo llevo mis cuentas en Kiri 🌱 Si quieres organizar tu plata, entra con mi enlace: la pruebas 30 días gratis y te regalo un árbol para tu jardín:")} ${enlace}` : "")
+    + (enlace ? `\n\n${tr("P.D.: yo llevo mis cuentas en Kiri. Si quieres organizar tu plata, entra con mi enlace: la pruebas 30 días gratis y te regalo un árbol para tu jardín:")} ${enlace}` : "")
 
   const recordar = (l: ExternalLoan) => {
     const url = `https://wa.me/${numeroWhatsApp(l.telefono)}?text=${encodeURIComponent(mensajeConInvitacion(l))}`

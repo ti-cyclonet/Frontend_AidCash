@@ -16,9 +16,10 @@ import { planSemanalApi, type PlanSemanal } from "@/lib/api-client"
 import { useStreaks } from "@/hooks/use-streaks"
 import { useMissions } from "@/hooks/use-missions"
 import { calculateGardenXP, nivelDelArbol } from "@/lib/garden-xp"
-import { RachaChip, RachaSheet } from "@/components/racha/RachaSheet"
+import { RachaChip } from "@/components/racha/RachaSheet"
 import { tr, localeFecha } from "@/lib/i18n"
 import type { IncomeFrequency } from "@/lib/types"
+import { IconoEmoji } from "@/components/iconos/IconoKiri"
 
 type Fmt = (n: number) => string
 const ease = [0.22, 1, 0.36, 1] as const
@@ -55,8 +56,10 @@ export function periodoActual(frequency: string, diasCobro: string) {
 
 // ─── Esta semana puedes gastar ────────────────────────────────────────────────
 
-export function SemanaHero({ obligaciones, saldo, frequency, diasCobro, formatAmount }: {
+export function SemanaHero({ obligaciones, saldo, frequency, diasCobro, formatAmount, listo = true }: {
   obligaciones: number; saldo: number; frequency: IncomeFrequency | string; diasCobro: string; formatAmount: Fmt
+  /** Ya cargaron las obligaciones (antes llegan en 0 y el plan saldría inflado) */
+  listo?: boolean
 }) {
   const reducir = useReducedMotion()
   const [plan, setPlan] = useState<PlanSemanal | null>(null)
@@ -64,10 +67,11 @@ export function SemanaHero({ obligaciones, saldo, frequency, diasCobro, formatAm
   const periodo = periodoActual(frequency, diasCobro)
 
   const cargar = useCallback(async () => {
+    if (!listo) return
     const { data } = await planSemanalApi.get(obligaciones)
     setCargado(true)
     if (data) setPlan(data)
-  }, [obligaciones])
+  }, [obligaciones, listo])
 
   useEffect(() => { const t = setTimeout(cargar, 250); return () => clearTimeout(t) }, [cargar, saldo])
   useEffect(() => {
@@ -179,8 +183,7 @@ export function SemanaHero({ obligaciones, saldo, frequency, diasCobro, formatAm
 export function ArbolMini({ incomeFrequency }: { incomeFrequency: IncomeFrequency }) {
   const router = useRouter()
   const reducir = useReducedMotion()
-  const { streakActual, streakMejor, ultimoCheck, badgesDesbloqueados, capullos, xpFromMissions, xpFromWatering, xpFromJardin, xpFromRacha, loading } = useStreaks(incomeFrequency)
-  const [rachaOpen, setRachaOpen] = useState(false)
+  const { streakActual, badgesDesbloqueados, xpFromMissions, xpFromWatering, xpFromJardin, xpFromRacha, loading } = useStreaks(incomeFrequency)
   const xp = calculateGardenXP(xpFromRacha, badgesDesbloqueados.length, xpFromMissions, xpFromWatering, xpFromJardin)
   const nivel = nivelDelArbol(xp)
 
@@ -216,7 +219,7 @@ export function ArbolMini({ incomeFrequency }: { incomeFrequency: IncomeFrequenc
               <p className="text-sm font-black truncate">{tr(nivel.nombre)}</p>
             </div>
             <span onClick={e => e.stopPropagation()}>
-              <RachaChip dias={streakActual} onClick={() => setRachaOpen(true)} className="py-1.5" />
+              <RachaChip dias={streakActual} className="py-1.5" />
             </span>
           </div>
           <div>
@@ -230,7 +233,6 @@ export function ArbolMini({ incomeFrequency }: { incomeFrequency: IncomeFrequenc
           </div>
         </div>
       </motion.div>
-      <RachaSheet open={rachaOpen} onOpenChange={setRachaOpen} dias={streakActual} mejor={streakMejor} ultimoCheck={ultimoCheck} desbloqueadas={badgesDesbloqueados} capullos={capullos} />
     </>
   )
 }
@@ -269,7 +271,7 @@ export function MisionesMini() {
                   initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.2 + i * 0.07, type: "spring", stiffness: 300, damping: 16 }}
                   className={cn("relative aspect-square rounded-2xl flex items-center justify-center text-2xl",
                     m.claimed ? "bg-emerald-500/15" : lista ? "bg-amber-400/20 ring-2 ring-amber-400" : "bg-muted/60")}>
-                  <span className={cn(!lista && "grayscale-[30%]")}>{m.icon}</span>
+                  <IconoEmoji e={m.icon} className={cn("h-6 w-6", !lista && "opacity-70")} />
                   {(m.claimed || lista) && (
                     <span className={cn("absolute -right-1 -top-1 h-4 w-4 rounded-full flex items-center justify-center text-white", m.claimed ? "bg-emerald-500" : "bg-amber-500")}>
                       {m.claimed ? <Check className="h-2.5 w-2.5" /> : <Gift className="h-2.5 w-2.5" />}

@@ -8,7 +8,7 @@
  * Va en Billetera, debajo de la distribución inteligente. Es un consejo: de lo
  * que queda tras pagar las obligaciones (y apartar el ahorro sugerido) el
  * servidor arma 2 semanas (quincenal) o 4 (mensual). La semana en curso sale
- * más grande; las pasadas se apagan con su sello "Logrado" (+5 monedas) o
+ * más grande; las pasadas se apagan con su sello "Logrado" (+15 monedas) o
  * "Fallido" (con cuánto se pasó). Toda la lógica vive en el backend
  * (lib/plan-semanal.ts); aquí solo se pide y se anima.
  */
@@ -33,12 +33,17 @@ const rango = (s: SemanaPlan) => `${fecha(s.inicio).getDate()} – ${diaMes(s.fi
 
 // ─── Tarjeta principal ────────────────────────────────────────────────────────
 
-export function PlanSemanalCard({ obligaciones, saldo, formatAmount }: { obligaciones: number; saldo: number; formatAmount: Fmt }) {
+/**
+ * `listo` = ya cargaron deudas y gastos fijos: antes de eso las obligaciones
+ * llegan en 0 y el plan saldría con todo el saldo como si no hubiera nada que pagar.
+ */
+export function PlanSemanalCard({ obligaciones, saldo, formatAmount, listo = true }: { obligaciones: number; saldo: number; formatAmount: Fmt; listo?: boolean }) {
   const [plan, setPlan] = useState<PlanSemanal | null>(null)
   const [cargando, setCargando] = useState(true)
   const vistos = useRef<Set<string>>(new Set())
 
   const cargar = useCallback(async () => {
+    if (!listo) return
     const { data } = await planSemanalApi.get(obligaciones)
     setCargando(false)
     if (!data) return
@@ -51,7 +56,7 @@ export function PlanSemanalCard({ obligaciones, saldo, formatAmount }: { obligac
       vistos.current.add(clave)
       marcarSemanaDelPlan(clave, s.estado === "lograda")
     }
-  }, [obligaciones])
+  }, [obligaciones, listo])
 
   // Recalcular cuando cambia el saldo o las obligaciones (con un respiro para no pedir de más)
   useEffect(() => {
@@ -141,7 +146,7 @@ export function PlanSemanalCard({ obligaciones, saldo, formatAmount }: { obligac
 
         {actual && !sinSaldo && actual.meta > 0 && (
           <p className="text-[10px] text-muted-foreground text-center">
-            {tr("Lo que no gastes en una semana pasa a las siguientes. Al cerrar cada semana sin pasarte ganas 5 monedas.")}
+            {tr("Lo que no gastes en una semana pasa a las siguientes. Al cerrar cada semana sin pasarte ganas 15 monedas.")}
           </p>
         )}
 

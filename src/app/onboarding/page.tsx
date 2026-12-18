@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils"
 import { DueQuestion, useDueQuestion } from "@/components/obligaciones/DueQuestion"
 import { tr } from "@/lib/i18n"
 import { userApi } from "@/lib/api-client"
+import { IconoEmoji } from "@/components/iconos/IconoKiri"
 
 // ─── Pasos del test ───────────────────────────────────────────────────────────
 
@@ -323,14 +324,14 @@ export default function OnboardingPage() {
             {step === 0 && (
               <div className="flex flex-col items-center text-center space-y-6">
                 <div className="text-sm font-bold text-muted-foreground flex items-center gap-1.5">
-                  <span className="text-kiri-emerald">🌱</span>{" "}{tr("Kiri Finance")}</div>
+                  <IconoEmoji e="🌱" className="h-4 w-4" />{tr("Kiri Finance")}</div>
 
                 <div className="h-40 w-40 rounded-full bg-kiri-emerald/5 border-2 border-kiri-emerald/20 flex items-center justify-center">
-                  <span className="text-7xl">🌱</span>
+                  <IconoEmoji e="🌱" className="h-20 w-20" />
                 </div>
 
                 <div className="space-y-2">
-                  <h1 className="text-2xl font-black">{tr("¡Bienvenido a Kiri! 🌱")}</h1>
+                  <h1 className="text-2xl font-black">{tr("¡Bienvenido a Kiri!")}</h1>
                   <p className="text-sm text-muted-foreground leading-relaxed">{tr("Este test inicial nos ayudará a conocerte mejor para ofrecerte una experiencia personalizada y consejos que realmente te servirán.")}</p>
                 </div>
 
@@ -957,8 +958,8 @@ export default function OnboardingPage() {
             {step === 7 && (
               <div className="flex flex-col items-center text-center space-y-6">
                 <div className="h-40 w-40 rounded-full bg-kiri-emerald/5 border-2 border-kiri-emerald/20 flex items-center justify-center relative">
-                  <span className="text-7xl">🌱</span>
-                  <div className="absolute -top-2 -right-2 text-2xl">✨</div>
+                  <IconoEmoji e="🌳" className="h-20 w-20" />
+                  <IconoEmoji e="✨" className="absolute -top-1 -right-1 h-7 w-7" />
                 </div>
 
                 <div className="space-y-2">
@@ -1023,7 +1024,7 @@ export default function OnboardingPage() {
             disabled={saving}
             className="w-full h-12 rounded-2xl bg-kiri-emerald hover:bg-kiri-emerald/90 text-white font-bold text-sm shadow-lg shadow-kiri-emerald/30 gap-2"
           >
-            {saving ? "Guardando..." : tr("Comenzar mi viaje en Kiri 🚀")}
+            {saving ? "Guardando..." : tr("Comenzar mi viaje en Kiri")}
           </Button>
         ) : step === 6 && quiereRegistrar === true ? (
           // No mostrar footer de navegación estándar cuando está en modo registro

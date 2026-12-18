@@ -6,17 +6,19 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import {
   X, PiggyBank, Coins, Loader2, ChevronRight, 
-  Heart, Users, Home, Sparkles, ArrowRightLeft, Check, Gift, Droplet, Eye,
+  Heart, Users, Home, Sparkles, ArrowRightLeft, Check, Gift, Sprout, Handshake,
 } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { VistaArbol, nivelDe, colorSalud } from "@/components/social/NeighborGardens"
+import { motion } from "framer-motion"
 import { RegalarCofre } from "@/components/jardin/tienda/RegalarCofre"
+import { InsigniaKiri } from "@/components/iconos/InsigniaKiri"
+import { BADGES } from "@/hooks/use-streaks"
 import { cn } from "@/lib/utils"
 import { connectionsApi } from "@/lib/api-client"
 import { useAppContext } from "@/lib/app-context"
 import { useToast } from "@/hooks/use-toast"
 import { UserAvatar } from "@/components/social/UserAvatar"
-import type { ConnectionSharedResponse, ConnectionRole, FriendGardenEntry } from "@/lib/types"
+import type { ConnectionSharedResponse, ConnectionRole } from "@/lib/types"
 import { tr, localeFecha } from "@/lib/i18n"
 
 const ROLE_LABEL: Record<ConnectionRole, string> = { FRIEND: tr("Amigo"), FAMILY: tr("Familia"), PARTNER: tr("Pareja") }
@@ -31,7 +33,7 @@ const TEMA = {
     text: "text-kiri-emerald", softBg: "bg-kiri-emerald/10", barra: "bg-kiri-emerald",
     activo: "bg-kiri-emerald text-white border-kiri-emerald shadow-sm shadow-kiri-emerald/20", hoverBorde: "hover:border-kiri-emerald/30",
     creciendo: "from-kiri-emerald/5 to-emerald-900/5 border-kiri-emerald/10", anillo: "#10b981",
-    emoji: "⚙", equipo: tr("🌱 Equipo Kiri"),
+    icono: Sprout, equipo: tr("Equipo Kiri"),
   },
   amigo: {
     header: "from-blue-500/20", sparkle: "text-blue-500/30",
@@ -39,7 +41,7 @@ const TEMA = {
     text: "text-blue-600 dark:text-blue-400", softBg: "bg-blue-500/10", barra: "bg-blue-500",
     activo: "bg-blue-500 text-white border-blue-500 shadow-sm shadow-blue-500/20", hoverBorde: "hover:border-blue-500/30",
     creciendo: "from-blue-500/5 to-blue-900/5 border-blue-500/10", anillo: "#3b82f6",
-    emoji: "🤝", equipo: tr("🤝 Amigos Kiri"),
+    icono: Handshake, equipo: tr("Amigos Kiri"),
   },
   familia: {
     header: "from-amber-500/20", sparkle: "text-amber-500/30",
@@ -47,7 +49,7 @@ const TEMA = {
     text: "text-amber-600 dark:text-amber-400", softBg: "bg-amber-500/10", barra: "bg-amber-500",
     activo: "bg-amber-500 text-white border-amber-500 shadow-sm shadow-amber-500/20", hoverBorde: "hover:border-amber-500/30",
     creciendo: "from-amber-500/5 to-amber-900/5 border-amber-500/10", anillo: "#f59e0b",
-    emoji: "🏡", equipo: tr("🏡 Familia Kiri"),
+    icono: Home, equipo: tr("Familia Kiri"),
   },
   pareja: {
     header: "from-pink-500/20", sparkle: "text-pink-500/30",
@@ -55,7 +57,7 @@ const TEMA = {
     text: "text-pink-600 dark:text-pink-400", softBg: "bg-pink-500/10", barra: "bg-pink-500",
     activo: "bg-pink-500 text-white border-pink-500 shadow-sm shadow-pink-500/20", hoverBorde: "hover:border-pink-500/30",
     creciendo: "from-pink-500/5 to-pink-900/5 border-pink-500/10", anillo: "#ec4899",
-    emoji: "💞", equipo: tr("💞 Pareja Kiri"),
+    icono: Heart, equipo: tr("Pareja Kiri"),
   },
 } as const
 
@@ -79,15 +81,11 @@ interface Props {
   /** Se llama después de pedir/responder un cambio de rol, para que la lista
    * de conexiones que abrió esta tarjeta también se refresque. */
   onChanged?: () => void
-  /** Su jardín (de "Jardines vecinos"), para la vista previa de su árbol */
-  jardin?: FriendGardenEntry | null
-  onRegar?: (connectionId: string) => Promise<number | null>
 }
 
-export function ConnectionProfileCard({ connectionId, myId, open, onClose, onChanged, jardin, onRegar }: Props) {
+export function ConnectionProfileCard({ connectionId, myId, open, onClose, onChanged }: Props) {
   const { formatAmount } = useAppContext()
   const router = useRouter()
-  const [regando, setRegando] = useState(false)
   const { toast } = useToast()
   const [loading, setLoading] = useState(true)
   const [updatingRole, setUpdatingRole] = useState(false)
@@ -205,10 +203,22 @@ export function ConnectionProfileCard({ connectionId, myId, open, onClose, onCha
             <div className="text-center">
               <h2 className="text-xl font-black flex items-center gap-1.5 justify-center">
                 {data.peer.nombre}
-                <span className={t.text}>{t.emoji}</span>
+                <t.icono className={cn("h-4 w-4", t.text)} />
               </h2>
               <p className="text-xs text-muted-foreground mt-0.5">{tr("Conectados desde {0}", [formatDate(data.connection.createdAt)])}</p>
             </div>
+            {/* Las insignias que eligió mostrar (máximo 3) */}
+            {(data.insignias?.length ?? 0) > 0 && (
+              <div className="flex items-start justify-center gap-3">
+                {data.insignias!.slice(0, 3).map((id, i) => (
+                  <motion.div key={id} className="flex w-20 flex-col items-center gap-0.5"
+                    initial={{ opacity: 0, scale: 0.5, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ delay: 0.15 + i * 0.1, type: "spring", stiffness: 300, damping: 16 }}>
+                    <InsigniaKiri id={id} animada className="h-14 w-14" />
+                    <span className="text-[10px] font-bold text-center leading-tight line-clamp-2">{BADGES.find(b => b.id === id)?.nombre}</span>
+                  </motion.div>
+                ))}
+              </div>
+            )}
             <button type="button" onClick={() => setRegalarAbierto(true)}
               className="flex items-center gap-1.5 rounded-full bg-rose-500 px-4 py-2 text-xs font-extrabold text-white shadow-md shadow-rose-500/25 transition-transform hover:scale-105 active:scale-95">
               <Gift className="h-4 w-4" />{tr("Regalarle un cofre")}
@@ -306,46 +316,12 @@ export function ConnectionProfileCard({ connectionId, myId, open, onClose, onCha
             )
           })()}
 
-          {/* Su árbol (vista previa, solo para mirar) */}
-          {jardin && (
-            <Card className="border-none bg-card rounded-2xl shadow-sm overflow-hidden">
-              <CardContent className="p-3 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-bold">{tr("El árbol de {0}", [data.peer.nombre.split(" ")[0]])}</p>
-                  <span className="text-[10px] text-muted-foreground flex items-center gap-1"><Eye className="h-3 w-3" />{tr("Solo para mirar")}</span>
-                </div>
-                <VistaArbol f={jardin} grande />
-                <div className="flex items-center gap-3">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-bold truncate">{tr("Nivel {0} · {1}", [Math.max(1, jardin.nivel ?? 1), nivelDe(jardin.nivel).nombre])}</p>
-                    <div className="mt-1 h-1.5 rounded-full bg-muted overflow-hidden">
-                      <div className={cn("h-full rounded-full", colorSalud(jardin.health))} style={{ width: `${Math.max(4, jardin.health)}%` }} />
-                    </div>
-                    <p className="text-[9px] text-muted-foreground mt-0.5">{tr("Salud {0}%", [jardin.health])}</p>
-                  </div>
-                  {onRegar && (
-                    <Button size="sm" disabled={jardin.wateredByMeToday || regando}
-                      onClick={async () => {
-                        setRegando(true)
-                        const xp = await onRegar(jardin.connectionId)
-                        setRegando(false)
-                        if (xp != null) toast({ title: tr("Le diste +{0} XP al árbol de {1}", [xp, data.peer.nombre]) })
-                      }}
-                      className="gap-1 rounded-lg font-bold bg-emerald-500 hover:bg-emerald-600 text-white disabled:bg-transparent disabled:text-muted-foreground disabled:border disabled:border-border h-8 text-[11px] shrink-0">
-                      <Droplet className="h-3 w-3" /> {jardin.wateredByMeToday ? tr("Regado hoy") : regando ? "..." : tr("Regar")}
-                    </Button>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
           {/* Creciendo juntos — con datos reales y recomendaciones */}
           <Card className={cn("bg-gradient-to-r rounded-2xl shadow-sm border", t.creciendo)}>
             <CardContent className="p-5">
               <div className="flex items-center gap-4">
                 <div className="flex-1">
-                  <h4 className="text-sm font-bold flex items-center gap-1">{tr("Creciendo juntos 🌱")}</h4>
+                  <h4 className="text-sm font-bold flex items-center gap-1">{tr("Creciendo juntos")}</h4>
                   <p className="text-[10px] text-muted-foreground mt-1">
                     {(() => {
                       const totalSaved = data.pockets.reduce((a, p) => a + p.balance, 0)
@@ -362,7 +338,7 @@ export function ConnectionProfileCard({ connectionId, myId, open, onClose, onCha
                         return tr("Van por buen camino. Intenten aportar regularmente para alcanzar sus metas más rápido.")
                       }
                       if (totalMeta > 0 && totalSaved / totalMeta >= 0.7) {
-                        return tr("¡Excelente progreso! Están muy cerca de cumplir sus metas juntos. 🎉")
+                        return tr("¡Excelente progreso! Están muy cerca de cumplir sus metas juntos.")
                       }
                       return tr("Sigan trabajando en equipo para alcanzar todas sus metas.")
                     })()}

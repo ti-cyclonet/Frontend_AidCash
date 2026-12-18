@@ -150,9 +150,9 @@ export function calculateDebtStrategy(debts: DebtInput[]): StrategyResult | null
 
     return {
       strategy: "avalanche",
-      strategyLabel: tr("⚡ Avalancha"),
+      strategyLabel: tr("Avalancha"),
       priorityDebtId: priority.id,
-      priorityLabel: tr("⚡ Prioridad Avalancha"),
+      priorityLabel: tr("Prioridad Avalancha"),
       savingsEstimate,
     }
   }
@@ -163,9 +163,9 @@ export function calculateDebtStrategy(debts: DebtInput[]): StrategyResult | null
 
   return {
     strategy: "snowball",
-    strategyLabel: tr("🔥 Bola de Nieve"),
+    strategyLabel: tr("Bola de Nieve"),
     priorityDebtId: priority.id,
-    priorityLabel: tr("🔥 Prioridad Bola de Nieve"),
+    priorityLabel: tr("Prioridad Bola de Nieve"),
     savingsEstimate: 0,
   }
 }

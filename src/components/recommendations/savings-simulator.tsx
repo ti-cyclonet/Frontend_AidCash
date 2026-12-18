@@ -378,7 +378,7 @@ function PanelFuturo({ p, via, aporte, meses, ahorroSugerido, periodLabel, forma
       {ahorroSugerido > 0 && (
         <AvisoVia via={via} extra={<p className="text-muted-foreground">{tr("Tu ahorro sugerido es {0} por {1}; este plan usa el {2}%.", [formatAmount(ahorroSugerido), periodLabel, Math.round(aporte / ahorroSugerido * 100)])}</p>} />
       )}
-      <p className="text-[10px] text-muted-foreground text-center italic">{tr("⚡ Esto es solo una simulación. Nada se guarda hasta que pulses \"Crear bolsillo con esta meta\".")}</p>
+      <p className="text-[10px] text-muted-foreground text-center italic">{tr("Esto es solo una simulación. Nada se guarda hasta que pulses \"Crear bolsillo con esta meta\".")}</p>
     </div>
   )
 }
@@ -435,7 +435,7 @@ function PanelMeta({ r, nombre, ahorroSugerido, periodLabel, formatAmount, quinc
       ) : (
         <AvisoVia via="no_alcanza" extra={<p className="text-muted-foreground">{tr("Hoy no te queda ahorro sugerido en el periodo: revisa tus obligaciones o tus ingresos.")}</p>} />
       )}
-      <p className="text-[10px] text-muted-foreground text-center italic">{tr("⚡ Esto es solo una simulación. Nada se guarda hasta que pulses \"Crear bolsillo con esta meta\".")}</p>
+      <p className="text-[10px] text-muted-foreground text-center italic">{tr("Esto es solo una simulación. Nada se guarda hasta que pulses \"Crear bolsillo con esta meta\".")}</p>
     </div>
   )
 }

@@ -3,6 +3,7 @@
 import { motion } from "framer-motion"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { PremioKiri } from "@/components/iconos/PremioKiri"
 
 /**
  * Modal de celebración genérico — mismo look & feel que el cofre sorpresa de
@@ -37,9 +38,22 @@ export function CelebrationModal({
               initial={{ scale: 0 }}
               animate={{ scale: 1 }}
               transition={{ type: "spring", damping: 12, stiffness: 200 }}
-              className="text-6xl mb-3"
+              className="relative mx-auto mb-3 flex h-28 w-28 items-center justify-center"
             >
-              {icon}
+              {/* destello y hojitas que salen alrededor del premio */}
+              <motion.span className="absolute inset-0 rounded-full bg-amber-300/40 blur-2xl"
+                initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: [0.4, 1.4, 1], opacity: [0, 1, 0.6] }} transition={{ duration: 0.9 }} />
+              {Array.from({ length: 8 }, (_, i) => {
+                const a = (i / 8) * Math.PI * 2
+                return (
+                  <motion.span key={i} className="absolute h-2.5 w-1.5 rounded-full"
+                    style={{ background: i % 2 ? "#34d399" : "#fbbf24" }}
+                    initial={{ x: 0, y: 0, opacity: 0, rotate: 0 }}
+                    animate={{ x: Math.cos(a) * 62, y: Math.sin(a) * 62, opacity: [0, 1, 0], rotate: 180 }}
+                    transition={{ duration: 1.1, delay: 0.15, ease: "easeOut" }} />
+                )
+              })}
+              <PremioKiri icono={icon} className="relative h-24 w-24 drop-shadow-lg" />
             </motion.div>
             <motion.div
               key="celebration-text"

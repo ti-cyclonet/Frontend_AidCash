@@ -11,8 +11,15 @@ import type {
 const TOAST_LIMIT = 1
 const TOAST_REMOVE_DELAY = 1000000
 
+/** Qué tipo de aviso es (define su ícono y color). Si no se pasa, el
+ * Toaster lo adivina por el texto. */
+export type TonoAviso =
+  | "exito" | "error" | "monedas" | "arbol" | "regalo" | "insignia"
+  | "ahorro" | "dinero" | "enviado" | "copiado" | "quitado"
+
 type ToasterToast = ToastProps & {
   id: string
+  tono?: TonoAviso
   title?: React.ReactNode
   description?: React.ReactNode
   action?: ToastActionElement

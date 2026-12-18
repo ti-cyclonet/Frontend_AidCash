@@ -22,6 +22,7 @@ import { reportsApi, userApi, type BalanceReport, type Timeframe, type WalletSta
 import { TutorialSlider, useTutorialFirstTime } from "@/components/tutorial/TutorialSlider"
 import Link from "next/link"
 import { tr, localeFecha } from "@/lib/i18n"
+import { IconoEmoji } from "@/components/iconos/IconoKiri"
 
 const TIMEFRAMES: { value: Timeframe; label: string }[] = [
   { value: "week",  label: tr("Semana") },
@@ -411,12 +412,12 @@ export default function BalancePage() {
           {s && (
             <Card className="border-none bg-gradient-to-r from-emerald-50 to-green-50 dark:from-emerald-950/20 dark:to-green-950/10 rounded-2xl">
               <CardContent className="p-4 flex items-center gap-4">
-                <span className="text-3xl shrink-0">🌱</span>
+                <IconoEmoji e="🌱" className="h-8 w-8" />
                 <div className="flex-1 min-w-0">
                   <p className="font-bold text-sm text-emerald-700 dark:text-emerald-300">{tr("Resumen del mes")}</p>
                   <p className="text-[11px] text-muted-foreground mt-0.5">
                     {balanceNeto > 0
-                      ? tr("Tu saldo neto aumentó. Has ahorrado {0} este periodo. ¡Vas por buen camino! 💚", [formatAmount(ahorroDelPeriodo)])
+                      ? tr("Tu saldo neto aumentó. Has ahorrado {0} este periodo. ¡Vas por buen camino!", [formatAmount(ahorroDelPeriodo)])
                       : tr("Registra un ingreso para comenzar a construir tu balance positivo.")}
                   </p>
                 </div>

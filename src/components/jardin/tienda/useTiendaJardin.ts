@@ -32,21 +32,13 @@ export function useTiendaJardin() {
     const antes = previo.current
     previo.current = data
     setEstado(data)
-    // Los ahorros y pagos suelen hacerse en otras pantallas: al entrar se cuenta lo ganado desde la última visita
-    // Bono de bienvenida del plan pago (una sola vez): se avisa aparte y no cuenta como "ganadas desde tu última visita"
-    const regalo = data.plan?.regaloRecibido ?? 0
-    if (regalo > 0) avisar(tr("¡Bienvenido a {0}! Te regalamos {1} monedas", [data.plan.tier, regalo]))
-    try {
-      const clave = claveVistas(), vistas = Number(localStorage.getItem(clave) ?? NaN)
-      localStorage.setItem(clave, String(data.monedas))
-      if (!antes && !regalo && Number.isFinite(vistas) && data.monedas > vistas) avisar(tr("Ganaste {0} monedas desde tu última visita", [data.monedas - vistas]))
-    } catch { /* sin storage */ }
+    // Las monedas ganadas las anuncia el aviso grande (providers/AvisoMonedas);
+    // aquí solo se guarda el saldo visto y se avisan los cofres.
+    try { localStorage.setItem(claveVistas(), String(data.monedas)) } catch { /* sin storage */ }
     if (!antes) return
     const ganadas = data.monedas - antes.monedas
     const nuevosRaros = data.cofres.filter(c => c.tipo === "raro").length - antes.cofres.filter(c => c.tipo === "raro").length
-    if (motivo === "deuda" && ganadas > 0) avisar(tr("+{0} monedas y un cofre por saldar tu deuda", [ganadas]))
-    else if (motivo === "ahorro" && ganadas > 0) avisar(tr("+{0} monedas por tu ahorro", [ganadas]))
-    else if (motivo === "pago" && ganadas > 0) avisar(tr("+{0} monedas por pagar a tiempo", [ganadas]))
+    if (motivo === "deuda" && ganadas > 0) avisar(tr("Ganaste un cofre por saldar tu deuda"))
     else if (nuevosRaros > 0) avisar(nuevosRaros === 1 ? tr("Subiste de nivel: ganaste un cofre raro") : tr("Subiste de nivel: ganaste {0} cofres raros", [nuevosRaros]))
   }, [avisar])
 
