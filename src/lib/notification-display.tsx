@@ -1,6 +1,6 @@
 import {
   UserPlus, UserCheck, UserX, PiggyBank, Coins, Check, XCircle,
-  CalendarClock, Wallet, ArrowRightLeft, Droplet, Bell, PartyPopper, Target, Home, Receipt,
+  CalendarClock, Wallet, ArrowRightLeft, Droplet, Bell, PartyPopper, Target, Home, Receipt, Sprout, Users,
 } from "lucide-react"
 import { SOCKET_EVENTS, KiriNotification } from "@/lib/socket-context"
 import { tr } from "@/lib/i18n"
@@ -20,6 +20,13 @@ import { tr } from "@/lib/i18n"
 export function notifIcon(event: KiriNotification["event"], data?: Record<string, unknown>) {
   // Avisos de factura (FactoNet → Kiri)
   if (event === SOCKET_EVENTS.AVISO && data?.tipo === "factura") return <Receipt className="h-4 w-4 text-sky-500" />
+  // Avisos de Kiri: el ícono según a dónde llevan
+  if (event === SOCKET_EVENTS.AVISO && typeof data?.route === "string") {
+    if (/^\/(jardin|misiones|racha)/.test(data.route)) return <Sprout className="h-4 w-4 text-kiri-emerald" />
+    if (data.route.startsWith("/social")) return <Users className="h-4 w-4 text-cyclon-lavender" />
+    if (data.route.startsWith("/ahorro")) return <PiggyBank className="h-4 w-4 text-emerald-500" />
+    if (data.route.startsWith("/obligaciones")) return <CalendarClock className="h-4 w-4 text-amber-500" />
+  }
   switch (event) {
     case SOCKET_EVENTS.NEW_INVITE:             return <UserPlus className="h-4 w-4 text-cyclon-lavender" />
     case SOCKET_EVENTS.INVITE_ACCEPTED:        return <UserCheck className="h-4 w-4 text-kiri-emerald" />
