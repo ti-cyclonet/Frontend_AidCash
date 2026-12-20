@@ -15,7 +15,7 @@
  */
 
 import type { LucideIcon } from "lucide-react"
-import { Sprout, Wallet, Building2, BarChart3, Users, PiggyBank, Mic, Crown } from "lucide-react"
+import { Sprout, Wallet, Building2, BarChart3, Users, PiggyBank, Mic, Crown, MailCheck } from "lucide-react"
 import { tr } from "@/lib/i18n"
 
 export interface GuideItem {
@@ -46,6 +46,8 @@ export interface ModuleGuideData {
    * módulo. La guía completa (/guia-kiri) sigue usando `items`. */
   primeraVez: string[]
   items: GuideItem[]
+  /** Botón al final de la tarjeta en la guía completa (ej. ir a activarlo) */
+  accion?: { texto: string; href: string }
 }
 
 export const MODULE_GUIDES: ModuleGuideData[] = [
@@ -211,12 +213,36 @@ export const MODULE_GUIDES: ModuleGuideData[] = [
       { icon: "🎙️", title: tr("Dictado por voz"), description: tr("Di algo como \"almorcé 18 mil, pagué el arriendo y ahorré 100 mil para el viaje\". Kiri separa cada cosa y la ubica: el gasto en su categoría, el pago en tu obligación, el ahorro en tu bolsillo. También entiende ingresos, préstamos (\"le presté 50 mil a Juan\"), deudas nuevas y categorías nuevas. Si prefieres, escríbelo.") },
       { icon: "📷", title: tr("Escáner de recibos"), description: tr("Toma o sube la foto de un recibo o factura: Kiri lee el comercio, el total y los productos. Puedes registrarlo todo en uno o separar por productos, y si reconoce una factura de tus gastos fijos (luz, internet…) la registra como pago. Si lee el valor pero no sabe a qué corresponde, tú eliges a dónde va.") },
       { icon: "💬", title: tr("Kiri Coach"), description: tr("Pregúntale lo que sea de la app (\"¿cómo funciona el presupuesto del hogar?\") o de tu plata (\"¿cómo voy este mes?\", \"¿qué deuda pago primero?\"). Conoce tus datos reales, te explica cada movimiento y también puede dejar listo un registro para que lo confirmes.") },
-      { icon: "🔋", title: tr("Tu cuota de IA"), description: tr("Cada plan trae mensajes, dictados y escaneos al mes (FREE 5/5/3, PLUS 150/100/30, PRO 500/300/100). Invitando amigos ganas usos extra que se suman a los de tu plan. Kiri te muestra cuántos te quedan y se renuevan el día 1. Separar un recibo por productos es de KIRI PRO.") },
+      { icon: "🔋", title: tr("Tu cuota de IA"), description: tr("Cada plan trae mensajes, dictados y escaneos al mes (BÁSICO 30/20/10, PLUS 150/100/30, PRO 500/300/100). Invitando amigos ganas usos extra que se suman a los de tu plan. Kiri te muestra cuántos te quedan y se renuevan el día 1. Separar un recibo por productos es de KIRI PRO.") },
+    ],
+  },
+  {
+    id: "movimientos",
+    number: 8,
+    title: tr("Movimientos del banco"),
+    Icon: MailCheck,
+    navBlurb: tr("Tus compras se anotan solas con las alertas del banco"),
+    subtitle: tr("Compras con la tarjeta y Kiri ya lo sabe. Sin claves, sin conectar tu banco."),
+    description: tr("Tu banco te manda un correo cada vez que compras o te llega plata. Si tu correo se los pasa a tu dirección de Kiri, Kiri los lee y te pregunta \"¿Lo registramos?\". Lo configuras una sola vez (unos 5 minutos) en Perfil → Movimientos del banco: ahí tienes el paso a paso según tu correo y si estás en el celular o el computador, con botones que abren Gmail u Outlook en el lugar justo. Es de KIRI PRO."),
+    textColor: "text-sky-600 dark:text-sky-400",
+    badgeSolid: "bg-sky-600",
+    bgGradient: "from-sky-500/10 to-sky-900/5",
+    borderColor: "border-sky-500/20",
+    primeraVez: [tr("Tu banco te manda alertas por correo."), tr("Tu correo se las pasa a Kiri."), tr("Kiri te pregunta si las anota.")],
+    accion: { texto: tr("Activarlo ahora"), href: "/movimientos" },
+    items: [
+      { icon: "🔔", title: tr("1. Activa las alertas por correo"), description: tr("En la app o la web de tu banco busca \"Alertas\" o \"Notificaciones\" y elige que te lleguen al correo. Si ya te llega un correo cuando compras, este paso ya está.") },
+      { icon: "📧", title: tr("2. Copia tu dirección de Kiri"), description: tr("En Movimientos del banco está tu dirección personal (algo como k3fx…@movimientos.cyclonet.com.co) con el botón Copiar. Es solo tuya.") },
+      { icon: "💻", title: tr("3. Gmail en el computador"), description: tr("Configuración → Ver todos los ajustes → Reenvío y correo POP/IMAP → Agregar una dirección de reenvío → pega tu dirección. Gmail le manda un código a Kiri y en Movimientos te sale el botón Aprobar: tócalo y confirma. Después, en el buscador de Gmail pega la búsqueda que Kiri te arma con tus bancos, toca las opciones de búsqueda → Crear filtro → Reenviarlo a tu dirección de Kiri → Crear filtro. Deja marcado \"Inhabilitar el reenvío\": así solo llega lo del banco.") },
+      { icon: "📱", title: tr("Gmail desde el celular"), description: tr("La app de Gmail no deja crear filtros. Abre gmail.com en Chrome o Safari y pide la versión para computador (Chrome: ⋮ → Sitio para computadoras; Safari: aA → Solicitar sitio de escritorio) y haz los mismos pasos. Si tienes un computador a mano, es más fácil ahí.") },
+      { icon: "🔁", title: tr("Outlook o Hotmail"), description: tr("En outlook.com: Configuración → Correo → Reglas → Agregar nueva regla. Condición: la dirección del remitente incluye el dominio de tu banco. Acción: Redirigir a tu dirección de Kiri. Guardar. Usa Redirigir (no Reenviar) para que Kiri compruebe que viene de tu banco.") },
+      { icon: "✅", title: tr("Confirma con un toque"), description: tr("Cada alerta llega como aviso: \"¿Lo registramos como gasto?\". En Movimientos eliges la categoría (Kiri recuerda la de cada comercio) o la tarjeta, y tocas Registrar. Nada se guarda sin tu sí.") },
+      { icon: "🛡️", title: tr("Seguro y privado"), description: tr("Kiri no entra a tu banco ni pide claves, y solo ve lo que tu filtro le reenvía. Solo acepta correos firmados por bancos reales. Para apagarlo, borra el filtro; si tu dirección se filtró, toca Cambiar dirección.") },
     ],
   },
   {
     id: "mi-plan",
-    number: 8,
+    number: 9,
     title: tr("Tu plan Kiri"),
     Icon: Crown,
     navBlurb: tr("FREE, PLUS y PRO: qué incluye cada uno"),
@@ -231,7 +257,7 @@ export const MODULE_GUIDES: ModuleGuideData[] = [
       { icon: "🌱", title: tr("KIRI BÁSICO · $6.900/mes"), description: tr("O $69.000 al año. Para empezar: registra gastos, ingresos, deudas y gastos fijos sin límite, con tu plan semanal, árbol, misiones, tienda y fondo de emergencia. Incluye 5 categorías, 3 bolsillos, 1 registro en Me deben, 5 conexiones, 3 meses de historial y Kiri Coach con 30 mensajes al mes. Lo pruebas 30 días gratis, sin tarjeta; al terminar eliges tu plan y nada de lo que registraste se borra.") },
       { icon: "🏷️", title: tr("Tu primer mes"), description: tr("La primera vez que te suscribes, pagando mensual, tu primer mes vale $3.900 en KIRI BÁSICO, $10.400 en KIRI PLUS o $22.400 en KIRI PRO. Después pagas el precio normal.") },
       { icon: "✨", title: tr("KIRI PLUS · $14.900/mes"), description: tr("O $139.000 al año. 20 categorías, 10 bolsillos y deudas sin límite; préstamos y deudas compartidas, 3 bolsillos compartidos, proyecciones a 24 meses con recorte de gastos hormiga, 24 meses de historial y PDF. Kiri Coach te escribe cada semana cómo te fue, y cada mes llega un cofre raro a tu isla; 1 capullo por semana salva tu racha. Al activarlo recibes 300 monedas para tu jardín.") },
-      { icon: "👑", title: tr("KIRI PRO · $24.900/mes"), description: tr("O $229.000 al año. Registros sin límite, presupuesto del hogar en pareja, escáner que separa el recibo por productos, escenarios guardados, historial completo, más IA, insignias exclusivas y soporte prioritario, Kiri Coach que te escribe cada semana, un cofre legendario cada mes, 2 capullos por semana para tu racha y 500 monedas para tu jardín al activarlo. La conexión con tu banco llega pronto.") },
+      { icon: "👑", title: tr("KIRI PRO · $24.900/mes"), description: tr("O $229.000 al año. Registros sin límite, presupuesto del hogar en pareja, escáner que separa el recibo por productos, escenarios guardados, historial completo, más IA, insignias exclusivas y soporte prioritario, Kiri Coach que te escribe cada semana, un cofre legendario cada mes, 2 capullos por semana para tu racha y 500 monedas para tu jardín al activarlo. Y tus compras se anotan solas con las alertas del banco por correo.") },
       { icon: "🎁", title: tr("Invita y gana"), description: tr("Tu amigo llega con sus 30 días de prueba y el árbol Cerezo de regalo para su isla. Cuando registra sus primeros movimientos, los dos ganan +20 mensajes, +10 dictados y +5 escaneos de Kiri Coach, y tú +150 monedas, un cofre raro y un capullo para tu racha (si ya pagas, además 10% menos en tu próxima factura por amigo, hasta 50%); cuando se suscribe, si ya pagas tienes 50% de descuento en tu próxima factura (si no, 30 días de KIRI BÁSICO gratis). Sin tope, con niveles: 3 amigos = 1 mes gratis de tu plan, 10 amigos = 3 meses, 25 = 1 año.") },
       { icon: "🚧", title: tr("Límites del plan"), description: tr("Si llegas a un límite, Kiri te avisa y te lleva a Mi plan: nunca pierdes lo que ya registraste.") },
     ],

@@ -197,7 +197,6 @@ export default function MiPlanPage() {
   // En la app solo hay suscripción mensual en la tienda
   const hayAnual = !nativo && !!planes?.some(p => (p.annualPrice ?? 0) > 0)
   const precioDe = (p: PlanDisponible) => ciclo === "annual" && (p.annualPrice ?? 0) > 0 ? p.annualPrice! : p.price
-  const ahorroAnual = (p: PlanDisponible) => p.price > 0 && (p.annualPrice ?? 0) > 0 ? Math.round((1 - p.annualPrice! / (p.price * 12)) * 100) : 0
   const cambioPendiente = factonet?.cambioPlan
   const factura = factonet?.facturaPendiente
   const mostrarFactonet = tienePlanPago || !!cambioPendiente || !!factura

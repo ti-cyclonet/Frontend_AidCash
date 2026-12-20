@@ -81,20 +81,6 @@ export function nombreArticulo(tipo: TipoCosmetico, clave: string): string {
   return tr(g[clave]?.nombre ?? clave)
 }
 
-/** Cómo se lee el premio de un cofre: "el árbol Pino", "el color Sakura"... */
-export function premioArticulo(tipo: TipoCosmetico, clave: string): string {
-  const n = nombreArticulo(tipo, clave)
-  switch (tipo) {
-    case "especie": return tr("el árbol {0}", [n])
-    case "color": return tr("el color {0}", [n])
-    case "hormiguero": return tr("el hormiguero {0}", [n])
-    case "cerca": return tr("la cerca {0}", [n])
-    case "regadera": return tr("la regadera {0}", [n])
-    case "frutos": return tr("los frutos {0}", [n])
-    case "habitante": return tr("un nuevo habitante: {0}", [n])
-  }
-}
-
 /** Muestra de color para la tarjeta: degradado de las hojas o el color del accesorio. */
 function muestra(tipo: TipoCosmetico, clave: string, especie: ClaveEspecie): string {
   if (tipo === "habitante") { const c = HABITANTES[clave]?.color ?? "#7dc45a"; return `linear-gradient(135deg, ${c}, ${c}cc)` }

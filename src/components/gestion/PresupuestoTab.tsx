@@ -16,7 +16,6 @@ import {
 } from "lucide-react"
 import { IconoHormiga } from "@/components/gastos/HormigaArcilla"
 import { cn } from "@/lib/utils"
-import { OdometerAmount } from "@/components/ui/odometer-amount"
 import { useAppContext } from "@/lib/app-context"
 import { useFinanceData } from "@/hooks/use-finance-data"
 import { budgetCategoriesApi } from "@/lib/api-client"

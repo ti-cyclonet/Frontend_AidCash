@@ -85,7 +85,6 @@ export function crearEfectos(scene: THREE.Scene, leafTex: THREE.Texture, flowerT
   interface FrutoSuelo { indice: number; dorado: boolean; g: THREE.Group; hit: THREE.Mesh; brillo: THREE.Sprite | null; fase: "cae" | "quieto" | "cosecha"; t: number; y: number; vy: number; suelo: number; rot: number; rebotes: number }
   const frutosRoot = new THREE.Group(); scene.add(frutosRoot)
   const frutos = new Map<number, FrutoSuelo>()
-  const doradoMat = new THREE.MeshStandardMaterial({ color: 0xf6c544, roughness: .28, metalness: .35, emissive: 0x7a4a00 })
   const brilloTex = glowTex("rgba(255,220,120,1)", "rgba(255,200,80,0)")
   const hitMat = new THREE.MeshBasicMaterial({ visible: false }), hitGeo = new THREE.SphereGeometry(0.42, 10, 8)
   /* delante del tronco, del lado de la cámara */

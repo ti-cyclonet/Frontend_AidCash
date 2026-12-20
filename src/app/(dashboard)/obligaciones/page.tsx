@@ -93,7 +93,7 @@ export default function ObligacionesPage() {
     addDebt, updateDebt, deleteDebt,
     addFixedExpense, updateFixedExpense, deleteFixedExpense,
     markPaid, undoPayDebt, marcarAtrasoPagado, markFixedPaid, undoPayFixed, marcarAtrasoFijoPagado,
-    addImpulseExpense, refetch,
+    refetch,
   } = useFinanceData()
   // "Actualizar saldo" de una tarjeta o crédito (lo que dice el banco)
   const [saldoTarget, setSaldoTarget] = useState<Debt | null>(null)

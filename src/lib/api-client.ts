@@ -1800,6 +1800,10 @@ export interface EstadoMovimientosBanco {
   reenvioGmailUrl: string | null
   pendientes: number
   bancos: string[]
+  /** Bancos con sus dominios, para armar el filtro del correo */
+  bancosDetalle?: { id: string; nombre: string; dominios: string[] }[]
+  /** Correo con el que entra a Kiri */
+  correoCuenta?: string | null
 }
 
 export interface MovimientoBanco {

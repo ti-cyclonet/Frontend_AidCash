@@ -11,9 +11,9 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { AnimatePresence, motion, useReducedMotion, type PanInfo } from "framer-motion"
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import {
-  ArrowDownLeft, ArrowRight, BellRing, Check, ChevronDown, Copy, CreditCard, ExternalLink, Filter, Forward, Landmark, Loader2, Lock, Mail,
+  ArrowDownLeft, BellRing, Check, ChevronDown, CreditCard, Landmark, Loader2, Lock, Mail,
   RefreshCw, ShieldCheck, ShoppingBag, Sparkles, Sprout, Timer, Wallet, X,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -26,8 +26,7 @@ import { isCreditCard } from "@/lib/debt-utils"
 import { vibrar } from "@/lib/nativo"
 import { localeFecha, tr } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
-
-type Correo = "gmail" | "outlook"
+import { GuiaReenvio } from "@/components/movimientos/GuiaReenvio"
 
 /** Ejemplos que pasan por el encabezado y por el filtro de muestra */
 const EJEMPLOS = [
@@ -35,11 +34,6 @@ const EJEMPLOS = [
   { comercio: "Tostao", monto: 12500, dominio: "davivienda.com" },
   { comercio: "Rappi", monto: 32900, dominio: "nequi.com.co" },
 ]
-
-const ENLACES: Record<Correo, { reenvio: string; filtro: string }> = {
-  gmail: { reenvio: "https://mail.google.com/mail/u/0/#settings/fwdandpop", filtro: "https://mail.google.com/mail/u/0/#settings/filters" },
-  outlook: { reenvio: "https://outlook.live.com/mail/0/options/mail/rules", filtro: "https://outlook.live.com/mail/0/options/mail/rules" },
-}
 
 export default function MovimientosPage() {
   const router = useRouter()
@@ -63,6 +57,18 @@ export default function MovimientosPage() {
   }, [])
 
   useEffect(() => { if (!cargandoPlan && esPro) cargar() }, [cargandoPlan, esPro, cargar])
+
+  // Mientras lo configura, revisa cada 6 s si ya llegó el código de Gmail o la primera alerta
+  const configurando = !!estado && estado.disponible !== false && (!estado.activo || !!estado.reenvioGmailUrl)
+  useEffect(() => {
+    if (!configurando) return
+    const t = window.setInterval(async () => {
+      if (document.hidden) return
+      const { data } = await movimientosBancoApi.estado()
+      if (data) setEstado(data)
+    }, 6000)
+    return () => window.clearInterval(t)
+  }, [configurando])
 
   const tarjetas = useMemo(() => debts.filter(d => d.estado !== "saldada" && isCreditCard(d)), [debts])
 
@@ -201,7 +207,8 @@ export default function MovimientosPage() {
           <AnimatePresence initial={false}>
             {mostrarGuia ? (
               <motion.div key="guia" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-                <GuiaPasos direccion={estado.direccion} />
+                <GuiaReenvio direccion={estado.direccion} bancos={estado.bancosDetalle ?? estado.bancos.map(n => ({ id: n, nombre: n, dominios: [] }))}
+                  correoCuenta={estado.correoCuenta ?? null} gmailPorAprobar={!!estado.reenvioGmailUrl} onAprobarGmail={aprobarGmail} activo={funcionando} />
               </motion.div>
             ) : (
               <motion.button key="ver" type="button" onClick={() => setVerGuia(true)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -305,167 +312,6 @@ function Nodo({ icono, texto, brillo }: { icono: React.ReactNode; texto: string;
     <div className="flex flex-col items-center gap-1 shrink-0">
       <span className={cn("h-11 w-11 rounded-2xl flex items-center justify-center", brillo ? "bg-emerald-400 text-emerald-950 shadow-[0_0_18px_rgba(52,211,153,0.6)]" : "bg-white/10")}>{icono}</span>
       <span className="text-[10px] font-bold text-white/70">{texto}</span>
-    </div>
-  )
-}
-
-// ─── Guía en pasos (una sola vez) ─────────────────────────────────────────────
-
-function GuiaPasos({ direccion }: { direccion: string }) {
-  const reducir = useReducedMotion()
-  const [correo, setCorreo] = useState<Correo>("gmail")
-  const [paso, setPaso] = useState(0)
-  const [dir, setDir] = useState(1)
-  const [copiado, setCopiado] = useState(false)
-  const total = correo === "gmail" ? 3 : 2
-
-  const ir = (n: number) => { const d = Math.max(0, Math.min(total - 1, n)); setDir(d >= paso ? 1 : -1); setPaso(d) }
-  const copiar = async () => {
-    try { await navigator.clipboard.writeText(direccion) } catch { /* sin permiso: queda visible para copiar a mano */ }
-    setCopiado(true); vibrar("toque")
-    window.setTimeout(() => setCopiado(false), 1800)
-  }
-  const soltar = (_: unknown, info: PanInfo) => { if (info.offset.x < -50) ir(paso + 1); else if (info.offset.x > 50) ir(paso - 1) }
-
-  const Dir = (
-    <button type="button" onClick={copiar}
-      className={cn("w-full flex items-center gap-2 rounded-2xl px-3 py-3 text-left transition-colors border-2 border-dashed",
-        copiado ? "border-kiri-emerald bg-kiri-emerald/10" : "border-kiri-emerald/40 bg-kiri-emerald/[0.05] hover:bg-kiri-emerald/10")}>
-      <span className="flex-1 min-w-0 font-mono text-[13px] font-bold break-all">{direccion}</span>
-      <motion.span key={String(copiado)} initial={{ scale: 0.6 }} animate={{ scale: 1 }}
-        className={cn("shrink-0 flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold", copiado ? "bg-kiri-emerald text-white" : "bg-kiri-emerald/15 text-kiri-emerald")}>
-        {copiado ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{copiado ? tr("Copiada") : tr("Copiar")}
-      </motion.span>
-    </button>
-  )
-
-  const Abrir = ({ href, texto }: { href: string; texto: string }) => (
-    <a href={href} target="_blank" rel="noopener noreferrer"
-      className="w-full h-10 rounded-xl bg-foreground text-background text-[13px] font-semibold flex items-center justify-center gap-1.5">
-      {texto}<ExternalLink className="h-3.5 w-3.5" />
-    </a>
-  )
-
-  const pasos = correo === "gmail"
-    ? [
-        { titulo: tr("Copia tu dirección"), cuerpo: <>{Dir}<Nota icono={<BellRing className="h-3 w-3" />}>{tr("Ten activas las alertas por correo de tu banco.")}</Nota></> },
-        { titulo: tr("Agrégala en Gmail"), cuerpo: <>
-            <Ruta partes={[tr("Reenvío"), tr("Agregar dirección"), tr("Pegar")]} />
-            <Abrir href={ENLACES.gmail.reenvio} texto={tr("Abrir Gmail")} />
-            <Nota icono={<Sparkles className="h-3 w-3" />}>{tr("Kiri te avisa aquí para aprobarla.")}</Nota>
-          </> },
-        { titulo: tr("Filtra los de tu banco"), cuerpo: <>
-            <FiltroDemo reducir={!!reducir} />
-            <Abrir href={ENLACES.gmail.filtro} texto={tr("Crear el filtro")} />
-          </> },
-      ]
-    : [
-        { titulo: tr("Copia tu dirección"), cuerpo: <>{Dir}<Nota icono={<BellRing className="h-3 w-3" />}>{tr("Ten activas las alertas por correo de tu banco.")}</Nota></> },
-        { titulo: tr("Crea una regla en Outlook"), cuerpo: <>
-            <FiltroDemo reducir={!!reducir} />
-            <Abrir href={ENLACES.outlook.filtro} texto={tr("Abrir Outlook")} />
-          </> },
-      ]
-
-  return (
-    <section className="rounded-3xl border border-border bg-card p-4 space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-black">{tr("Actívalo una sola vez")}</p>
-        <div className="flex gap-1 rounded-full bg-muted/70 p-0.5">
-          {(["gmail", "outlook"] as Correo[]).map(c => (
-            <button key={c} type="button" onClick={() => { setCorreo(c); setPaso(0) }}
-              className={cn("relative rounded-full px-3 py-1 text-[11px] font-bold transition-colors", correo === c ? "text-foreground" : "text-muted-foreground")}>
-              {correo === c && <motion.span layoutId="correo-activo" className="absolute inset-0 rounded-full bg-background shadow-sm" />}
-              <span className="relative">{c === "gmail" ? "Gmail" : "Outlook"}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Barra de pasos */}
-      <div className="flex gap-1.5">
-        {Array.from({ length: total }, (_, k) => (
-          <button key={k} type="button" onClick={() => ir(k)} aria-label={tr("Paso {0}", [k + 1])} className="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
-            <motion.span className="block h-full bg-kiri-emerald rounded-full" initial={false} animate={{ width: k <= paso ? "100%" : "0%" }} transition={{ duration: 0.35 }} />
-          </button>
-        ))}
-      </div>
-
-      <div className="relative overflow-hidden">
-        <AnimatePresence mode="wait" custom={dir} initial={false}>
-          <motion.div key={`${correo}-${paso}`} custom={dir}
-            initial={{ opacity: 0, x: dir * 40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: dir * -40 }}
-            transition={{ type: "spring", stiffness: 380, damping: 34 }}
-            drag="x" dragConstraints={{ left: 0, right: 0 }} dragElastic={0.25} onDragEnd={soltar}
-            className="space-y-2.5 touch-pan-y">
-            <div className="flex items-center gap-2.5">
-              <motion.span initial={{ scale: 0.4, rotate: -30 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 420, damping: 14 }}
-                className="h-7 w-7 rounded-full bg-kiri-emerald text-white text-[12px] font-black flex items-center justify-center shrink-0">{paso + 1}</motion.span>
-              <p className="text-[15px] font-black">{pasos[paso].titulo}</p>
-            </div>
-            {pasos[paso].cuerpo}
-          </motion.div>
-        </AnimatePresence>
-      </div>
-
-      <div className="flex items-center justify-between pt-1">
-        <button type="button" onClick={() => ir(paso - 1)} disabled={paso === 0} className="text-[12px] font-semibold text-muted-foreground disabled:opacity-0 px-2 py-1">{tr("Atrás")}</button>
-        {paso < total - 1 ? (
-          <motion.button type="button" onClick={() => ir(paso + 1)} whileTap={{ scale: 0.95 }}
-            className="flex items-center gap-1 rounded-full bg-kiri-emerald/10 text-kiri-emerald px-3.5 py-1.5 text-[12px] font-bold">
-            {tr("Siguiente")}<ArrowRight className="h-3.5 w-3.5" />
-          </motion.button>
-        ) : (
-          <p className="text-[12px] font-bold text-kiri-emerald flex items-center gap-1"><Check className="h-3.5 w-3.5" />{tr("Listo, todo llega solo")}</p>
-        )}
-      </div>
-    </section>
-  )
-}
-
-function Nota({ icono, children }: { icono: React.ReactNode; children: React.ReactNode }) {
-  return <p className="text-[11px] text-muted-foreground flex items-center gap-1.5"><span className="text-kiri-emerald">{icono}</span>{children}</p>
-}
-
-/** Camino de menús en fichas: Reenvío → Agregar dirección → Pegar */
-function Ruta({ partes }: { partes: string[] }) {
-  return (
-    <div className="flex flex-wrap items-center gap-1">
-      {partes.map((p, k) => (
-        <motion.span key={p} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 + k * 0.12 }} className="flex items-center gap-1">
-          {k > 0 && <ArrowRight className="h-3 w-3 text-muted-foreground" />}
-          <span className="rounded-lg bg-muted px-2 py-1 text-[12px] font-semibold">{p}</span>
-        </motion.span>
-      ))}
-    </div>
-  )
-}
-
-/** Filtro de muestra: «De» va cambiando de banco y «Reenviar a» es Kiri */
-function FiltroDemo({ reducir }: { reducir: boolean }) {
-  const [i, setI] = useState(0)
-  useEffect(() => {
-    if (reducir) return
-    const t = window.setInterval(() => setI(n => (n + 1) % EJEMPLOS.length), 2200)
-    return () => window.clearInterval(t)
-  }, [reducir])
-  return (
-    <div className="rounded-2xl bg-muted/50 p-3 space-y-2 text-[12px]">
-      <div className="flex items-center gap-2">
-        <span className="h-6 w-6 rounded-md bg-background flex items-center justify-center shrink-0"><Filter className="h-3.5 w-3.5 text-muted-foreground" /></span>
-        <span className="text-muted-foreground w-[4.5rem] shrink-0 whitespace-nowrap">{tr("De")}</span>
-        <span className="relative h-6 flex-1 overflow-hidden rounded-md bg-background px-2">
-          <AnimatePresence mode="wait">
-            <motion.span key={i} initial={{ y: 14, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -14, opacity: 0 }}
-              className="absolute inset-x-2 top-0 leading-6 font-mono font-semibold truncate">{EJEMPLOS[i].dominio}</motion.span>
-          </AnimatePresence>
-        </span>
-      </div>
-      <div className="flex items-center gap-2">
-        <span className="h-6 w-6 rounded-md bg-kiri-emerald text-white flex items-center justify-center shrink-0"><Forward className="h-3.5 w-3.5" /></span>
-        <span className="text-muted-foreground w-[4.5rem] shrink-0 whitespace-nowrap">{tr("Reenviar a")}</span>
-        <span className="h-6 flex-1 rounded-md bg-kiri-emerald/10 text-kiri-emerald px-2 leading-6 font-semibold truncate">{tr("Tu dirección de Kiri")}</span>
-      </div>
     </div>
   )
 }

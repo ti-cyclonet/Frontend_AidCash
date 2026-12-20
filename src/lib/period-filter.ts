@@ -132,13 +132,6 @@ export function getPeriodLabel(frequency: IncomeFrequency, diasCobro: string = '
   return `${prefix} · ${getPeriodRangeLabel(frequency, diasCobro, now)}`
 }
 
-/** Etiqueta del PRÓXIMO periodo (el que empieza justo cuando termina el actual). */
-export function getNextPeriodLabel(frequency: IncomeFrequency, diasCobro: string, now: Date = new Date()): string {
-  if (frequency === 'mensual') return ''
-  const { end } = getPeriodDateRange(frequency, diasCobro, now)
-  return getPeriodRangeLabel(frequency, diasCobro, end)
-}
-
 /** Días transcurridos y días totales del periodo actual (para "% del periodo"). */
 export function getDaysElapsedAndTotal(frequency: IncomeFrequency, diasCobro: string, now: Date = new Date()): { elapsed: number; total: number } {
   const { start, end } = getPeriodDateRange(frequency, diasCobro, now)

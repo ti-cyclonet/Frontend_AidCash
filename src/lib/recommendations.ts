@@ -337,26 +337,6 @@ export function simulateDebtOptions(
   }
 }
 
-export function simulateDebt(
-  purchaseAmount: number,
-  debtCapacity: number,
-  incomeFrequency: IncomeFrequency
-): DebtSimulation {
-  if (debtCapacity <= 0) {
-    return { canAfford: false, monthsToPayOff: null, suggestedQuota: 0, remainingCapacity: 0, usagePct: 0, message: tr("Actualmente no tienes capacidad de endeudamiento disponible.") }
-  }
-  const periods = Math.ceil(purchaseAmount / debtCapacity)
-  const months = incomeFrequency === 'quincenal' ? Math.ceil(periods / 2) : periods
-  const canAfford = months <= 36
-  return {
-    canAfford, monthsToPayOff: months, suggestedQuota: debtCapacity,
-    remainingCapacity: 0, usagePct: 100,
-    message: canAfford
-      ? tr("Podrías pagarlo en {0} {1}.", [months, months === 1 ? tr("mes") : tr("meses")])
-      : tr("Con tu capacidad actual tardarías más de 3 años."),
-  }
-}
-
 // ─── Fondo de Emergencia ──────────────────────────────────────────────────────
 
 export interface EmergencyFundAnalysis {

@@ -9,7 +9,7 @@ import {
   CheckCircle2, CircleHelp, Cloud, CloudLightning, CloudRain, Coins, CreditCard, Crown, Droplets, FileText, Flame,
   Handshake, History, Leaf, LineChart, Mail, MapPin, MessageCircle, Mic, Mountain, Palette, PiggyBank, Pointer,
   Receipt, Ruler, Search, ShieldCheck, Siren, Sparkles, Sprout, Star, Sun, Target, Trash2, TreeDeciduous, Trophy,
-  Users, Wallet, Zap, Lock, Smile, Gem, Construction, Globe,
+  Users, Wallet, Zap, Lock, Smile, Gem, Construction, Globe, Smartphone, Laptop, Forward,
   Baby, Banknote, Beer, Bike, Car, CarTaxiFront, Clapperboard, Coffee, Dog, Dumbbell, Fuel, Gamepad2, Gift,
   GraduationCap, Heart, Home, Lightbulb, MoreHorizontal, PartyPopper, PawPrint, Pill, Pizza, Plane, Shirt,
   ShoppingBag, ShoppingCart, Tag, Tv, Utensils, UtensilsCrossed, Wifi, Wrench,
@@ -88,6 +88,8 @@ const EMOJI_ICONO: Record<string, [LucideIcon, string]> = {
   "👆": [Pointer, "text-sky-500"], "📍": [MapPin, "text-emerald-600"], "🔒": [Lock, "text-amber-600"],
   "😎": [Smile, "text-sky-500"], "💪": [Dumbbell, "text-violet-500"], "🎮": [Gamepad2, "text-sky-500"],
   "💎": [Gem, "text-cyan-500"], "💚": [Heart, "text-emerald-500"],
+  "📧": [Mail, "text-sky-500"], "📱": [Smartphone, "text-violet-500"], "💻": [Laptop, "text-slate-500"],
+  "🔁": [Forward, "text-emerald-600"],
 }
 
 export function IconoEmoji({ e, className, sinColor }: { e?: string | null; className?: string; sinColor?: boolean }) {

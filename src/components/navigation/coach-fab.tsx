@@ -33,9 +33,10 @@ const DebtSimulator = dynamic(() => import("@/components/recommendations/debt-si
 const SavingsSimulator = dynamic(() => import("@/components/recommendations/savings-simulator").then(m => m.SavingsSimulator), { ssr: false })
 import { unirFrases, esIOS, esAndroid } from "@/lib/dictado-voz"
 import { debeGrabar, puedeGrabar, iniciarGrabacion, type Grabacion } from "@/lib/grabadora-voz"
-import { motion } from "framer-motion"
+import { AnimatePresence, motion } from "framer-motion"
 import { EscenaVoz, MascotaKiri, Celebracion, ReciboAnimado, FotoEscaneando, FrasesCiclo, EJEMPLOS_DICTADO } from "@/components/coach/VozYEscaner"
 import { OdometerAmount } from "@/components/ui/odometer-amount"
+import { BotonCoach, KiriPensando, AvatarKiri } from "@/components/coach/CoachVivo"
 
 /** "Te quedan 7 mensajes este mes" (nada si es ilimitado o aún no se sabe). */
 function CuotaIA({ uso, que }: { uso?: UsoIA | null; que: string }) {
@@ -78,10 +79,11 @@ interface Msg {
 const nuevoId = () => Math.random().toString(36).slice(2, 10)
 
 // ─── Texto con **negritas** y listas ──────────────────────────────────────────
-function TextoCoach({ texto }: { texto: string }) {
+function TextoCoach({ texto, vivo }: { texto: string; vivo?: boolean }) {
   const negritas = (linea: string) => linea.split(/(\*\*[^*]+\*\*)/g).map((p, i) =>
     p.startsWith("**") && p.endsWith("**") ? <strong key={i}>{p.slice(2, -2)}</strong> : <span key={i}>{p}</span>)
   const lineas = texto.split("\n")
+  const entra = (i: number) => vivo ? { initial: { opacity: 0, y: 6, filter: "blur(3px)" }, animate: { opacity: 1, y: 0, filter: "blur(0px)" }, transition: { delay: Math.min(i, 12) * 0.07, duration: 0.3 } } : {}
   return (
     <div className="space-y-1">
       {lineas.map((l, i) => {
@@ -89,25 +91,11 @@ function TextoCoach({ texto }: { texto: string }) {
         if (!t) return <div key={i} className="h-1" />
         const bullet = t.match(/^[-•*]\s+(.*)/)
         const num = t.match(/^(\d+)[.)]\s+(.*)/)
-        if (bullet) return <div key={i} className="flex gap-1.5"><span className="text-kiri-emerald">•</span><span>{negritas(bullet[1])}</span></div>
-        if (num) return <div key={i} className="flex gap-1.5"><span className="font-bold text-kiri-emerald">{num[1]}.</span><span>{negritas(num[2])}</span></div>
-        return <p key={i}>{negritas(t)}</p>
+        if (bullet) return <motion.div key={i} {...entra(i)} className="flex gap-1.5"><span className="text-kiri-emerald">•</span><span>{negritas(bullet[1])}</span></motion.div>
+        if (num) return <motion.div key={i} {...entra(i)} className="flex gap-1.5"><span className="font-bold text-kiri-emerald">{num[1]}.</span><span>{negritas(num[2])}</span></motion.div>
+        return <motion.p key={i} {...entra(i)}>{negritas(t)}</motion.p>
       })}
     </div>
-  )
-}
-
-function KiriLogo({ className, ojos = "#2D6A4F" }: { className?: string; ojos?: string }) {
-  return (
-    <svg viewBox="0 0 40 40" className={className} fill="none">
-      <rect x="13" y="26" width="14" height="10" rx="3" fill="#D8F3DC" />
-      <path d="M20 26 C20 20 20 18 20 14" stroke="#B7E4C7" strokeWidth="2.5" strokeLinecap="round" />
-      <ellipse cx="16" cy="14" rx="4" ry="6" fill="#52B788" transform="rotate(-20 16 14)" />
-      <ellipse cx="24" cy="12" rx="4" ry="5.5" fill="#40916C" transform="rotate(15 24 12)" />
-      <circle cx="17" cy="30" r="1.2" fill={ojos} />
-      <circle cx="23" cy="30" r="1.2" fill={ojos} />
-      <path d="M18 33 Q20 35 22 33" stroke={ojos} strokeWidth="1" strokeLinecap="round" fill="none" />
-    </svg>
   )
 }
 
@@ -228,6 +216,11 @@ export function CoachFab() {
   // El chat va encima de los modales: se oculta mientras está el simulador y
   // vuelve al cerrarlo (la conversación sigue ahí)
   const [volverAlChat, setVolverAlChat] = useState(false)
+  // La mascota del chat se alegra un momento cuando Kiri responde
+  const [contento, setContento] = useState(false)
+  // Mensajes que llegaron con el chat abierto: entran animados (los viejos no)
+  const [vivos, setVivos] = useState<Set<string>>(() => new Set())
+  const [fabHover, setFabHover] = useState(false)
   const cerrarSimulador = () => {
     setSimDeuda(null); setSimAhorro(null)
     if (volverAlChat) { setVolverAlChat(false); setIsOpen(true) }
@@ -262,8 +255,11 @@ export function CoachFab() {
       return
     }
     actualizarUso("coach", data.uso)
+    const idResp = nuevoId()
+    setVivos(v => new Set(v).add(idResp))
+    setContento(true); window.setTimeout(() => setContento(false), 1800)
     setMessages(p => [...p, {
-      id: nuevoId(), role: "assistant", texto: data.respuesta,
+      id: idResp, role: "assistant", texto: data.respuesta,
       acciones: data.acciones.length ? data.acciones : undefined,
       estado: data.acciones.length ? "pendiente" : undefined,
       sugerencias: data.sugerencias, ir: data.ir, simulacion: data.simulacion ?? null,
@@ -663,7 +659,7 @@ export function CoachFab() {
       {/* ══════════ FAB principal + satélites ══════════ */}
       {!isOpen && (
         <div className="fixed z-50 flex flex-col items-center gap-3 bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))] right-4 lg:bottom-8 lg:right-8"
-          onMouseEnter={handleFabMouseEnter} onMouseLeave={handleFabMouseLeave}>
+          onMouseEnter={() => { setFabHover(true); handleFabMouseEnter() }} onMouseLeave={() => { setFabHover(false); handleFabMouseLeave() }}>
           <div className={cn("flex-col items-center gap-3 transition-all duration-300 ease-out hidden lg:flex",
             showSatellites ? "opacity-100 translate-y-0 pointer-events-auto" : "opacity-0 translate-y-4 pointer-events-none")}>
             {[
@@ -683,15 +679,7 @@ export function CoachFab() {
               </div>
             ))}
           </div>
-          <div className="relative">
-            <button onClick={() => setIsOpen(true)} onTouchEnd={(e) => { e.preventDefault(); setIsOpen(true) }}
-              className={cn("relative h-11 w-11 lg:h-16 lg:w-16 rounded-full bg-kiri-emerald shadow-lg shadow-kiri-emerald/30 flex items-center justify-center transition-all duration-300 hover:scale-110 hover:shadow-xl active:scale-95",
-                showSatellites && "scale-95 shadow-xl")}
-              aria-label={tr("Abrir Kiri Coach")}>
-              <KiriLogo className="h-7 w-7 lg:h-10 lg:w-10" />
-            </button>
-            <div className="absolute inset-0 rounded-full bg-kiri-emerald/40 animate-ping pointer-events-none" />
-          </div>
+          <BotonCoach onClick={() => setIsOpen(true)} hover={fabHover} />
         </div>
       )}
 
@@ -958,13 +946,27 @@ export function CoachFab() {
       </Dialog>
 
       {/* ══════════ PANEL DE CHAT ══════════ */}
+      <AnimatePresence>
       {isOpen && (
-        <div className="fixed z-[60] bg-card border border-border shadow-2xl shadow-black/10 flex flex-col overflow-hidden inset-x-0 top-0 bottom-0 sm:inset-auto sm:bottom-4 sm:right-4 sm:top-4 sm:w-[400px] sm:rounded-2xl lg:bottom-8 lg:right-8 lg:top-auto lg:w-[420px] lg:h-[640px] lg:rounded-2xl">
+        <motion.div key="chat" initial={{ opacity: 0, y: 40, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 30, scale: 0.97 }}
+          transition={{ type: "spring", stiffness: 380, damping: 32 }} style={{ transformOrigin: "bottom right" }}
+          className="fixed z-[60] bg-card border border-border shadow-2xl shadow-black/10 flex flex-col overflow-hidden inset-x-0 top-0 bottom-0 sm:inset-auto sm:bottom-4 sm:right-4 sm:top-4 sm:w-[400px] sm:rounded-2xl lg:bottom-8 lg:right-8 lg:top-auto lg:w-[420px] lg:h-[640px] lg:rounded-3xl">
           <div className="flex items-center gap-3 px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] sm:pt-3 border-b border-border bg-kiri-emerald/5">
-            <div className="h-10 w-10 bg-kiri-emerald rounded-xl flex items-center justify-center shrink-0"><KiriLogo className="h-6 w-6" ojos="#fff" /></div>
-            <div className="flex-1 min-w-0"><p className="text-sm font-bold">{tr("Kiri Coach")}</p>{usoIA?.coach && !usoIA.coach.ilimitado && usoIA.coach.restantes != null
-              ? <p className="truncate leading-tight"><CuotaIA uso={usoIA.coach} que="mensajes" /></p>
-              : <p className="text-[10px] text-muted-foreground truncate">{tr("Tu experto en Kiri Finance y en tu plata")}</p>}</div>
+            <div className="relative h-11 w-11 shrink-0 rounded-2xl flex items-end justify-center overflow-hidden ring-1 ring-kiri-emerald/30"
+              style={{ background: "radial-gradient(circle at 50% 30%, #F1FBF4 0%, #D8F3DC 60%, #B7E4C7 100%)" }}>
+              <MascotaKiri estado={loading ? "piensa" : chatEscuchando ? "escucha" : contento ? "feliz" : "quieto"} nivel={chatEscuchando ? 0.6 : 0} className="h-14 w-14 -mb-1.5 drop-shadow-none" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-bold">{tr("Kiri Coach")}</p>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.p key={loading ? "p" : chatEscuchando ? "e" : "l"} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
+                  className="flex items-center gap-1.5 text-[10px] text-muted-foreground truncate leading-tight">
+                  <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", loading ? "bg-amber-400 animate-pulse" : chatEscuchando ? "bg-rose-500 animate-pulse" : "bg-kiri-spring")} />
+                  {loading ? tr("Pensando…") : chatEscuchando ? tr("Escuchando…") : usoIA?.coach && !usoIA.coach.ilimitado && usoIA.coach.restantes != null
+                    ? <CuotaIA uso={usoIA.coach} que="mensajes" /> : tr("En línea · tu experto en Kiri y en tu plata")}
+                </motion.p>
+              </AnimatePresence>
+            </div>
             <button onClick={abrirVoz} title={tr("Dictar movimientos")} className="h-8 w-8 rounded-lg bg-kiri-emerald/10 text-kiri-emerald hover:bg-kiri-emerald/20 flex items-center justify-center"><Mic className="h-4 w-4" /></button>
             <button onClick={() => { setIsOpen(false); abrirScanner() }} title={tr("Escanear recibo")} className="h-8 w-8 rounded-lg bg-cyclon-periwinkle/10 text-cyclon-periwinkle hover:bg-cyclon-periwinkle/20 flex items-center justify-center"><ScanLine className="h-4 w-4" /></button>
             <button onClick={() => setIsOpen(false)} className="h-8 w-8 rounded-lg bg-muted/50 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted" aria-label={tr("Cerrar")}><X className="h-4 w-4" /></button>
@@ -973,28 +975,42 @@ export function CoachFab() {
           <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
             {messages.length === 0 && (
               <div className="flex flex-col items-center justify-center min-h-full gap-4 text-center px-4">
-                <div className="h-20 w-20 bg-kiri-mint/30 rounded-full flex items-center justify-center"><KiriLogo className="h-12 w-12" /></div>
-                <div>
-                  <p className="font-bold">{tr("¡Hola{0}! Soy Kiri", [user.nombre ? `, ${user.nombre.split(" ")[0]}` : ""])}</p>
-                  <p className="text-sm text-muted-foreground mt-1">{tr("Te explico cualquier parte de la app, analizo tus finanzas y registro lo que me digas.")}</p>
+                <div className="relative">
+                  <motion.span aria-hidden className="absolute inset-0 rounded-full bg-kiri-mint/40" animate={{ scale: [1, 1.25, 1], opacity: [0.6, 0.2, 0.6] }} transition={{ duration: 3, repeat: Infinity }} />
+                  <div className="relative h-24 w-24 rounded-full bg-kiri-mint/30 flex items-end justify-center overflow-hidden">
+                    <MascotaKiri estado="feliz" className="h-28 w-28 -mb-2" />
+                  </div>
                 </div>
+                <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
+                  <p className="text-lg font-black">{tr("¡Hola{0}! Soy Kiri", [user.nombre ? `, ${user.nombre.split(" ")[0]}` : ""])}</p>
+                  <p className="text-sm text-muted-foreground mt-1">{tr("Te explico cualquier parte de la app, analizo tus finanzas y registro lo que me digas.")}</p>
+                </motion.div>
                 {avisoIA}
                 <div className="grid grid-cols-1 gap-2 w-full max-w-xs">
                   <button onClick={abrirVoz} className="flex items-center gap-2 text-left text-xs bg-kiri-emerald/10 hover:bg-kiri-emerald/20 px-3 py-2.5 rounded-xl text-kiri-emerald font-bold"><Mic className="h-4 w-4 shrink-0" />{" "}{tr("Dictar mis movimientos")}</button>
                   <button onClick={() => { setIsOpen(false); abrirScanner() }} className="flex items-center gap-2 text-left text-xs bg-cyclon-periwinkle/10 hover:bg-cyclon-periwinkle/20 px-3 py-2.5 rounded-xl text-cyclon-periwinkle font-bold"><ScanLine className="h-4 w-4 shrink-0" />{" "}{tr("Escanear un recibo")}</button>
-                  {[tr("¿Cómo voy este mes?"), tr("¿Cuándo quedo libre de deudas?"), tr("Registra un gasto de 20 mil en almuerzo"), tr("Explícame cómo funciona el presupuesto del hogar")].map(q => (
-                    <button key={q} onClick={() => enviar(q)} className="text-left text-xs bg-muted/50 hover:bg-kiri-mint/20 px-3 py-2 rounded-lg text-muted-foreground hover:text-foreground">{q}</button>
+                  {[tr("¿Cómo voy este mes?"), tr("¿Cuándo quedo libre de deudas?"), tr("Registra un gasto de 20 mil en almuerzo"), tr("¿Cómo hago que mis compras se anoten solas?")].map((q, k) => (
+                    <motion.button key={q} onClick={() => enviar(q)} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.25 + k * 0.07 }}
+                      whileTap={{ scale: 0.97 }}
+                      className="flex items-center gap-2 text-left text-xs bg-muted/50 hover:bg-kiri-mint/20 px-3 py-2 rounded-lg text-muted-foreground hover:text-foreground">
+                      <Sparkles className="h-3.5 w-3.5 shrink-0 text-kiri-emerald" />{q}
+                    </motion.button>
                   ))}
                 </div>
               </div>
             )}
 
-            {messages.map(msg => (
-              <div key={msg.id} className={cn("flex", msg.role === "user" ? "justify-end" : "justify-start")}>
-                <div className={cn("max-w-[88%] space-y-2", msg.role === "user" && "max-w-[80%]")}>
+            <AnimatePresence initial={false}>
+            {messages.map((msg, k) => (
+              <motion.div key={msg.id} layout="position"
+                initial={{ opacity: 0, y: 12, x: msg.role === "user" ? 16 : -16, scale: 0.96 }} animate={{ opacity: 1, y: 0, x: 0, scale: 1 }}
+                transition={{ type: "spring", stiffness: 420, damping: 30 }}
+                className={cn("flex items-end gap-2", msg.role === "user" ? "justify-end" : "justify-start")}>
+                {msg.role === "assistant" && (messages[k + 1]?.role !== "assistant" ? <AvatarKiri estado={msg.error ? "piensa" : "quieto"} /> : <span className="w-7 shrink-0" />)}
+                <div className={cn("max-w-[84%] space-y-2", msg.role === "user" && "max-w-[80%]")}>
                   <div className={cn("px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed",
-                    msg.role === "user" ? "bg-kiri-emerald text-white rounded-br-md" : msg.error ? "bg-amber-500/10 text-amber-900 dark:text-amber-200 rounded-bl-md" : "bg-muted rounded-bl-md")}>
-                    {msg.role === "assistant" ? <TextoCoach texto={msg.texto} /> : msg.texto}
+                    msg.role === "user" ? "bg-gradient-to-br from-kiri-sage to-kiri-emerald text-white rounded-br-md shadow-sm shadow-kiri-emerald/20" : msg.error ? "bg-amber-500/10 text-amber-900 dark:text-amber-200 rounded-bl-md" : "bg-muted rounded-bl-md")}>
+                    {msg.role === "assistant" ? <TextoCoach texto={msg.texto} vivo={vivos.has(msg.id)} /> : msg.texto}
                   </div>
 
                   {/* Acciones propuestas */}
@@ -1027,22 +1043,18 @@ export function CoachFab() {
                   )}
                   {msg === ultimaAsistente && !loading && (msg.sugerencias?.length ?? 0) > 0 && (
                     <div className="flex flex-wrap gap-1.5">
-                      {msg.sugerencias!.map(s => (
-                        <button key={s} onClick={() => enviar(s)} className="text-[11px] px-2.5 py-1 rounded-full border border-kiri-emerald/30 text-kiri-emerald hover:bg-kiri-emerald/10">{s}</button>
+                      {msg.sugerencias!.map((s, j) => (
+                        <motion.button key={s} onClick={() => enviar(s)} initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }}
+                          transition={{ delay: 0.35 + j * 0.08, type: "spring", stiffness: 420, damping: 22 }} whileTap={{ scale: 0.94 }}
+                          className="text-[11px] px-2.5 py-1 rounded-full border border-kiri-emerald/30 text-kiri-emerald hover:bg-kiri-emerald/10">{s}</motion.button>
                       ))}
                     </div>
                   )}
                 </div>
-              </div>
+              </motion.div>
             ))}
-            {loading && (
-              <div className="flex justify-start">
-                <div className="bg-muted px-4 py-3 rounded-2xl rounded-bl-md flex items-center gap-2">
-                  <Loader2 className="h-4 w-4 text-kiri-emerald animate-spin" />
-                  <span className="text-xs text-muted-foreground">{tr("Kiri está pensando…")}</span>
-                </div>
-              </div>
-            )}
+            {loading && <KiriPensando key="pensando" />}
+            </AnimatePresence>
             <div ref={messagesEndRef} />
           </div>
 
@@ -1055,12 +1067,15 @@ export function CoachFab() {
             <Input value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviar(input) } }}
               placeholder={chatEscuchando ? "Escuchando…" : tr("Pregúntale o pídele algo a Kiri…")}
               className="flex-1 h-10 rounded-xl bg-muted/40 border-none text-sm" disabled={loading} />
-            <Button onClick={() => enviar(input)} disabled={!input.trim() || loading} size="icon" className="h-10 w-10 rounded-xl bg-kiri-emerald hover:bg-kiri-sage text-white shrink-0" aria-label={tr("Enviar")}>
+            <motion.button type="button" onClick={() => enviar(input)} disabled={!input.trim() || loading} whileTap={{ scale: 0.85, rotate: -12 }}
+              animate={{ scale: input.trim() ? 1 : 0.92 }}
+              className="h-10 w-10 rounded-xl bg-kiri-emerald hover:bg-kiri-sage text-white shrink-0 flex items-center justify-center disabled:opacity-50" aria-label={tr("Enviar")}>
               <Send className="h-4 w-4" />
-            </Button>
+            </motion.button>
           </div>
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </>
   )
 }

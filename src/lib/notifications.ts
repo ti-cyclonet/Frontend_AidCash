@@ -64,15 +64,6 @@ export function playNotificationSound(type: 'default' | 'success' | 'warning' = 
   }
 }
 
-// ─── Permisos de notificación ─────────────────────────────────────────────────
-
-export async function requestNotificationPermission(): Promise<NotificationPermission> {
-  if (!('Notification' in window)) return 'denied'
-  if (Notification.permission === 'granted') return 'granted'
-  if (Notification.permission === 'denied') return 'denied'
-  return await Notification.requestPermission()
-}
-
 export function hasNotificationPermission(): boolean {
   if (typeof window === 'undefined') return false
   return 'Notification' in window && Notification.permission === 'granted'

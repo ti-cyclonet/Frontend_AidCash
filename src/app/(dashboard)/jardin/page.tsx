@@ -26,7 +26,7 @@ import { ArbolKiri3D, type ClimaArbol, type GastoHormigaCola } from "@/component
 import { useTiendaJardin } from "@/components/jardin/tienda/useTiendaJardin"
 import { PremioCofre, type PremioDeCofre } from "@/components/jardin/PremioCofre"
 import { IconoEmoji } from "@/components/iconos/IconoKiri"
-import { COFRE_INFO, premioArticulo, TiendaSheet, type PestanaTienda, type TipoCofre } from "@/components/jardin/tienda/TiendaSheet"
+import { TiendaSheet, type PestanaTienda, type TipoCofre } from "@/components/jardin/tienda/TiendaSheet"
 import { useToast } from "@/hooks/use-toast"
 import { EQUIPADO_INICIAL, type Equipado } from "@/components/jardin/arbol3d/motor/especies"
 import { nombreBaseGasto } from "@/lib/hormiga"
