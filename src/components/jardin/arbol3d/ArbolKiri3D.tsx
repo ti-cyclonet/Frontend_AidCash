@@ -12,9 +12,10 @@ import { useEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import { tocarGolpe, tocarHojas, tocarPop, tocarRiego, tocarTrueno, ponerLluvia } from "@/lib/thunder-sound"
 import { tr } from "@/lib/i18n"
-import type { ClaveHabitante, ClimaArbol, Equipado, FinanzasIsla, FrutoArbol3D, MotorArbol3D, TipoCofre3D } from "./motor"
+import type { ClaveHabitante, ClimaArbol, Equipado, EventoIsla, FinanzasIsla, FrutoArbol3D, MotorArbol3D, TipoCofre3D } from "./motor"
 
-export type { ClaveHabitante, ClimaArbol, FinanzasIsla, FrutoArbol3D, TipoCofre3D }
+export type { ClaveHabitante, ClimaArbol, EventoIsla, FinanzasIsla, FrutoArbol3D, TipoCofre3D }
+export interface EventoIslaCola { id: number; tipo: EventoIsla }
 export interface GastoHormigaCola { id: number; nombre: string; monto: number }
 
 interface Props {
@@ -44,6 +45,8 @@ interface Props {
   sacudida: number
   subioNivel: boolean
   gastosHormiga: GastoHormigaCola[]
+  /** Cosas que pasaron en la app (ahorro, pago, riego de un amigo…): los habitantes las muestran una vez cada una */
+  eventosIsla?: EventoIslaCola[]
   formatAmount: (n: number) => string
   onTap: () => void
   onNubes: () => void
@@ -149,6 +152,7 @@ export function ArbolKiri3D(props: Props) {
           },
           formatearMonto: n => propsRef.current.formatAmount(n),
           textoProtegido: tr("Protegido"),
+          textoHola: tr("¡Hola!"),
           alTocarArbol: () => propsRef.current.onTap(),
           alTocarNubes: () => propsRef.current.onNubes(),
           alCosechar: (i, dorado, x, y) => propsRef.current.onCosechar(i, dorado, x, y),
@@ -171,6 +175,8 @@ export function ArbolKiri3D(props: Props) {
       }
       if (cancelado) { motor.destruir(); motor = null; return }
       motorRef.current = motor
+      /* solo en desarrollo: probar a los habitantes desde la consola, p. ej. __kiriIsla("riegoAmigo") */
+      if (process.env.NODE_ENV !== "production") (window as unknown as Record<string, unknown>).__kiriIsla = (e: Parameters<MotorArbol3D["eventoIsla"]>[0]) => motorRef.current?.eventoIsla(e)
       setListo(true)
     }).catch(() => { if (!cancelado) propsRef.current.onFallo() })
     return () => {
@@ -260,6 +266,18 @@ export function ArbolKiri3D(props: Props) {
     nuevos.forEach(g => gastosVistos.current.add(g.id))
     motorRef.current?.gastoHormiga(nuevos.map(g => ({ nombre: g.nombre, monto: g.monto })))
   }, [listo, gastosHormiga])
+
+  // Cada evento de la isla se muestra una sola vez (Don Gnomo barre, riega, lleva la moneda…)
+  const eventosIsla = props.eventosIsla
+  const eventosVistos = useRef(new Set<number>())
+  useEffect(() => {
+    if (!listo || !datosListos || !eventosIsla) return
+    for (const e of eventosIsla) {
+      if (eventosVistos.current.has(e.id)) continue
+      eventosVistos.current.add(e.id)
+      motorRef.current?.eventoIsla(e.tipo)
+    }
+  }, [listo, datosListos, eventosIsla])
 
   useEffect(() => () => { if (avisoTimer.current) window.clearTimeout(avisoTimer.current) }, [])
 

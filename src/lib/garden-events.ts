@@ -16,6 +16,7 @@
 const LLUVIA_KEY = "kiri_garden_pending_rain"
 const TORMENTA_KEY = "kiri_garden_pending_storm"
 const INGRESO_KEY = "kiri_garden_pending_income"
+const PAGO_KEY = "kiri_garden_pending_payment"
 const VIGENCIA_MS = 24 * 60 * 60 * 1000
 
 export const GARDEN_EVENT_RAIN = "kiri:saving-registered"
@@ -62,6 +63,8 @@ export function marcarTormentaHormiga(nombre: string, monto = 0) {
  */
 export function marcarPagoRealizado(refId: string, deudaSaldada = false) {
   if (typeof window === "undefined") return
+  // Don Gnomo barre las hojas secas la próxima vez que se abra el Jardín
+  try { localStorage.setItem(porUsuario(PAGO_KEY), JSON.stringify({ deudaSaldada, at: Date.now() })) } catch { /* sin storage */ }
   window.dispatchEvent(new CustomEvent(GARDEN_EVENT_MONEDAS, { detail: { motivo: deudaSaldada ? "deuda" : "pago", refId } }))
 }
 
@@ -116,6 +119,7 @@ function leerLista<T>(key: string): T[] {
 /** Lo llama el Jardín al entrar (y al recibir el evento en vivo). */
 export const consumirLluviaPendiente = () => consumir<{ monto: number }>(LLUVIA_KEY)
 export const consumirIngresoPendiente = () => consumir<{ monto: number }>(INGRESO_KEY)
+export const consumirPagoPendiente = () => consumir<{ deudaSaldada: boolean }>(PAGO_KEY)
 export function consumirTormentasPendientes(): { nombre: string; monto: number }[] {
   if (typeof window === "undefined") return []
   try {

@@ -287,20 +287,3 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 export function useSocket() {
   return useContext(SocketContext)
 }
-
-/**
- * Hook simplificado para escuchar un evento específico.
- * Limpia el listener automáticamente al desmontar.
- */
-export function useSocketEvent<T = Record<string, unknown>>(
-  event: SocketEvent,
-  handler: (data: T) => void
-) {
-  const { socket } = useSocket()
-
-  useEffect(() => {
-    if (!socket) return
-    socket.on(event, handler as (data: unknown) => void)
-    return () => { socket.off(event, handler as (data: unknown) => void) }
-  }, [socket, event, handler])
-}

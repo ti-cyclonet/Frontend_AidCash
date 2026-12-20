@@ -22,18 +22,18 @@ import {
   useJardinJuego, useCombo, useToquesSeguidos, useCosechaFrutos, FrutosArbol, ComboBadge, PremioSacudida, BotonRegar, HoyEnTuJardin, VuelosXP,
   TOQUES_PARA_SACUDIR, ID_BARRA_XP,
 } from "@/components/jardin/juego"
-import { ArbolKiri3D, type ClimaArbol, type GastoHormigaCola } from "@/components/jardin/arbol3d/ArbolKiri3D"
+import { ArbolKiri3D, type ClimaArbol, type EventoIsla, type EventoIslaCola, type GastoHormigaCola } from "@/components/jardin/arbol3d/ArbolKiri3D"
 import { useTiendaJardin } from "@/components/jardin/tienda/useTiendaJardin"
 import { PremioCofre, type PremioDeCofre } from "@/components/jardin/PremioCofre"
 import { IconoEmoji } from "@/components/iconos/IconoKiri"
-import { COFRE_INFO, premioArticulo, TiendaSheet, type PestanaTienda, type TipoCofre } from "@/components/jardin/tienda/TiendaSheet"
+import { TiendaSheet, type PestanaTienda, type TipoCofre } from "@/components/jardin/tienda/TiendaSheet"
 import { useToast } from "@/hooks/use-toast"
 import { EQUIPADO_INICIAL, type Equipado } from "@/components/jardin/arbol3d/motor/especies"
 import { nombreBaseGasto } from "@/lib/hormiga"
 import { InvitaWidget } from "@/components/referidos/InvitaYGana"
 import { celebrarLogro } from "@/components/referidos/CompartirLogro"
 import {
-  GARDEN_EVENT_RAIN, GARDEN_EVENT_STORM, GARDEN_EVENT_INCOME, GARDEN_EVENT_SEMANA,
+  GARDEN_EVENT_RAIN, GARDEN_EVENT_STORM, GARDEN_EVENT_INCOME, GARDEN_EVENT_SEMANA, GARDEN_EVENT_MONEDAS, consumirPagoPendiente,
   consumirLluviaPendiente, consumirTormentasPendientes, consumirIngresoPendiente, consumirSemanaPendiente,
 } from "@/lib/garden-events"
 import Link from "next/link"
@@ -394,7 +394,7 @@ export default function JardinPage() {
   }
 
   // ── Habitantes de la isla: muestran tus finanzas reales sin leer números ──
-  const habitantes = tienda.estado?.equipado.habitantes ?? ["chanchito"]
+  const habitantes = tienda.estado?.equipado.habitantes ?? []
   // Ahorro del mes contra una meta del 10 % del ingreso (mínimo $50.000)
   const ahorroMes = useMemo(() => {
     const mes = new Date().toISOString().slice(0, 7)
@@ -424,7 +424,7 @@ export default function JardinPage() {
           : tr("El chanchito tiene hambre: registra tu primer ahorro del mes"))
         break
       case "gnomo":
-        decirIsla(f.racha > 0 ? tr("Llevas {0} días de racha. ¡No la rompas!", [f.racha]) : tr("Tu racha está en cero. Entra cada día para despertar a Don Gnomo"))
+        decirIsla(f.racha > 0 ? tr("Llevas {0} días de racha. ¡No la rompas!", [f.racha]) : tr("Tu racha está en cero y Don Gnomo apagó su farol. Entra cada día para volver a prenderlo"))
         break
       case "pajaros":
         decirIsla(tr("Los pájaros cantan cada vez que registras un ingreso"))
@@ -473,6 +473,13 @@ export default function JardinPage() {
   // (Semilla) por un instante y se veía un parpadeo semilla→árbol real en cada
   // refresh. dataReady evita mostrar el árbol hasta tener el nivel real.
   const dataReady = !streakLoading && !financeLoading
+  // Insignia "Cerca completa": el fondo de emergencia llegó al 100 % (el servidor la da una sola vez)
+  const cercaPedida = useRef(false)
+  useEffect(() => {
+    if (fondoPct < 100 || cercaPedida.current || !dataReady) return
+    cercaPedida.current = true
+    gamificationApi.unlockBadge("cerca_completa").catch(() => {})
+  }, [fondoPct, dataReady])
   // Un capullo salvó la racha hoy: se abre en el árbol una sola vez (por día)
   const [capulloAbierto, setCapulloAbierto] = useState(0)
   useEffect(() => {
@@ -534,7 +541,12 @@ export default function JardinPage() {
   const [showRainCelebration, setShowRainCelebration] = useState(false)
   const [rainMessage, setRainMessage] = useState<string | null>(null)
   const rainTimer = useRef<number | null>(null)
+  // Lo que pasa en la app y los habitantes de la isla muestran (Don Gnomo, chanchito, pájaros)
+  const [eventosIsla, setEventosIsla] = useState<EventoIslaCola[]>([])
+  const eventoIslaId = useRef(0)
+  const avisarIsla = (tipo: EventoIsla) => setEventosIsla(prev => [...prev.slice(-8), { id: ++eventoIslaId.current, tipo }])
   const celebrarAhorro = (monto?: number) => {
+    avisarIsla("ahorro")
     sacarRegadera()
     setShowRainCelebration(true)
     setRainMessage(monto ? tr("Ahorraste {0}. ¡Tu ahorro riega tu árbol!", [formatAmount(monto)]) : tr("Ahorro registrado. ¡Tu ahorro riega tu árbol!"))
@@ -578,6 +590,7 @@ export default function JardinPage() {
   // ── Semana del plan cerrada: lograda → sol y monedas; fallida → aviso ─────
   const celebrarSemana = (indice: number, lograda: boolean) => {
     if (lograda) {
+      avisarIsla("celebrar")
       setShowIncome(true)
       setIncomeMessage(tr("Lograste la semana {0} de tu plan", [indice]))
       if (incomeTimer.current) window.clearTimeout(incomeTimer.current)
@@ -599,6 +612,15 @@ export default function JardinPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // ── Pagaste una obligación: Don Gnomo barre las hojas secas ──────────────
+  useEffect(() => {
+    if (consumirPagoPendiente()) window.setTimeout(() => avisarIsla("pago"), 1000)
+    const onPago = () => { consumirPagoPendiente(); avisarIsla("pago") }
+    window.addEventListener(GARDEN_EVENT_MONEDAS, onPago)
+    return () => window.removeEventListener(GARDEN_EVENT_MONEDAS, onPago)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // ── "Fulano regó tu árbol" — mensajito flotante + lluvia después ──────────
   // Antes de esto, regar el jardín de un amigo no dejaba NADA visible para
   // quien lo recibía salvo un push genérico ("alguien regó tu jardín") — acá
@@ -613,6 +635,7 @@ export default function JardinPage() {
     // La lluvia empieza de una vez (antes esperaba a que se fuera el mensaje
     // y casi nadie la alcanzaba a ver); el mensaje sale debajo del árbol.
     setWateredMessage(message)
+    avisarIsla("riegoAmigo")
     sacarRegadera()
     setShowRainCelebration(true)
     if (rainTimer.current) window.clearTimeout(rainTimer.current)
@@ -884,6 +907,7 @@ export default function JardinPage() {
                   sacudida={sacudidaKey}
                   subioNivel={showLevelUpGlow}
                   gastosHormiga={gastosHormiga}
+                  eventosIsla={eventosIsla}
                   formatAmount={formatAmount}
                   onTap={tocarArbol}
                   onNubes={() => setClimaOpen(true)}

@@ -227,6 +227,17 @@ export const INSIGNIA_ARTE: Record<string, { dibujo: keyof typeof DIBUJO; tono: 
   ref_primer_brote: { dibujo: "maceta", tono: "cielo" },
   ref_jardinero_social: { dibujo: "bosque", tono: "cielo" },
   ref_embajador: { dibujo: "bandera", tono: "cielo" },
+  // ── Logros con la plata (las entrega el backend: lib/insignias.ts) ──
+  primer_sueldo: { dibujo: "chispas", tono: "ambar" },
+  todo_al_dia: { dibujo: "escudo", tono: "verde" },
+  deuda_saldada: { dibujo: "trofeo", tono: "zen" },
+  cerca_completa: { dibujo: "escudo", tono: "cielo" },
+  plan_4_semanas: { dibujo: "flor", tono: "violeta" },
+  primera_meta: { dibujo: "diana", tono: "verde" },
+  buen_vecino: { dibujo: "maceta", tono: "zen" },
+  arbol_grande: { dibujo: "arbol", tono: "oro" },
+  primer_regalo: { dibujo: "estrella", tono: "naranja" },
+  semana_sin_hormigas: { dibujo: "loto", tono: "ambar" },
 }
 
 /* Borde de roseta: 18 ondas alrededor */

@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react"
 import { TrendingUp, CheckCircle2, AlertTriangle, Flag, Lock, Bookmark, Loader2 } from "lucide-react"
-import { cn } from "@/lib/utils"
 import { usePlan } from "@/lib/plan-context"
 import { useProyeccion } from "@/hooks/use-proyeccion"
 import { projectionsApi, type EscenarioProyeccion } from "@/lib/api-client"

@@ -27,9 +27,10 @@ import { PlanSemanalCard } from "./PlanSemanalCard"
 import { ProximoPeriodo } from "./ProximoPeriodo"
 import { BilleteraPaneles } from "./BilleteraPaneles"
 import { diasDeQuincenas, ingresoDeQuincena, quincenasDistintas } from "@/lib/ingresos"
-import { calcularDistribucionReal, getDisplayAmount } from "@/lib/distribucion-billetera"
+import { calcularDistribucionReal } from "@/lib/distribucion-billetera"
 import { tr } from "@/lib/i18n"
 import { toast } from "@/hooks/use-toast"
+import { ResultadoIngreso, type Reparto } from "./RepartoPlata"
 import { IconoEmoji } from "@/components/iconos/IconoKiri"
 
 // ─── Animated Amount ──────────────────────────────────────────────────────────
@@ -177,6 +178,8 @@ export function BilleteraTab() {
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
   const [recommendationType, setRecommendationType] = useState<RecommendationType>(null)
   const [recommendationOpen, setRecommendationOpen] = useState(false)
+  // Justo después de registrar plata: primero cuánto gastar esta semana, luego el reparto
+  const [resultado, setResultado] = useState<{ monto: number; recomendacion: RecommendationType } | null>(null)
 
   // Lo ahorrado en el periodo solo lo trae GET /users/wallet (las otras respuestas
   // traen la billetera sin ese dato), así que se guarda aparte.
@@ -263,8 +266,9 @@ export function BilleteraTab() {
         // ═══ AUTOPAGO: Ejecutar pagos automáticos al registrar sueldo base ═══
         await executeAutoPays()
       }
-      if (pendingObligations === 0) { setRecommendationType("no_obligations"); setRecommendationOpen(true) }
-      else if (income > 0 && data.wallet.cashBalance > income) { setRecommendationType("extra_income"); setRecommendationOpen(true) }
+      // La recomendación (si aplica) sale al cerrar el resultado, no encima
+      const recomendacion: RecommendationType = pendingObligations === 0 ? "no_obligations" : income > 0 && data.wallet.cashBalance > income ? "extra_income" : null
+      setResultado({ monto: Number(monto), recomendacion })
     }
     setSaving(false); setIncomeOpen(false); setMonto(""); setExtraDesc("")
   }
@@ -350,7 +354,7 @@ export function BilleteraTab() {
   // Mismo cálculo que usan "Me deben" y Presupuesto (ver lib/distribucion-billetera.ts).
   const realAllocation = useMemo(() => calcularDistribucionReal(realIncome, realObligations, ahorradoPeriodo, metaAhorroIngresos), [realIncome, realObligations, ahorradoPeriodo, metaAhorroIngresos])
 
-  const pocketValues: Record<string, number> = {
+  const pocketValues: Reparto = {
     ahorro: Math.round(realAllocation.savingsAmount),
     obligaciones: Math.round(realAllocation.obligationsAmount),
     // Gasto libre = libre + endeudamiento (todo lo que el usuario puede gastar)
@@ -358,7 +362,7 @@ export function BilleteraTab() {
     // Endeudamiento mantiene su valor como "capacidad máxima de endeudamiento"
     endeudamiento: Math.round(realAllocation.debtCapAmount),
   }
-  const pocketPcts: Record<string, number> = {
+  const pocketPcts: Reparto = {
     ahorro: Math.round(realAllocation.savingsPct),
     obligaciones: Math.min(100, Math.round(realAllocation.obligationsPct)),
     libre: Math.round(realAllocation.freePct + realAllocation.debtCapPct),
@@ -420,7 +424,10 @@ export function BilleteraTab() {
       {/* ═══ PRÓXIMO PERIODO: una línea; al tocarla, la lista de lo que toca pagar y si alcanza ═══ */}
       <ProximoPeriodo formatAmount={formatAmount} />
 
-      {/* ═══ BOLSILLOS PRESUPUESTO ═══ */}
+      {/* ═══ PLAN SEMANAL: lo primero, cuánto gastar cada semana hasta el próximo cobro ═══ */}
+      <PlanSemanalCard listo={!cargandoFinanzas} obligaciones={displayObligationsTotal} saldo={total} formatAmount={formatAmount} />
+
+      {/* ═══ DISTRIBUCIÓN INTELIGENTE (como siempre: 4 bolsillos y el análisis) ═══ */}
       <div className="flex items-center justify-between">
         <h2 className="text-base font-bold flex items-center gap-2">{tr("Gestión inteligente")}</h2>
       </div>
@@ -474,8 +481,6 @@ export function BilleteraTab() {
         </CardContent>
       </Card>
 
-      {/* ═══ PLAN SEMANAL: cuánto gastar cada semana hasta el próximo cobro ═══ */}
-      <PlanSemanalCard listo={!cargandoFinanzas} obligaciones={displayObligationsTotal} saldo={total} formatAmount={formatAmount} />
 
       {/* ═══ MODAL REGISTRAR INGRESO ═══ */}
       <Dialog open={incomeOpen} onOpenChange={v => { setIncomeOpen(v); if (!v) resetAvance() }}>
@@ -650,6 +655,13 @@ export function BilleteraTab() {
 
       {/* ═══ CÓMO RECIBO MI PLATA (sueldo fijo, quincenas distintas o ingresos variables) ═══ */}
       <ConfigIngresoDialog open={editIncomeOpen} onOpenChange={setEditIncomeOpen} />
+
+      <ResultadoIngreso open={!!resultado} monto={resultado?.monto ?? 0} obligaciones={displayObligationsTotal} valores={pocketValues} formatAmount={formatAmount}
+        onClose={() => {
+          const rec = resultado?.recomendacion ?? null
+          setResultado(null)
+          if (rec) { setRecommendationType(rec); setRecommendationOpen(true) }
+        }} />
 
       <RecommendationModal type={recommendationType} open={recommendationOpen} onClose={() => { setRecommendationOpen(false); setRecommendationType(null) }} formatAmount={formatAmount} />
     </div>

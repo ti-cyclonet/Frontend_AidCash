@@ -14,9 +14,9 @@ import {
 } from "@/components/ui/dialog"
 import {
   PiggyBank, History, TrendingUp, TrendingDown,
-  XCircle, CheckCircle2, Pencil, Target, ShieldCheck,
+  XCircle, Pencil, Target, ShieldCheck,
   Plus, Trash2, Star, Wallet, Plane, Home, GraduationCap,
-  Car, Heart, Sparkles, Minus, Eye, EyeOff, AlertTriangle, Users,
+  Car, Heart, Sparkles, Minus, Eye, EyeOff, AlertTriangle, Users, Droplets, Sprout,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useAppContext } from "@/lib/app-context"
@@ -36,6 +36,12 @@ import type { SharedPocket } from "@/lib/types"
 import { tr } from "@/lib/i18n"
 import { celebrarLogro } from "@/components/referidos/CompartirLogro"
 import { IconoEmoji } from "@/components/iconos/IconoKiri"
+import { Atajos, MasOpciones, MontoGrande, Segmentado, type Atajo } from "@/components/formularios/Campos"
+import { EscenaRiego, PlantaBolsillo, LluviaAporte } from "@/components/ahorro/AhorroVivo"
+import { OdometerAmount } from "@/components/ui/odometer-amount"
+import { motion } from "framer-motion"
+import Link from "next/link"
+import { ShieldCheck as IcoEscudo, Gift as IcoRegalo, Smartphone as IcoCelular } from "lucide-react"
 
 // ─── Tipos de bolsillos ───────────────────────────────────────────────────────
 type PocketIcon = "piggybank" | "plane" | "home" | "education" | "car" | "health" | "star" | "wallet"
@@ -68,6 +74,18 @@ const POCKET_ICONS: { value: PocketIcon; icon: React.ReactNode; label: string }[
   { value: "wallet",     icon: <Wallet className="h-5 w-5" />,          label: tr("General") },
 ]
 
+/** Metas comunes: un toque pone nombre, ícono y color */
+const ATAJOS_BOLSILLO: { atajo: Atajo; icono: PocketIcon; color: PocketColor }[] = [
+  { atajo: { t: tr("Viaje"), icono: Plane, color: "#0ea5e9" }, icono: "plane", color: "sky" },
+  { atajo: { t: tr("Emergencias"), icono: IcoEscudo, color: "#f43f5e" }, icono: "health", color: "rose" },
+  { atajo: { t: tr("Casa"), icono: Home, color: "#8b5cf6" }, icono: "home", color: "lavender" },
+  { atajo: { t: tr("Estudio"), icono: GraduationCap, color: "#6366f1" }, icono: "education", color: "periwinkle" },
+  { atajo: { t: tr("Vehículo"), icono: Car, color: "#f59e0b" }, icono: "car", color: "amber" },
+  { atajo: { t: tr("Regalos"), icono: IcoRegalo, color: "#f97316" }, icono: "star", color: "orange" },
+  { atajo: { t: tr("Tecnología"), icono: IcoCelular, color: "#14b8a6" }, icono: "wallet", color: "teal" },
+  { atajo: { t: tr("Salud"), icono: Heart, color: "#ec4899" }, icono: "health", color: "pink" },
+]
+
 const POCKET_COLORS: { value: PocketColor; bg: string; text: string; bar: string; ring: string }[] = [
   { value: "mint",       bg: "bg-emerald-500/20",       text: "text-emerald-600 dark:text-emerald-400",       bar: "bg-emerald-500",       ring: "ring-emerald-500/30" },
   { value: "sky",        bg: "bg-sky-500/20",        text: "text-sky-600 dark:text-sky-400",        bar: "bg-sky-500",        ring: "ring-sky-500/30" },
@@ -80,6 +98,12 @@ const POCKET_COLORS: { value: PocketColor; bg: string; text: string; bar: string
   { value: "orange",     bg: "bg-orange-500/20",     text: "text-orange-600 dark:text-orange-400",     bar: "bg-orange-500",     ring: "ring-orange-500/30" },
   { value: "teal",       bg: "bg-teal-500/20",       text: "text-teal-600 dark:text-teal-400",       bar: "bg-teal-500",       ring: "ring-teal-500/30" },
 ]
+
+/** Color de la maceta de cada bolsillo */
+const POCKET_HEX: Record<PocketColor, string> = {
+  mint: "#10b981", sky: "#0ea5e9", lavender: "#8b5cf6", pink: "#ec4899", periwinkle: "#6366f1",
+  amber: "#f59e0b", rose: "#f43f5e", cyan: "#06b6d4", orange: "#f97316", teal: "#14b8a6",
+}
 
 /** El backend guarda icono/color como texto libre y no tiene "acumulado" ni
  * "descripcion"/"tipoMeta" garantizados — este mapeo es el único lugar que
@@ -162,8 +186,8 @@ export default function AhorroPage() {
 
 function AhorroContent() {
   const { showTutorial, dismissTutorial } = useTutorialFirstTime("ahorro")
-  const { formatAmount, savingsAmount, metaAhorro, setMetaAhorro, incomeFrequency } = useAppContext()
-  const { savingsHistory, addSavingsEntry, fixedExpenses, loading } = useFinanceData()
+  const { formatAmount, savingsAmount, metaAhorro, incomeFrequency } = useAppContext()
+  const { savingsHistory, fixedExpenses, loading, refetch } = useFinanceData()
   const { user: authUser } = useAuth()
   const { allocation } = usePeriodBudget()
   const { toast } = useToast()
@@ -260,6 +284,9 @@ function AhorroContent() {
   const [txType, setTxType] = useState<"aporte" | "retiro">("aporte")
   const [txAmount, setTxAmount] = useState("")
   const [savingTx, setSavingTx] = useState(false)
+  // Gotas sobre el bolsillo (y la regadera de arriba) justo después de aportar
+  const [regandoId, setRegandoId] = useState<string | null>(null)
+  const [elegirBolsillo, setElegirBolsillo] = useState(false)
 
   // ── Ocultar bolsillos (ojo) — persistente en localStorage ───────────────
   const [hiddenPockets, setHiddenPockets] = useState<Set<string>>(() => {
@@ -277,17 +304,6 @@ function AhorroContent() {
   // ── Modal: editar bolsillo ────────────────────────────────────────────────
   const [editPocket, setEditPocket] = useState<SavingPocket | null>(null)
   const [editForm, setEditForm] = useState({ nombre: "", meta: "", descripcion: "" })
-
-  // ── Modal: editar meta global ─────────────────────────────────────────────
-  const [isMetaOpen, setIsMetaOpen] = useState(false)
-  const [metaInput, setMetaInput] = useState("")
-  const [savingMeta, setSavingMeta] = useState(false)
-
-  // ── Modal: registrar ahorro (historial) ───────────────────────────────────
-  const [isAhorroOpen, setIsAhorroOpen] = useState(false)
-  const [isCustomMode, setIsCustomMode] = useState(false)
-  const [customAmount, setCustomAmount] = useState("")
-  const [savingAhorro, setSavingAhorro] = useState(false)
 
   // ── Bolsillos compartidos (Social) ────────────────────────────────────────
   const router = useRouter()
@@ -411,6 +427,9 @@ function AhorroContent() {
       }
       const updatedPocket = mapApiPocket(data.pocket)
       setPockets(p => p.map(x => x.id === txPocket.id ? updatedPocket : x))
+      setRegandoId(updatedPocket.id)
+      window.setTimeout(() => setRegandoId(null), 2600)
+      refetch() // el historial muestra el aporte de una vez
       // El backend ya registró el historial (SavingsHistory) dentro de la
       // misma transacción del depósito — no hace falta una segunda llamada
       // aquí (antes SÍ hacía falta porque el endpoint no dejaba ningún rastro).
@@ -453,189 +472,132 @@ function AhorroContent() {
   // ── Handlers ahorro historial ─────────────────────────────────────────────
   const [insufficientSavingsOpen, setInsufficientSavingsOpen] = useState(false)
 
-  const handleSaveAhorro = async (monto: number) => {
-    // Verificar disponible antes de ahorrar
-    const { data: walletData } = await userApi.getWallet()
-    const available = walletData?.wallet?.cashBalance ?? 0
-      setWallet({ cashBalance: available }) // el aviso de saldo insuficiente muestra este valor
-    if (available <= 0 || monto > available) {
-      setInsufficientSavingsOpen(true)
-      return
-    }
-    setSavingAhorro(true)
-    await addSavingsEntry(monto, "ahorro")
-    setSavingAhorro(false)
-    setIsAhorroOpen(false)
-    setIsCustomMode(false)
-    setCustomAmount("")
-  }
-  const handleSkipAhorro = async () => {
-    setSavingAhorro(true)
-    await addSavingsEntry(0, "sin_ahorro")
-    setSavingAhorro(false)
-    setIsAhorroOpen(false)
-  }
-  const handleSaveMeta = async () => {
-    const parsed = Number(metaInput)
-    if (!parsed || parsed <= 0) return
-    setSavingMeta(true)
-    await setMetaAhorro(parsed)
-    setSavingMeta(false)
-    setIsMetaOpen(false)
+  const progresoArbol = metaAhorro > 0 ? progress / 100 : Math.min(1, pockets.reduce((a, x) => a + (x.meta > 0 ? Math.min(1, x.acumulado / x.meta) : 0), 0) / Math.max(1, pockets.filter(x => x.meta > 0).length))
+  const aportarDesdeArriba = () => {
+    if (pockets.length === 0) { setNewPocketOpen(true); return }
+    if (pockets.length === 1) { openTx(pockets[0], "aporte"); return }
+    setElegirBolsillo(true)
   }
 
   return (
     <>
       {showTutorial && <TutorialSlider module="ahorro" onClose={dismissTutorial} />}
-    <div className="space-y-6 pb-8">
-      <header className="flex justify-between items-start">
-        <div>
-          <h1 className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{tr("Ahorro")}</h1>
-          <p className="text-muted-foreground text-sm">{tr("Tu banco personal, a tu ritmo.")}</p>
+    <div className="space-y-5 pb-8">
+      <header className="flex justify-between items-start gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{tr("Ahorro")}</h1>
+          <p className="text-muted-foreground text-sm">{tr("Cada peso que guardas riega tu árbol.")}</p>
         </div>
-        {/* Acciones a la izquierda y el saldo siempre en el extremo derecho
-            (mismo orden que Obligaciones). */}
-        <div className="flex items-center gap-2">
-          {activeTab === "ahorro" && ahorroSubTab === "bolsillos" && (
-            <Button
-              size="icon"
-              className="rounded-2xl bg-emerald-500 shadow-lg shadow-emerald-500/30 text-white"
-              onClick={() => setNewPocketOpen(true)}
-              aria-label={tr("Nuevo bolsillo de ahorro")}
-            >
-              <Plus className="h-6 w-6" />
-            </Button>
-          )}
-          {/* Saldo en tiempo real con efecto */}
-          <AnimatedBalance value={wallet.cashBalance} formatAmount={formatAmount} label={tr("Saldo disponible")} />
-        </div>
+        <AnimatedBalance value={wallet.cashBalance} formatAmount={formatAmount} />
       </header>
 
-      {/* ── Tabs principales: Ahorro / Emergencia ── */}
-      <div className="grid grid-cols-2 gap-2">
-        {([
-          { key: "ahorro",     label: tr("Ahorro"),     icon: <PiggyBank className="h-3.5 w-3.5 inline mr-1.5" /> },
-          { key: "emergencia", label: tr("Emergencia"), icon: <ShieldCheck className="h-3.5 w-3.5 inline mr-1.5" /> },
-        ] as const).map(tab => (
-          <button
-            key={tab.key}
-            onClick={() => setActiveTab(tab.key)}
-            className={cn(
-              "h-11 rounded-2xl text-sm font-bold border-2 transition-colors",
-              activeTab === tab.key
-                ? tab.key === "ahorro"
-                  ? "bg-emerald-500 text-white border-emerald-500"
-                  : "bg-indigo-500 text-white border-indigo-500"
-                : "border-muted text-muted-foreground hover:border-emerald-500/40"
-            )}
-          >
-            {tab.icon}{tab.label}
-          </button>
-        ))}
-      </div>
+      {/* ── Ahorro / Emergencia ── */}
+      <Segmentado valor={activeTab} onChange={setActiveTab} color={activeTab === "ahorro" ? "bg-emerald-500" : "bg-indigo-500"} opciones={[
+        { v: "ahorro", t: tr("Ahorro"), d: tr("Riega tu árbol"), icono: PiggyBank },
+        { v: "emergencia", t: tr("Emergencia"), d: tr("La cerca que lo protege"), icono: ShieldCheck },
+      ]} />
 
-      {/* ════ TAB: AHORRO — resumen + bolsillos + historial ════ */}
+      {/* ════ TAB: AHORRO — escena + bolsillos + historial ════ */}
       {activeTab === "ahorro" && (
         <div className="space-y-5">
 
-          {/* ── Cuadro resumen (como emergencia) ── */}
-          <Card className="border-none bg-emerald-500/10 rounded-3xl overflow-hidden relative shadow-none">
-            <div className="absolute top-[-20px] right-[-20px] h-32 w-32 bg-white/20 rounded-full blur-2xl" />
-            <CardContent className="p-8 flex flex-col items-center text-center space-y-4">
-              <div className="h-20 w-20 bg-card rounded-3xl shadow-xl shadow-emerald-500/10 flex items-center justify-center">
-                <PiggyBank className="h-10 w-10 text-emerald-600 dark:text-emerald-400" />
+          {/* ── El árbol que se riega con lo ahorrado ── */}
+          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+            className="relative overflow-hidden rounded-[28px] text-white shadow-xl shadow-emerald-900/20"
+            style={{ background: "linear-gradient(160deg, #40916C 0%, #2D6A4F 45%, #1B4332 100%)" }}>
+            <div aria-hidden className="absolute -top-16 -right-10 h-48 w-48 rounded-full bg-white/10 blur-2xl" />
+            <div className="relative grid grid-cols-[1fr_auto] items-end gap-2 p-5 pb-4">
+              <div className="min-w-0 space-y-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-white/70">{tr("Total ahorrado")}</p>
+                <OdometerAmount value={totalAcumuladoBolsillos} formatAmount={formatAmount} className="text-[34px] leading-none font-black" />
+                <p className="text-[12px] text-white/75">
+                  {pockets.length === 0 ? tr("Siembra tu primer bolsillo") : pockets.length === 1 ? tr("En 1 bolsillo") : tr("En {0} bolsillos", [pockets.length])}
+                  {metaAhorro > 0 && <> · {tr("{0}% de tu meta", [Math.round(progress)])}</>}
+                </p>
               </div>
-              <div>
-                <p className="text-muted-foreground text-sm font-medium tracking-wide">{tr("TOTAL AHORRADO")}</p>
-                <h2 className="text-4xl font-black text-indigo-600 dark:text-indigo-400 mt-1">{formatAmount(totalAcumuladoBolsillos)}</h2>
-                {pockets.length > 0 && (
-                  <p className="text-[11px] text-muted-foreground mt-1">{tr("en")}{" "}{pockets.length} {pockets.length === 1 ? "bolsillo" : "bolsillos"}
-                  </p>
-                )}
-              </div>
-              {savingsAmount > 0 && (
-                <div className="flex items-center gap-2 pt-1 border-t border-white/30 w-full justify-center">
-                  <TrendingUp className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <p className="text-[11px] text-muted-foreground">{tr("Sugerido este periodo:{0}", [" "])}<span className="font-black text-emerald-600 dark:text-emerald-400">{formatAmount(realSavingsForPeriod)}</span>
-                    {pockets.length > 1 && (
-                      <span>{" "}{tr("({0} por bolsillo)", [formatAmount(sugerenciaPorBolsillo)])}</span>
-                    )}
-                  </p>
-                </div>
+              <EscenaRiego progreso={progresoArbol} regando={!!regandoId} className="w-36 -mr-2 -mb-2" />
+            </div>
+            <div className="relative flex flex-wrap gap-1.5 px-5 pb-4">
+              {realSavingsForPeriod > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold">
+                  <Target className="h-3 w-3" />{tr("Sugerido este periodo: {0}", [formatAmount(realSavingsForPeriod)])}
+                </span>
               )}
-            </CardContent>
-          </Card>
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-300/25 px-2.5 py-1 text-[11px] font-semibold text-amber-100">
+                <IconoEmoji e="🪙" className="h-3 w-3" sinColor />{tr("+10 monedas al ahorrar")}
+              </span>
+            </div>
+            <div className="relative grid grid-cols-2 gap-2 px-4 pb-4">
+              <motion.button type="button" whileTap={{ scale: 0.96 }} onClick={aportarDesdeArriba}
+                className="h-11 rounded-2xl bg-white text-emerald-800 text-sm font-black flex items-center justify-center gap-1.5 shadow-lg">
+                <Droplets className="h-4 w-4" />{pockets.length ? tr("Regar (aportar)") : tr("Crear bolsillo")}
+              </motion.button>
+              <Link href="/jardin" className="h-11 rounded-2xl bg-white/15 text-white text-sm font-bold flex items-center justify-center gap-1.5 hover:bg-white/20">
+                <Sprout className="h-4 w-4" />{tr("Ver mi árbol")}
+              </Link>
+            </div>
+          </motion.div>
 
-          {/* ── Simulador de Ahorro (igual al de Obligaciones) ── */}
-          <SavingsSimulator
-            ahorroSugerido={Math.max(0, realSavingsForPeriod)}
-            margenLibre={Math.max(0, allocation?.debtCapacityAmount ?? 0)}
-            incomeFrequency={incomeFrequency}
-          />
-
-          {/* ── Sub-tabs: Bolsillos / Historial ── */}
-          <div className="grid grid-cols-2 gap-2">
-            {([
-              { key: "bolsillos", label: tr("Bolsillos"),  icon: <Sparkles className="h-3.5 w-3.5 inline mr-1.5" /> },
-              { key: "historial", label: tr("Historial"),  icon: <History className="h-3.5 w-3.5 inline mr-1.5" /> },
-            ] as const).map(sub => (
-              <button
-                key={sub.key}
-                onClick={() => setAhorroSubTab(sub.key)}
-                className={cn(
-                  "h-10 rounded-xl text-xs font-bold border-2 transition-colors",
-                  ahorroSubTab === sub.key
-                    ? "bg-emerald-500/20 text-indigo-600 dark:text-indigo-400 border-emerald-500"
-                    : "border-muted text-muted-foreground hover:border-emerald-500/40"
-                )}
-              >
-                {sub.icon}{sub.label}
-              </button>
-            ))}
+          {/* ── Bolsillos / Historial ── */}
+          <div className="flex items-center gap-2">
+            <Segmentado className="flex-1" valor={ahorroSubTab} onChange={setAhorroSubTab} opciones={[
+              { v: "bolsillos", t: tr("Bolsillos"), icono: Sparkles },
+              { v: "historial", t: tr("Historial"), icono: History },
+            ]} />
+            {ahorroSubTab === "bolsillos" && (
+              <motion.button type="button" whileTap={{ scale: 0.9 }} whileHover={{ scale: 1.05 }} onClick={() => setNewPocketOpen(true)}
+                aria-label={tr("Nuevo bolsillo de ahorro")}
+                className="h-12 w-12 shrink-0 rounded-2xl bg-emerald-500 text-white shadow-lg shadow-emerald-500/30 flex items-center justify-center">
+                <Plus className="h-6 w-6" />
+              </motion.button>
+            )}
           </div>
 
           {/* ── Sub-tab: Bolsillos ── */}
           {ahorroSubTab === "bolsillos" && (
             <div className="space-y-3">
               {pocketsLoading ? (
-                <div className="text-center py-8">
-                  <p className="text-xs text-muted-foreground">{tr("Cargando tus bolsillos...")}</p>
+                <div className="space-y-3">
+                  {[0, 1].map(k => <div key={k} className="h-40 rounded-3xl bg-muted/40 animate-pulse" />)}
                 </div>
               ) : pockets.length === 0 ? (
-                <div className="text-center py-8 space-y-3">
-                  <div className="h-16 w-16 bg-emerald-500/10 rounded-2xl flex items-center justify-center mx-auto">
-                    <PiggyBank className="h-8 w-8 text-emerald-600 dark:text-emerald-400" />
-                  </div>
-                  <p className="text-sm font-bold">{tr("Sin bolsillos aún")}</p>
-                  <p className="text-xs text-muted-foreground">{tr("Crea tu primer bolsillo con el botón")}{" "}<strong>+</strong></p>
+                <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+                  className="text-center py-8 px-4 space-y-3 rounded-3xl border-2 border-dashed border-emerald-500/25">
+                  <PlantaBolsillo pct={0} className="h-16 w-16 mx-auto" />
+                  <p className="text-sm font-black">{tr("Siembra tu primer bolsillo")}</p>
+                  <p className="text-xs text-muted-foreground">{tr("Un viaje, una moto o tu colchón: cada bolsillo es una planta que crece con tus aportes.")}</p>
                   {realSavingsForPeriod > 0 && (
                     <p className="text-xs text-emerald-600 dark:text-emerald-400 font-bold">{tr("Tienes {0} sugerido para ahorrar este periodo", [formatAmount(realSavingsForPeriod)])}</p>
                   )}
-                </div>
+                  <Button onClick={() => setNewPocketOpen(true)} className="rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white gap-1.5"><Plus className="h-4 w-4" />{tr("Crear bolsillo")}</Button>
+                </motion.div>
               ) : (
                 <>
-                  {pockets.map(pocket => {
+                  {pockets.map((pocket, idx) => {
                     const c = getPocketColor(pocket.color)
                     const pct = pocket.meta > 0 ? Math.min((pocket.acumulado / pocket.meta) * 100, 100) : 0
                     const done = pct >= 100
+                    const oculto = hiddenPockets.has(pocket.id)
                     return (
-                      <Card key={pocket.id} className={cn("border-none shadow-sm bg-card ring-1 transition-all", c.ring)}>
-                        <CardContent className="p-5 space-y-3">
+                      <motion.div key={pocket.id} layout initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: Math.min(idx, 6) * 0.06, type: "spring", stiffness: 300, damping: 28 }}>
+                      <Card className={cn("relative overflow-hidden border-none shadow-sm bg-card ring-1 rounded-3xl transition-all", c.ring, done && "ring-2 ring-amber-400/60")}>
+                        <LluviaAporte activa={regandoId === pocket.id} />
+                        <CardContent className="p-4 space-y-3">
                           <div className="flex items-start gap-3">
-                            <div className={cn("h-12 w-12 rounded-2xl flex items-center justify-center shrink-0", c.bg, c.text)}>
-                              {getPocketIcon(pocket.icono)}
+                            <div className={cn("relative h-14 w-14 rounded-2xl flex items-center justify-center shrink-0", c.bg)}>
+                              <PlantaBolsillo pct={pocket.meta > 0 ? pct : pocket.acumulado > 0 ? 45 : 0} color={POCKET_HEX[pocket.color] ?? "#52B788"} className="h-12 w-12" />
+                              <span className={cn("absolute -bottom-1 -right-1 h-6 w-6 rounded-lg bg-card shadow flex items-center justify-center", c.text)}>
+                                {getPocketIcon(pocket.icono, "h-3.5 w-3.5")}
+                              </span>
                             </div>
                             <div className="flex-1 min-w-0">
-                              <div className="flex justify-between items-start">
-                                <div>
-                                  <p className="font-bold text-sm truncate">
-                                    {hiddenPockets.has(pocket.id) ? "••••••" : pocket.nombre}
-                                  </p>
-                                  {!hiddenPockets.has(pocket.id) && pocket.descripcion && (
-                                    <p className="text-[10px] text-muted-foreground truncate">{pocket.descripcion}</p>
-                                  )}
+                              <div className="flex justify-between items-start gap-2">
+                                <div className="min-w-0">
+                                  <p className="font-black text-sm truncate">{oculto ? "••••••" : pocket.nombre}</p>
+                                  {!oculto && pocket.descripcion && <p className="text-[10px] text-muted-foreground truncate">{pocket.descripcion}</p>}
                                 </div>
-                                <div className="flex gap-1 shrink-0">
+                                <div className="flex gap-0.5 shrink-0">
                                   <button onClick={() => {
                                     const next = !pocket.pagoAutomatico
                                     setPockets(p => p.map(x => x.id === pocket.id ? { ...x, pagoAutomatico: next } : x))
@@ -647,87 +609,87 @@ function AhorroContent() {
                                       pocket.pagoAutomatico ? "text-amber-500 bg-amber-500/10" : "text-muted-foreground/50 hover:text-amber-500 hover:bg-amber-500/10")}>
                                     <IconoEmoji e="⚡" className="h-3 w-3" sinColor />
                                   </button>
-                                  <button onClick={() => toggleHidden(pocket.id)}
+                                  <button onClick={() => toggleHidden(pocket.id)} aria-label={oculto ? tr("Mostrar") : tr("Ocultar")}
                                     className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground/50 hover:text-foreground hover:bg-muted/50 transition-colors">
-                                    {hiddenPockets.has(pocket.id) ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                                    {oculto ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                                   </button>
-                                  <button onClick={() => openEditPocket(pocket)}
+                                  <button onClick={() => openEditPocket(pocket)} aria-label={tr("Editar")}
                                     className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground/50 hover:text-violet-600 dark:hover:text-violet-400 hover:bg-violet-500/10 transition-colors">
                                     <Pencil className="h-3.5 w-3.5" />
                                   </button>
-                                  <button onClick={() => handleDeletePocket(pocket.id)}
+                                  <button onClick={() => handleDeletePocket(pocket.id)} aria-label={tr("Eliminar")}
                                     className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground/50 hover:text-red-500 hover:bg-red-500/10 transition-colors">
                                     <Trash2 className="h-3.5 w-3.5" />
                                   </button>
                                 </div>
                               </div>
-                              <div className="flex items-baseline gap-1.5 mt-1">
-                                {hiddenPockets.has(pocket.id) ? (
+                              <div className="flex items-baseline gap-1.5 mt-0.5">
+                                {oculto ? (
                                   <span className="text-xl font-black text-muted-foreground">••••••</span>
                                 ) : (
                                   <>
-                                    <span className={cn("text-xl font-black", c.text)}>{formatAmount(pocket.acumulado)}</span>
-                                    {pocket.meta > 0 && (
-                                      <span className="text-[10px] text-muted-foreground">{tr("de")}{" "}{formatAmount(pocket.meta)}</span>
-                                    )}
+                                    <OdometerAmount value={pocket.acumulado} formatAmount={formatAmount} className={cn("text-xl font-black", c.text)} />
+                                    {pocket.meta > 0 && <span className="text-[10px] text-muted-foreground">{tr("de")}{" "}{formatAmount(pocket.meta)}</span>}
                                   </>
                                 )}
                               </div>
                             </div>
                           </div>
-                          {sugerenciaPorBolsillo > 0 && (
-                            <div className="flex items-center gap-1.5 px-1">
-                              <TrendingUp className="h-3 w-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                              <p className="text-[10px] text-muted-foreground">{tr("Sugerido este periodo:{0}", [" "])}<span className="font-bold text-emerald-600 dark:text-emerald-400">{formatAmount(sugerenciaPorBolsillo)}</span>
-                              </p>
-                            </div>
-                          )}
-                          {/* Cuota mensual para bolsillos con fecha límite */}
-                          {pocket.tipoMeta === 'fecha' && pocket.fechaLimite && pocket.meta > 0 && !done && (() => {
-                            const cuota = calcularCuotaMensual(pocket.meta, pocket.acumulado, pocket.fechaLimite)
-                            const meses = calcularMesesRestantes(pocket.fechaLimite)
-                            if (!cuota || meses <= 0) return null
-                            return (
-                              <div className="flex items-center gap-1.5 px-1">
-                                <Target className="h-3 w-3 text-violet-600 dark:text-violet-400 shrink-0" />
-                                <p className="text-[10px] text-muted-foreground">{tr("Necesitas")}{" "}<span className="font-bold text-violet-600 dark:text-violet-400">{formatAmount(cuota)}{tr("/mes")}</span>
-                                  {" "}· {meses} {meses === 1 ? 'mes' : 'meses'}{" "}{tr("restantes")}</p>
-                              </div>
-                            )
-                          })()}
+
                           {pocket.meta > 0 && (
                             <div className="space-y-1">
-                              <Progress value={pct} className="h-2" indicatorClassName={cn(c.bar, done && "animate-pulse")} />
-                              <div className="flex justify-between text-[10px] text-muted-foreground font-bold">
-                                <span>{tr("{0}% completado", [Math.round(pct)])}</span>
-                                {done && <span className="text-emerald-600 dark:text-emerald-400">{tr("¡Meta alcanzada!")}</span>}
+                              <div className="relative h-2.5 rounded-full bg-muted overflow-hidden">
+                                <motion.div className={cn("absolute inset-y-0 left-0 rounded-full", c.bar)} initial={{ width: 0 }} animate={{ width: `${pct}%` }}
+                                  transition={{ duration: 1, ease: [0.22, 1, 0.36, 1], delay: 0.15 + Math.min(idx, 6) * 0.06 }} />
+                                {!done && pct > 4 && (
+                                  <motion.div aria-hidden className="absolute inset-y-0 w-10 bg-gradient-to-r from-transparent via-white/40 to-transparent"
+                                    animate={{ left: ["-10%", "110%"] }} transition={{ duration: 2.4, repeat: Infinity, repeatDelay: 2, ease: "easeInOut" }} />
+                                )}
+                              </div>
+                              <div className="flex justify-between text-[10px] font-bold">
+                                <span className="text-muted-foreground">{done ? tr("¡Meta alcanzada! Dio frutos") : pct >= 60 ? tr("Ya es un arbolito · {0}%", [Math.round(pct)]) : pct >= 30 ? tr("Está creciendo · {0}%", [Math.round(pct)]) : pct > 0 ? tr("Ya brotó · {0}%", [Math.round(pct)]) : tr("Semilla lista para regar")}</span>
+                                {!done && <span className="text-muted-foreground">{tr("Faltan {0}", [formatAmount(Math.max(0, pocket.meta - pocket.acumulado))])}</span>}
                               </div>
                             </div>
                           )}
-                          <div className="grid grid-cols-2 gap-2 pt-1">
-                            <Button
-                              size="sm"
-                              onClick={() => openTx(pocket, "aporte")}
-                              className={cn("h-9 rounded-xl font-bold gap-1.5 text-xs border-none hover:opacity-90", c.bg, c.text)}
-                            >
-                              <TrendingUp className="h-3.5 w-3.5" />{" "}{tr("Aportar")}</Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => openTx(pocket, "retiro")}
-                              disabled={pocket.acumulado <= 0}
-                              className="h-9 rounded-xl font-bold gap-1.5 text-xs border-2 border-dashed"
-                            >
-                              <Minus className="h-3.5 w-3.5" />{" "}{tr("Retirar")}</Button>
+
+                          <div className="flex flex-wrap gap-1.5">
+                            {sugerenciaPorBolsillo > 0 && !done && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                <TrendingUp className="h-3 w-3" />{tr("Sugerido: {0}", [formatAmount(sugerenciaPorBolsillo)])}
+                              </span>
+                            )}
+                            {pocket.tipoMeta === 'fecha' && pocket.fechaLimite && pocket.meta > 0 && !done && (() => {
+                              const cuota = calcularCuotaMensual(pocket.meta, pocket.acumulado, pocket.fechaLimite)
+                              const meses = calcularMesesRestantes(pocket.fechaLimite)
+                              if (!cuota || meses <= 0) return null
+                              return (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-2 py-0.5 text-[10px] font-semibold text-violet-700 dark:text-violet-300">
+                                  <Target className="h-3 w-3" />{tr("{0}/mes · {1} {2}", [formatAmount(cuota), meses, meses === 1 ? tr("mes") : tr("meses")])}
+                                </span>
+                              )
+                            })()}
+                          </div>
+
+                          <div className="grid grid-cols-[1fr_auto] gap-2">
+                            <motion.button type="button" whileTap={{ scale: 0.96 }} onClick={() => openTx(pocket, "aporte")}
+                              className={cn("h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 text-white shadow-md", c.bar)}>
+                              <Droplets className="h-3.5 w-3.5" />{tr("Aportar")}
+                            </motion.button>
+                            <Button size="sm" variant="outline" onClick={() => openTx(pocket, "retiro")} disabled={pocket.acumulado <= 0}
+                              className="h-10 rounded-xl font-bold gap-1.5 text-xs border-2 border-dashed px-4">
+                              <Minus className="h-3.5 w-3.5" />{tr("Retirar")}
+                            </Button>
                           </div>
                         </CardContent>
                       </Card>
+                      </motion.div>
                     )
                   })}
                 </>
               )}
 
-              {/* ── Bolsillos Compartidos (Social) ── */}
+              {/* ── Bolsillos compartidos (Social) ── */}
               {sharedPockets.length > 0 && (
                 <div className="space-y-2 pt-3 border-t border-border/50">
                   <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
@@ -736,31 +698,23 @@ function AhorroContent() {
                     const partnerName = sp.userA?.id === authUser?.id ? sp.userB?.nombre : sp.userA?.nombre
                     const pct = sp.meta > 0 ? Math.min((sp.balance / sp.meta) * 100, 100) : 0
                     return (
-                      <Card
-                        key={sp.id}
-                        className="border-none bg-card shadow-sm rounded-2xl cursor-pointer hover:ring-2 hover:ring-violet-500/30 transition-all"
-                        onClick={() => router.push(`/social?tab=pockets&id=${sp.id}`)}
-                      >
-                        <CardContent className="p-4 space-y-2">
-                          <div className="flex items-center gap-3">
-                            <div className="h-10 w-10 rounded-2xl bg-violet-500/20 flex items-center justify-center shrink-0">
-                              <Users className="h-5 w-5 text-violet-600 dark:text-violet-400" />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="font-bold text-sm truncate">{sp.nombre}</p>
-                              <p className="text-[10px] text-muted-foreground">{tr("Con {0}", [partnerName ?? tr("compañero")])}</p>
-                            </div>
-                            <div className="text-right shrink-0">
-                              <p className="text-sm font-black">{formatAmount(sp.balance)}</p>
-                              {sp.meta > 0 && <p className="text-[9px] text-muted-foreground">{tr("meta:")}{" "}{formatAmount(sp.meta)}</p>}
-                            </div>
+                      <motion.button key={sp.id} type="button" whileTap={{ scale: 0.98 }} onClick={() => router.push(`/social?tab=pockets&id=${sp.id}`)}
+                        className="w-full text-left rounded-2xl bg-card shadow-sm p-4 space-y-2 hover:ring-2 hover:ring-violet-500/30 transition-all">
+                        <div className="flex items-center gap-3">
+                          <div className="h-11 w-11 rounded-2xl bg-violet-500/15 flex items-center justify-center shrink-0">
+                            <PlantaBolsillo pct={sp.meta > 0 ? pct : 45} color="#8B5CF6" className="h-9 w-9" />
                           </div>
-                          {sp.meta > 0 && (
-                            <Progress value={pct} className="h-1.5" indicatorClassName="bg-violet-500" />
-                          )}
-                          <p className="text-[8px] text-violet-600 dark:text-violet-400 font-bold text-center">{tr("Toca para gestionar en Social →")}</p>
-                        </CardContent>
-                      </Card>
+                          <div className="flex-1 min-w-0">
+                            <p className="font-bold text-sm truncate">{sp.nombre}</p>
+                            <p className="text-[10px] text-muted-foreground">{tr("Con {0}", [partnerName ?? tr("compañero")])}</p>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <p className="text-sm font-black">{formatAmount(sp.balance)}</p>
+                            {sp.meta > 0 && <p className="text-[9px] text-muted-foreground">{tr("meta:")}{" "}{formatAmount(sp.meta)}</p>}
+                          </div>
+                        </div>
+                        {sp.meta > 0 && <Progress value={pct} className="h-1.5" indicatorClassName="bg-violet-500" />}
+                      </motion.button>
                     )
                   })}
                 </div>
@@ -771,45 +725,53 @@ function AhorroContent() {
           {/* ── Sub-tab: Historial ── */}
           {ahorroSubTab === "historial" && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-                  <History className="h-3.5 w-3.5" />{" "}{tr("Historial de periodos")}</h3>
-                <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
-                  <span>{tr("Racha:")}{" "}<strong>{streakCount}</strong></span>
-                  {lastSaving && <span>{tr("Último:")}{" "}<strong>{formatAmount(lastSaving.monto)}</strong></span>}
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded-2xl bg-emerald-500/10 p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{tr("Veces que regaste")}</p>
+                  <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{streakCount}</p>
+                </div>
+                <div className="rounded-2xl bg-sky-500/10 p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{tr("Último aporte")}</p>
+                  <p className="text-2xl font-black text-sky-600 dark:text-sky-400 truncate">{lastSaving ? formatAmount(lastSaving.monto) : "—"}</p>
                 </div>
               </div>
               {loading ? (
-                <p className="text-sm text-muted-foreground text-center py-4">{tr("Cargando...")}</p>
+                <div className="space-y-2">{[0, 1, 2].map(k => <div key={k} className="h-14 rounded-2xl bg-muted/40 animate-pulse" />)}</div>
               ) : savingsHistory.length === 0 ? (
                 <p className="text-sm text-muted-foreground text-center py-4">{tr("Aún no hay registros.")}</p>
               ) : (
-                <div className="space-y-2">
-                  {savingsHistory.map(item => (
-                    <div key={item.id} className="flex justify-between items-center bg-card rounded-2xl px-4 py-3 shadow-sm">
+                <div className="relative space-y-2 pl-4">
+                  <span aria-hidden className="absolute left-[7px] top-2 bottom-2 w-0.5 rounded-full bg-gradient-to-b from-emerald-500/50 to-transparent" />
+                  {savingsHistory.map((item, k) => (
+                    <motion.div key={item.id} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: Math.min(k, 10) * 0.04 }}
+                      className="relative flex justify-between items-center bg-card rounded-2xl px-4 py-3 shadow-sm">
+                      <span aria-hidden className={cn("absolute -left-[13px] h-2.5 w-2.5 rounded-full ring-4 ring-background", item.tipo === "ahorro" ? "bg-emerald-500" : "bg-pink-400")} />
                       <div className="flex items-center gap-3">
-                        <div className={cn(
-                          "h-8 w-8 rounded-xl flex items-center justify-center shrink-0",
-                          item.tipo === "ahorro" ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-400" : "bg-pink-500/20 text-pink-600 dark:text-pink-400"
-                        )}>
-                          {item.tipo === "ahorro" ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
+                        <div className={cn("h-8 w-8 rounded-xl flex items-center justify-center shrink-0",
+                          item.tipo === "ahorro" ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-pink-500/15 text-pink-600 dark:text-pink-400")}>
+                          {item.tipo === "ahorro" ? <Droplets className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
                         </div>
                         <div>
                           <p className="font-bold text-xs capitalize">{item.periodo}</p>
-                          <p className="text-[9px] text-muted-foreground uppercase tracking-wider">
-                            {item.tipo === "ahorro" ? tr("Aporte realizado") : tr("Sin ahorro")}
-                          </p>
+                          <p className="text-[9px] text-muted-foreground uppercase tracking-wider">{item.tipo === "ahorro" ? tr("Regaste tu árbol") : tr("Sin ahorro")}</p>
                         </div>
                       </div>
                       <div className={cn("text-sm font-black", item.tipo === "ahorro" ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
                         {item.tipo === "ahorro" ? `+${formatAmount(item.monto)}` : "—"}
                       </div>
-                    </div>
+                    </motion.div>
                   ))}
                 </div>
               )}
             </div>
           )}
+
+          {/* ── Simulador de ahorro ── */}
+          <SavingsSimulator
+            ahorroSugerido={Math.max(0, realSavingsForPeriod)}
+            margenLibre={Math.max(0, allocation?.debtCapacityAmount ?? 0)}
+            incomeFrequency={incomeFrequency}
+          />
         </div>
       )}
 
@@ -826,6 +788,33 @@ function AhorroContent() {
 
       {/* ════ MODALES ════ */}
 
+      {/* ¿A qué bolsillo aportas? */}
+      <Dialog open={elegirBolsillo} onOpenChange={setElegirBolsillo}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{tr("¿Qué planta riegas hoy?")}</DialogTitle>
+            <DialogDescription>{tr("Elige el bolsillo al que va tu aporte.")}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            {pockets.map((pk, k) => {
+              const pct = pk.meta > 0 ? Math.min((pk.acumulado / pk.meta) * 100, 100) : 0
+              return (
+                <motion.button key={pk.id} type="button" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: k * 0.05 }}
+                  whileTap={{ scale: 0.98 }} onClick={() => { setElegirBolsillo(false); openTx(pk, "aporte") }}
+                  className="w-full flex items-center gap-3 rounded-2xl border border-border p-3 text-left hover:bg-muted/40">
+                  <PlantaBolsillo pct={pk.meta > 0 ? pct : 45} color={POCKET_HEX[pk.color] ?? "#52B788"} className="h-10 w-10" />
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm font-bold truncate">{pk.nombre}</span>
+                    <span className="block text-[11px] text-muted-foreground">{formatAmount(pk.acumulado)}{pk.meta > 0 ? ` ${tr("de")} ${formatAmount(pk.meta)}` : ""}</span>
+                  </span>
+                  <Droplets className="h-4 w-4 text-sky-500" />
+                </motion.button>
+              )
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
+
       {/* Nuevo bolsillo */}
       <Dialog open={newPocketOpen} onOpenChange={v => !v && setNewPocketOpen(false)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
@@ -835,16 +824,15 @@ function AhorroContent() {
             <DialogDescription>{tr("Define tu meta y personaliza tu bolsillo.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-bold">{tr("Nombre del bolsillo")}</Label>
+            <div className="space-y-2">
+              <Label className="text-xs font-bold">{tr("¿Para qué vas a ahorrar?")}</Label>
+              <Atajos items={ATAJOS_BOLSILLO.map(x => x.atajo)} activo={pocketForm.nombre}
+                onPick={at => { const x = ATAJOS_BOLSILLO.find(y => y.atajo.t === at.t); if (x) setPocketForm(f => ({ ...f, nombre: at.t, icono: x.icono, color: x.color })) }} />
               <Input placeholder={tr("Ej: Viaje a Cartagena")} value={pocketForm.nombre}
-                onChange={e => setPocketForm(f => ({ ...f, nombre: e.target.value }))} className="h-11 rounded-xl" autoFocus />
+                onChange={e => setPocketForm(f => ({ ...f, nombre: e.target.value }))} className="h-11 rounded-xl" />
             </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-bold">{tr("Meta")}{" "}<span className="font-normal text-muted-foreground">{tr("(opcional)")}</span></Label>
-              <MoneyInput value={pocketForm.meta} onChange={v => setPocketForm(f => ({ ...f, meta: v }))}
-                className="h-12 text-xl font-bold rounded-xl" placeholder="0" />
-            </div>
+            <MontoGrande valor={pocketForm.meta} onChange={v => setPocketForm(f => ({ ...f, meta: v }))}
+              etiqueta={tr("Meta (opcional)")} montos={[500000, 1000000, 2000000, 5000000, 10000000]} color="text-emerald-600 dark:text-emerald-400" />
 
             {/* ═══ SELECTOR: Tipo de meta (libre vs con fecha) ═══ */}
             {Number(pocketForm.meta) > 0 && (
@@ -952,6 +940,7 @@ function AhorroContent() {
               </div>
             )}
 
+            <MasOpciones titulo={tr("Personalizar")} resumen={tr("Lo que ya llevas, descripción, ícono y color")}>
             <div className="space-y-1.5">
               <Label className="text-xs font-bold">{tr("¿Ya llevas algo ahorrado?")}{" "}<span className="font-normal text-muted-foreground">{tr("(opcional)")}</span></Label>
               <MoneyInput value={pocketForm.acumuladoInicial} onChange={v => setPocketForm(f => ({ ...f, acumuladoInicial: v }))}
@@ -986,6 +975,7 @@ function AhorroContent() {
                 ))}
               </div>
             </div>
+            </MasOpciones>
           </div>
           <DialogFooter className="gap-2 pt-2">
             <Button variant="ghost" onClick={() => setNewPocketOpen(false)}>{tr("Cancelar")}</Button>
@@ -1024,72 +1014,6 @@ function AhorroContent() {
               disabled={savingTx || !txAmount || Number(txAmount) <= 0 || (txType === "retiro" && txPocket !== null && Number(txAmount) > txPocket.acumulado)}
               className={cn("font-bold rounded-xl px-8", txType === "aporte" ? "bg-emerald-500 text-white" : "bg-pink-500 text-white")}>
               {savingTx ? "Guardando..." : txType === "aporte" ? tr("Aportar") : tr("Retirar")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Registrar ahorro / retirar global */}
-      <Dialog open={isAhorroOpen} onOpenChange={setIsAhorroOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{isCustomMode ? tr("Retirar del ahorro") : tr("Registrar Ahorro")}</DialogTitle>
-            <DialogDescription>{isCustomMode ? tr("¿Cuánto estás retirando?") : tr("¿Cuánto vas a ahorrar este periodo?")}</DialogDescription>
-          </DialogHeader>
-          <div className="py-4 flex flex-col gap-3">
-            {!isCustomMode ? (
-              <>
-                <Button onClick={() => handleSaveAhorro(savingsAmount)} disabled={savingAhorro || savingsAmount === 0}
-                  className="h-16 rounded-2xl bg-emerald-500 text-white hover:bg-emerald-500/80 font-bold text-base flex flex-col gap-0.5">
-                  <span className="text-xs opacity-70">{tr("Monto sugerido")}</span>
-                  <span className="text-xl font-black">{formatAmount(realSavingsForPeriod)}</span>
-                </Button>
-                <Button variant="outline" onClick={() => setIsCustomMode(true)}
-                  className="h-12 rounded-2xl border-dashed border-2 font-bold flex items-center gap-2">
-                  <Pencil className="h-4 w-4" />{" "}{tr("Otro monto")}</Button>
-                <Button variant="ghost" onClick={handleSkipAhorro} disabled={savingAhorro}
-                  className="h-11 rounded-2xl text-muted-foreground hover:text-pink-600 dark:hover:text-pink-400 font-medium flex items-center gap-2">
-                  <XCircle className="h-4 w-4" />{" "}{tr("No ahorré este periodo")}</Button>
-              </>
-            ) : (
-              <div className="space-y-4">
-                <MoneyInput value={customAmount} onChange={setCustomAmount}
-                  className="h-14 text-2xl font-bold rounded-2xl" placeholder="0" />
-                <div className="flex gap-2">
-                  <Button variant="ghost" onClick={() => setIsCustomMode(false)} className="flex-1">{tr("Volver")}</Button>
-                  <Button onClick={() => handleSaveAhorro(Number(customAmount))}
-                    disabled={savingAhorro || !customAmount || Number(customAmount) <= 0}
-                    className="flex-1 bg-emerald-500 text-white font-bold h-12 rounded-xl">
-                    {savingAhorro ? "Guardando..." : tr("Confirmar")}
-                  </Button>
-                </div>
-              </div>
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Editar meta global */}
-      <Dialog open={isMetaOpen} onOpenChange={setIsMetaOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Target className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />{" "}{tr("Editar meta de ahorro")}</DialogTitle>
-            <DialogDescription>{tr("Actualmente vas {0}% del camino.", [Math.round(progress)])}</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold text-muted-foreground">$</span>
-              <Input type="number" placeholder="5000"
-                className="pl-10 h-14 text-2xl font-bold bg-muted/30 border-none rounded-2xl"
-                value={metaInput} onChange={e => setMetaInput(e.target.value)} autoFocus />
-            </div>
-          </div>
-          <DialogFooter className="gap-2 pt-2">
-            <Button variant="ghost" onClick={() => setIsMetaOpen(false)}>{tr("Cancelar")}</Button>
-            <Button onClick={handleSaveMeta} disabled={savingMeta || !metaInput || Number(metaInput) <= 0}
-              className="bg-emerald-500 text-white font-bold rounded-xl px-8 hover:bg-emerald-500/80">
-              {savingMeta ? "Guardando..." : tr("Guardar")}
             </Button>
           </DialogFooter>
         </DialogContent>

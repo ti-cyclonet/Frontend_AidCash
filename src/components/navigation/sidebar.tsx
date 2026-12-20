@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { useState, useRef, useEffect } from "react"
-import { Landmark, Sprout, PiggyBank, TrendingUp, Settings, Lock, Coins, Moon, Sun, Camera, Globe, BookOpen, Users, PanelLeftClose, PanelLeftOpen, Bell, X } from "lucide-react"
+import { Landmark, Sprout, PiggyBank, TrendingUp, Settings, Lock, Coins, Moon, Sun, Camera, Globe, BookOpen, Users, PanelLeftClose, PanelLeftOpen, Bell } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
 import { cn } from "@/lib/utils"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input"
 import { useAppContext, Currency } from "@/lib/app-context"
 import { useAuth } from "@/lib/auth-context"
 import { useSocket } from "@/lib/socket-context"
-import { notifIcon, notifTitle, notifRoute } from "@/lib/notification-display"
+import { PanelNotificaciones } from "@/components/notifications/PanelNotificaciones"
 import { userApi } from "@/lib/api-client"
 import { prepararFotoPerfil } from "@/lib/avatar-upload"
 import { tr } from "@/lib/i18n"
@@ -36,7 +36,7 @@ export function Sidebar() {
   const router = useRouter()
   const { user, setUser, currency, setCurrency, isDarkMode, setIsDarkMode, idioma, setIdioma } = useAppContext()
   const { user: authUser } = useAuth()
-  const { unreadCount, socialUnreadCount, notifications, markAllRead, clearNotifications } = useSocket()
+  const { unreadCount, socialUnreadCount } = useSocket()
 
   const [collapsed, setCollapsed] = useState(false)
   const [notifsOpen, setNotifsOpen] = useState(false)
@@ -139,7 +139,7 @@ export function Sidebar() {
             <div className="ml-auto flex items-center gap-1">
               {/* Campana de notificaciones */}
               <div className="relative" ref={bellRef}>
-                <button onClick={() => { setNotifsOpen(v => !v); markAllRead() }}
+                <button onClick={() => setNotifsOpen(v => !v)} aria-label={tr("Notificaciones")} aria-expanded={notifsOpen}
                   className="relative h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-colors">
                   <Bell className="h-4 w-4" />
                   {unreadCount > 0 && (
@@ -148,41 +148,16 @@ export function Sidebar() {
                     </span>
                   )}
                 </button>
-                {/* Panel de notificaciones */}
-                {notifsOpen && (
-                  <div className="fixed top-[80px] left-[290px] w-[320px] bg-card border border-border rounded-2xl shadow-2xl overflow-hidden z-[100]">
-                    <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-                      <p className="text-xs font-bold flex items-center gap-1.5"><Bell className="h-3.5 w-3.5" />{" "}{tr("Notificaciones")}</p>
-                      <div className="flex items-center gap-2">
-                        {notifications.length > 0 && (
-                          <button onClick={clearNotifications} className="text-[9px] text-muted-foreground hover:text-destructive">{tr("Limpiar")}</button>
-                        )}
-                        <button onClick={() => setNotifsOpen(false)} className="text-muted-foreground hover:text-foreground" aria-label={tr("Cerrar")}><X className="h-4 w-4" /></button>
-                      </div>
-                    </div>
-                    <div className="max-h-[300px] overflow-y-auto">
-                      {notifications.length === 0 ? (
-                        <div className="py-8 flex flex-col items-center gap-2 text-muted-foreground">
-                          <Bell className="h-7 w-7 opacity-30" />
-                          <p className="text-xs">{tr("Sin notificaciones")}</p>
-                        </div>
-                      ) : (
-                        notifications.slice(0, 10).map(n => (
-                          <button key={n.id} onClick={() => { setNotifsOpen(false); router.push(notifRoute(n)) }}
-                            className={cn("w-full flex items-start gap-2.5 px-4 py-3 text-left hover:bg-muted/50 transition-colors border-b border-border/50 last:border-0", !n.read && "bg-cyclon-lavender/5")}>
-                            <div className="h-7 w-7 rounded-lg bg-muted/50 flex items-center justify-center shrink-0 mt-0.5">
-                              {notifIcon(n.event, n.data as Record<string, unknown> | undefined)}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className={cn("text-xs leading-snug", !n.read && "font-semibold")}>{notifTitle(n)}</p>
-                            </div>
-                            {!n.read && <div className="h-2 w-2 rounded-full bg-cyclon-lavender shrink-0 mt-1.5" />}
-                          </button>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                )}
+                {/* Panel de notificaciones (las nuevas quedan leídas al cerrarlo) */}
+                <AnimatePresence>
+                  {notifsOpen && (
+                    <motion.div initial={{ opacity: 0, x: -10, scale: 0.97 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: -8, scale: 0.98 }}
+                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                      className="fixed top-[80px] left-[290px] w-[360px] bg-card border border-border rounded-3xl shadow-2xl overflow-hidden z-[100]">
+                      <PanelNotificaciones compacto onClose={() => setNotifsOpen(false)} />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
               <button
                 onClick={() => setCollapsed(true)}

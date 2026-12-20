@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from "react"
 import { motion } from "framer-motion"
-import { ArrowLeft, Sparkles, Sprout } from "lucide-react"
+import { ArrowLeft, ArrowRight, Sparkles, Sprout } from "lucide-react"
+import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
@@ -105,6 +106,13 @@ function ModuleCard({ mod }: { mod: ModuleGuideData }) {
                 ))}
               </div>
             </div>
+
+            {mod.accion && (
+              <Link href={mod.accion.href}
+                className={cn("mt-1 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl text-sm font-bold text-white active:scale-[0.98] transition-transform", mod.badgeSolid)}>
+                {mod.accion.texto}<ArrowRight className="h-4 w-4" />
+              </Link>
+            )}
           </div>
         </CardContent>
       </Card>

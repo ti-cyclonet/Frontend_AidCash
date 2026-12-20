@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion"
 import { Input } from "@/components/ui/input"
 import { MoneyInput } from "@/components/ui/money-input"
 import { Label } from "@/components/ui/label"
+import { DiasPago, SelectorDia } from "@/components/formularios/Campos"
 import { Button } from "@/components/ui/button"
 import { CreditCard, ShoppingBag, Landmark, ChevronDown, ArrowLeft, Percent, Bell } from "lucide-react"
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts"
@@ -390,7 +391,7 @@ export function DebtRegistrationForm({ onSubmit, loading }: Props) {
                 {esLinea ? (
                   <div className="space-y-1.5">
                     <Label className="text-[11px] font-bold flex items-center gap-1"><Bell className="h-3 w-3" />{tr("Recordarme pagar el día")}</Label>
-                    <Input type="number" min="1" max="31" value={diasPago} onChange={e => setDiasPago(e.target.value)} className="h-10 rounded-xl" placeholder={tr("Fin de mes")} />
+                    <SelectorDia valor={Number(diasPago) || null} onChange={d => setDiasPago(String(d))} />
                     <p className="text-[10px] text-muted-foreground">{tr("Opcional. Si lo dejas vacío, Kiri lo toma como fin de mes.")}</p>
                   </div>
                 ) : (
@@ -426,18 +427,8 @@ export function DebtRegistrationForm({ onSubmit, loading }: Props) {
 function DiasPagoInput({ frecuencia, value, onChange }: { frecuencia: "mensual" | "quincenal"; value: string; onChange: (v: string) => void }) {
   return (
     <div className="space-y-1.5">
-      <Label className="text-xs font-bold">{frecuencia === "quincenal" ? tr("Días de pago (quincenal)") : tr("Día de pago")}</Label>
-      {frecuencia === "quincenal" ? (
-        <div className="flex items-center gap-2">
-          <Input type="number" min="1" max="31" placeholder="15" value={value.split(",")[0] ?? ""}
-            onChange={e => onChange(`${e.target.value},${value.split(",")[1] ?? ""}`)} className="h-11 rounded-xl w-20 text-center font-bold" />
-          <span className="text-muted-foreground font-bold">{tr("y")}</span>
-          <Input type="number" min="1" max="31" placeholder="30" value={value.split(",")[1] ?? ""}
-            onChange={e => onChange(`${value.split(",")[0] ?? ""},${e.target.value}`)} className="h-11 rounded-xl w-20 text-center font-bold" />
-        </div>
-      ) : (
-        <Input type="number" min="1" max="31" value={value} onChange={e => onChange(e.target.value)} className="h-11 rounded-xl" placeholder={tr("Ej: 15")} />
-      )}
+      <Label className="text-xs font-bold">{frecuencia === "quincenal" ? tr("¿Qué días pagas?") : tr("¿Qué día del mes pagas?")}</Label>
+      <DiasPago frecuencia={frecuencia} valor={value} onChange={onChange} />
     </div>
   )
 }

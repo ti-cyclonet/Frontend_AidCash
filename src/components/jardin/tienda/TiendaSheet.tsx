@@ -34,18 +34,18 @@ const fmt = (n: number) => n.toLocaleString("es-CO")
 
 /** Los habitantes de la isla: qué hacen y con qué parte de tus finanzas reaccionan. */
 export const HABITANTES: Record<string, { nombre: string; icono: LucideIcon; color: string; hace: string }> = {
-  chanchito: { nombre: "Chanchito", icono: PiggyBank, color: "#f3a1b4", hace: "Engorda con tu ahorro del mes. Cada vez que ahorras le cae una moneda." },
-  gnomo: { nombre: "Don Gnomo", icono: Flame, color: "#d8463a", hace: "Carga tu racha en un cartel y baila cuando sube. Si la racha llega a cero, se duerme." },
-  pajaros: { nombre: "Casita de pájaros", icono: Bird, color: "#4da3e0", hace: "Cuando registras un ingreso, los pájaros vuelan cantando alrededor de tu árbol." },
+  chanchito: { nombre: "Chanchito", icono: PiggyBank, color: "#f3a1b4", hace: "Engorda con tu ahorro del mes y le cae una moneda cada vez que ahorras. Duerme de noche, salta feliz con la lluvia, se asusta con un gasto hormiga y se pone corona al cumplir la meta del mes." },
+  gnomo: { nombre: "Don Gnomo", icono: Flame, color: "#d8463a", hace: "Carga tu racha y camina por la isla: barre las hojas secas cuando pagas, le lleva la moneda al chanchito cuando ahorras, riega tu árbol cuando un amigo te riega, celebra y saluda. Con la racha en cero se sienta con el farol apagado; de noche duerme en su hamaca." },
+  pajaros: { nombre: "Casita de pájaros", icono: Bird, color: "#4da3e0", hace: "Con cada ingreso vuelan cantando alrededor del árbol (y si está Don Gnomo, se lo llevan a dar una vuelta). De día visitan la copa, el gorro del gnomo y al chanchito; de noche o con lluvia se guardan en su casita." },
 }
 
 const ICONO_ESPECIE: Record<ClaveEspecie, LucideIcon> = { kiri: TreeDeciduous, palmera: TreePalm, cerezo: Flower2, pino: TreePine, bonsai: Sprout }
 type Grupo = "hormiguero" | "cerca" | "regadera" | "frutos"
 const ICONO_GRUPO: Record<Grupo, LucideIcon> = { hormiguero: Bug, cerca: Fence, regadera: Droplets, frutos: Apple }
 export const COFRE_INFO: Record<TipoCofre, { nombre: string; icono: LucideIcon; tono: string; como: string }> = {
-  comun: { nombre: "Cofre común", icono: Gift, tono: "text-amber-700 bg-amber-100 dark:text-amber-300 dark:bg-amber-500/15", como: "Se gana al saldar una deuda o se compra" },
-  raro: { nombre: "Cofre raro", icono: Gem, tono: "text-blue-700 bg-blue-100 dark:text-blue-300 dark:bg-blue-500/15", como: "Se gana al subir de nivel o se compra" },
-  legendario: { nombre: "Cofre legendario", icono: Crown, tono: "text-yellow-700 bg-yellow-100 dark:text-yellow-300 dark:bg-yellow-500/15", como: "Solo se compra con monedas" },
+  comun: { nombre: "Cofre común", icono: Gift, tono: "text-amber-700 bg-amber-100 dark:text-amber-300 dark:bg-amber-500/15", como: "Se gana al saldar una deuda o cada 4 semanas del plan, o se compra" },
+  raro: { nombre: "Cofre raro", icono: Gem, tono: "text-blue-700 bg-blue-100 dark:text-blue-300 dark:bg-blue-500/15", como: "Se gana al subir de nivel, llega cada mes con KIRI PLUS o se compra" },
+  legendario: { nombre: "Cofre legendario", icono: Crown, tono: "text-yellow-700 bg-yellow-100 dark:text-yellow-300 dark:bg-yellow-500/15", como: "Llega cada mes con KIRI PRO o se compra con monedas" },
 }
 const TITULO_GRUPO: Record<Grupo, string> = {
   hormiguero: "Hormiguero", cerca: "Cerca", regadera: "Regadera", frutos: "Frutos",
@@ -79,20 +79,6 @@ export function nombreArticulo(tipo: TipoCosmetico, clave: string): string {
   if (tipo === "habitante") return tr(HABITANTES[clave]?.nombre ?? clave)
   const g = ACCESORIOS[tipo] as Record<string, { nombre: string }>
   return tr(g[clave]?.nombre ?? clave)
-}
-
-/** Cómo se lee el premio de un cofre: "el árbol Pino", "el color Sakura"... */
-export function premioArticulo(tipo: TipoCosmetico, clave: string): string {
-  const n = nombreArticulo(tipo, clave)
-  switch (tipo) {
-    case "especie": return tr("el árbol {0}", [n])
-    case "color": return tr("el color {0}", [n])
-    case "hormiguero": return tr("el hormiguero {0}", [n])
-    case "cerca": return tr("la cerca {0}", [n])
-    case "regadera": return tr("la regadera {0}", [n])
-    case "frutos": return tr("los frutos {0}", [n])
-    case "habitante": return tr("un nuevo habitante: {0}", [n])
-  }
 }
 
 /** Muestra de color para la tarjeta: degradado de las hojas o el color del accesorio. */
@@ -262,7 +248,7 @@ export function TiendaSheet({ abierta, onAbierta, pestana, onPestana, estado, on
 
   const pendientes = (t: TipoCofre) => estado?.cofres.filter(c => c.tipo === t).length ?? 0
   const pct = (p: number) => Math.round(p * 100)
-  const bonoPlan = estado?.plan.bonoPlan ?? { PLUS: 300, PRO: 500 }
+  const bonoPlan = estado?.plan.bonoPlan ?? { FREE: 150, PLUS: 300, PRO: 400 }
 
   return (
     <Sheet open={abierta} onOpenChange={onAbierta}>
@@ -334,7 +320,7 @@ export function TiendaSheet({ abierta, onAbierta, pestana, onPestana, estado, on
                     )
                   })}
                 </div>
-                <Nota>{tr("Los habitantes viven en tu isla y reaccionan a tus finanzas reales. Puedes tener varios a la vez. Tócalos en la isla para ver qué te dicen.")}</Nota>
+                <Nota>{tr("Los habitantes viven en tu isla y reaccionan a tus finanzas reales. Puedes tener varios a la vez y, si están juntos, hacen cosas entre ellos. Tócalos en la isla para ver qué te dicen. No salen en cofres.")}</Nota>
               </TabsContent>
 
               <TabsContent value="arboles" className="mt-0">
@@ -389,8 +375,7 @@ export function TiendaSheet({ abierta, onAbierta, pestana, onPestana, estado, on
                     const I = COFRE_INFO[c.tipo], n = pendientes(c.tipo), Icono = I.icono
                     const regalados = estado.cofres.filter(x => x.tipo === c.tipo && x.de).map(x => x.de)
                     const partes = [tr("{0}–{1} monedas", [fmt(c.monedasMin), fmt(c.monedasMax)])]
-                    if (c.probAspecto >= 1) partes.push(tr("un aspecto seguro que no tengas"))
-                    else if (c.probAspecto > 0) partes.push(tr("{0} % de un aspecto", [pct(c.probAspecto)]))
+                    if (c.probAspecto > 0) partes.push(tr("{0} % de un aspecto o accesorio", [pct(c.probAspecto)]))
                     if (c.probColor > 0) partes.push(c.probAspecto > 0 ? tr("si no, {0} % de un color", [pct(c.probColor)]) : tr("{0} % de un color", [pct(c.probColor)]))
                     return (
                       <div key={c.tipo} className="flex items-center gap-3 rounded-xl border border-border bg-card p-3">
@@ -425,7 +410,7 @@ export function TiendaSheet({ abierta, onAbierta, pestana, onPestana, estado, on
                 {/* Bono del plan: una sola vez al pasarse a un plan pago */}
                 <div className="mb-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 text-[12px] leading-relaxed">
                   <p className="flex items-center gap-1.5 font-bold"><Crown className="h-4 w-4 text-amber-500" />{tr("Bono de bienvenida de tu plan")}</p>
-                  <p className="mt-0.5 text-muted-foreground">{tr("Al pasarte a KIRI PLUS recibes {0} monedas y a KIRI PRO {1}, una sola vez, además de todo lo que desbloquean.", [fmt(bonoPlan.PLUS ?? 300), fmt(bonoPlan.PRO ?? 500)])}</p>
+                  <p className="mt-0.5 text-muted-foreground">{tr("Con KIRI BÁSICO recibes {0} monedas; con KIRI PLUS, {1} monedas y un aspecto para tu árbol; con KIRI PRO, {2} monedas y a Don Gnomo. Una sola vez por plan, además de todo lo que desbloquean.", [fmt(bonoPlan.FREE ?? 150), fmt(bonoPlan.PLUS ?? 300), fmt(bonoPlan.PRO ?? 400)])}</p>
                   {estado.plan.bono === 0 && <Link href="/mi-plan" onClick={() => onAbierta(false)} className="mt-2 inline-flex h-8 items-center rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-500">{tr("Ver planes")}</Link>}
                 </div>
                 <GanarMonedas abonos={estado.abonos} />

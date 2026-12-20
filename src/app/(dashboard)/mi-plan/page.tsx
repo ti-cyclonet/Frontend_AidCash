@@ -197,7 +197,6 @@ export default function MiPlanPage() {
   // En la app solo hay suscripción mensual en la tienda
   const hayAnual = !nativo && !!planes?.some(p => (p.annualPrice ?? 0) > 0)
   const precioDe = (p: PlanDisponible) => ciclo === "annual" && (p.annualPrice ?? 0) > 0 ? p.annualPrice! : p.price
-  const ahorroAnual = (p: PlanDisponible) => p.price > 0 && (p.annualPrice ?? 0) > 0 ? Math.round((1 - p.annualPrice! / (p.price * 12)) * 100) : 0
   const cambioPendiente = factonet?.cambioPlan
   const factura = factonet?.facturaPendiente
   const mostrarFactonet = tienePlanPago || !!cambioPendiente || !!factura
@@ -410,9 +409,9 @@ export default function MiPlanPage() {
                   )}
                   <div>
                     <p className="font-bold flex items-center gap-1.5">{(p.isHighlighted || esPro) && <Crown className="h-4 w-4 text-amber-500" />}{nombre}</p>
-                    {/* Cada plan con su promesa: para empezar, para ti, para los dos */}
+                    {/* Cada plan con su promesa: para empezar, para ti, todo Kiri (PRO es para una persona, no para la pareja) */}
                     <p className={cn("text-[11px] font-extrabold uppercase tracking-wider", esPro ? "text-amber-600" : tierDe(nombre) === "PLUS" ? "text-kiri-emerald" : "text-muted-foreground")}>
-                      {esPro ? tr("Para los dos · la plata del hogar") : tierDe(nombre) === "PLUS" ? tr("Para ti · planea tu futuro") : tr("Para empezar · organiza tu quincena")}
+                      {esPro ? tr("Todo Kiri · tus compras se anotan solas") : tierDe(nombre) === "PLUS" ? tr("Para ti · planea tu futuro") : tr("Para empezar · organiza tu quincena")}
                     </p>
                     <p className="text-2xl font-black mt-1">
                       {p.price > 0

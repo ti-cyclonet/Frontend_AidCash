@@ -16,7 +16,6 @@ import {
 } from "lucide-react"
 import { IconoHormiga } from "@/components/gastos/HormigaArcilla"
 import { cn } from "@/lib/utils"
-import { OdometerAmount } from "@/components/ui/odometer-amount"
 import { useAppContext } from "@/lib/app-context"
 import { useFinanceData } from "@/hooks/use-finance-data"
 import { budgetCategoriesApi } from "@/lib/api-client"
@@ -30,6 +29,9 @@ import Link from "next/link"
 import { TopConsumosSection } from "./TopConsumosSection"
 import { BudgetRadialChart, CategoryDetail } from "@/components/presupuesto/BudgetRadialChart"
 import { tr, localeFecha } from "@/lib/i18n"
+import { motion } from "framer-motion"
+import { Atajos, MasOpciones, Segmentado } from "@/components/formularios/Campos"
+import { ICONOS_CATEGORIA, claveIcono } from "@/components/iconos/IconoKiri"
 import { toast } from "@/hooks/use-toast"
 
 // --- Types ---
@@ -62,11 +64,6 @@ function suggestIcon(n: string): string {
   for (const s of SUGGESTIONS) { if (s.keys.some(k => l.includes(k)) || l.includes(s.name.toLowerCase())) return s.icon }
   return "more"
 }
-function filterSuggestions(input: string) {
-  if (!input) return SUGGESTIONS
-  const l = input.toLowerCase()
-  return SUGGESTIONS.filter(s => s.name.toLowerCase().includes(l) || s.keys.some(k => k.includes(l)))
-}
 
 // Mapeo entre la forma del backend (nombre/icono/montoLimite/linkedFixedExpenseIds)
 // y la forma local que ya usaba este archivo (name/icon/budget/linkedFixedIds) —
@@ -97,7 +94,6 @@ export function PresupuestoTab() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [showSugg, setShowSugg] = useState(false)
   const [form, setForm] = useState<{ name: string; budget: string; icon: string; color: string; frecuencia: FrecuenciaCat }>({ name: "", budget: "", icon: "more", color: COLORS[0], frecuencia: "mensual" })
   const [linkedFixed, setLinkedFixed] = useState<string[]>([])
 
@@ -148,7 +144,7 @@ export function PresupuestoTab() {
   const totalHormiga = impulseExpenses.filter(e => e.esHormiga).reduce((a, e) => a + e.monto, 0)
 
   const [savingCategory, setSavingCategory] = useState(false)
-  const openAdd = () => { setEditingId(null); setForm({ name: "", budget: "", icon: "more", color: COLORS[categories.length % COLORS.length], frecuencia: "mensual" }); setLinkedFixed([]); setShowSugg(false); setFormOpen(true) }
+  const openAdd = () => { setEditingId(null); setForm({ name: "", budget: "", icon: "more", color: COLORS[categories.length % COLORS.length], frecuencia: "mensual" }); setLinkedFixed([]); setFormOpen(true) }
   const openEdit = (cat: BudgetCategory) => {
     const orig = categories.find(c => c.id === cat.id) ?? cat
     setEditingId(orig.id); setForm({ name: orig.name, budget: String(orig.budget), icon: orig.icon, color: orig.color, frecuencia: orig.frecuencia }); setLinkedFixed(orig.linkedFixedIds ?? []); setFormOpen(true)
@@ -373,65 +369,40 @@ export function PresupuestoTab() {
       </Dialog>
 
       {/* --- MODAL CREAR/EDITAR --- */}
-      <Dialog open={formOpen} onOpenChange={v => { setFormOpen(v); if (!v) setShowSugg(false) }}>
+      <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{editingId ? tr("Editar categoria") : tr("Crear nueva categoria")}</DialogTitle>
             <DialogDescription>{tr("Agrega una categoria personalizada.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-bold">{tr("Nombre de la categoria")}</Label>
-              <div className="relative">
-                <Input value={form.name}
-                  onChange={e => { setForm(f => ({ ...f, name: e.target.value, icon: suggestIcon(e.target.value) })); setShowSugg(true) }}
-                  onClick={() => { if (form.name.length === 0) setShowSugg(true) }}
-                  onBlur={() => { setTimeout(() => setShowSugg(false), 150) }}
-                  placeholder={tr("Ej: Alimentacion, Mascotas, Transporte...")} maxLength={50} className="h-10 rounded-xl" autoFocus />
-                {showSugg && form.name.length < 20 && (
-                  <div className="absolute top-full left-0 right-0 mt-1 bg-card border border-border rounded-xl shadow-lg z-50 max-h-[160px] overflow-y-auto">
-                    {filterSuggestions(form.name).slice(0, 6).map(sug => (
-                      <button key={sug.name} type="button"
-                        onClick={() => { setForm(f => ({ ...f, name: sug.name, icon: sug.icon, color: sug.color })); setShowSugg(false) }}
-                        className="w-full flex items-center gap-2 px-3 py-2 hover:bg-muted/30 transition-colors text-left">
-                        <div className="h-6 w-6 rounded-md flex items-center justify-center text-white" style={{ backgroundColor: sug.color }}>
-                          <span className="scale-[0.5]">{getIcon(sug.icon)}</span>
-                        </div>
-                        <span className="text-xs">{sug.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+            {/* Vista previa: así se va a ver la categoría */}
+            <div className="flex items-center gap-3 rounded-3xl bg-muted/30 p-3">
+              <motion.span key={form.icon + form.color} initial={{ scale: 0.6, rotate: -15 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 420, damping: 16 }}
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white shadow-md" style={{ backgroundColor: form.color }}>
+                {getIcon(form.icon)}
+              </motion.span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-extrabold">{form.name || tr("Tu categoría")}</p>
+                <p className="text-[10px] text-muted-foreground">{form.budget ? tr("{0} al {1}", [formatAmount(Number(form.budget)), form.frecuencia === "quincenal" ? tr("quincena") : tr("mes")]) : tr("Ponle nombre y un límite")}</p>
               </div>
             </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-bold">{tr("Icono")}</Label>
-              <div className="grid grid-cols-5 gap-2">
-                {ICONS.map(opt => (
-                  <button key={opt.key} type="button" onClick={() => setForm(f => ({ ...f, icon: opt.key }))}
-                    className={cn("h-10 rounded-xl flex items-center justify-center transition-colors",
-                      form.icon === opt.key ? "bg-kiri-emerald text-white" : "bg-muted/30 text-muted-foreground hover:bg-muted")}>
-                    {opt.el}
-                  </button>
-                ))}
-              </div>
+            <div className="space-y-2">
+              <Label className="text-xs font-bold">{tr("Nombre de la categoria")}</Label>
+              {!editingId && (
+                <Atajos activo={form.name}
+                  items={SUGGESTIONS.filter(sg => !categories.some(c => c.name.toLowerCase() === sg.name.toLowerCase())).slice(0, 10)
+                    .map(sg => ({ t: sg.name, icono: ICONOS_CATEGORIA[claveIcono(sg.icon)], color: sg.color }))}
+                  onPick={a => { const sg = SUGGESTIONS.find(x => x.name === a.t); if (sg) setForm(f => ({ ...f, name: sg.name, icon: sg.icon, color: sg.color })) }} />
+              )}
+              <Input value={form.name}
+                onChange={e => setForm(f => ({ ...f, name: e.target.value, icon: suggestIcon(e.target.value) }))}
+                placeholder={tr("Ej: Alimentacion, Mascotas, Transporte...")} maxLength={50} className="h-11 rounded-xl" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs font-bold">{tr("¿Cómo manejas este límite?")}</Label>
-              <div className="grid grid-cols-2 gap-2" role="radiogroup">
-                {([
-                  { v: "mensual" as const, t: tr("Mensual"), d: tr("Para todo el mes") },
-                  { v: "quincenal" as const, t: tr("Quincenal"), d: tr("Se reinicia cada quincena") },
-                ]).map(o => (
-                  <button key={o.v} type="button" role="radio" aria-checked={form.frecuencia === o.v}
-                    onClick={() => setForm(f => ({ ...f, frecuencia: o.v }))}
-                    className={cn("rounded-xl border px-3 py-2 text-left transition-colors",
-                      form.frecuencia === o.v ? "border-kiri-emerald bg-kiri-emerald/10 text-kiri-emerald" : "border-border hover:bg-muted/40")}>
-                    <span className="block text-xs font-bold">{o.t}</span>
-                    <span className="block text-[9px] text-muted-foreground">{o.d}</span>
-                  </button>
-                ))}
-              </div>
+              <Segmentado valor={form.frecuencia} onChange={v => setForm(f => ({ ...f, frecuencia: v }))}
+                opciones={[{ v: "mensual", t: tr("Mensual"), d: tr("Para todo el mes") }, { v: "quincenal", t: tr("Quincenal"), d: tr("Se reinicia cada quincena") }]} />
               <p className="text-[9px] text-muted-foreground leading-relaxed">
                 {form.frecuencia === "quincenal"
                   ? tr("El monto es para cada quincena: lo que gastes se compara solo con la quincena actual.")
@@ -472,6 +443,19 @@ export function PresupuestoTab() {
                 </div>
               )}
             </div>
+            <MasOpciones titulo={tr("Ícono y color")} resumen={tr("Toca para cambiarlos")}>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-bold">{tr("Icono")}</Label>
+              <div className="grid grid-cols-5 gap-2">
+                {ICONS.map(opt => (
+                  <button key={opt.key} type="button" onClick={() => setForm(f => ({ ...f, icon: opt.key }))}
+                    className={cn("h-10 rounded-xl flex items-center justify-center transition-colors",
+                      form.icon === opt.key ? "bg-kiri-emerald text-white" : "bg-muted/30 text-muted-foreground hover:bg-muted")}>
+                    {opt.el}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="space-y-1.5">
               <Label className="text-xs font-bold">{tr("Color")}</Label>
               <div className="flex gap-2 flex-wrap">
@@ -483,6 +467,7 @@ export function PresupuestoTab() {
               </div>
             </div>
 
+            </MasOpciones>
             {/* Vincular gastos fijos relacionados */}
             {fixedExpenses.length > 0 && (
               <div className="space-y-1.5">

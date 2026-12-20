@@ -871,7 +871,7 @@ export interface EstadoTienda {
   /** Artículo del día con descuento (el servidor cobra este precio) */
   oferta: { tipo: TipoCosmetico; clave: string; precio: number; precioNormal: number; fecha: string } | null
   /** Bono de bienvenida por pasarse a un plan pago (una sola vez por plan); regaloRecibido > 0 si se abonó en esta consulta */
-  plan: { tier: string; bono: number; regaloRecibido: number; bonoPlan: Record<string, number> }
+  plan: { tier: string; bono: number; regaloRecibido: number; bonoPlan: Record<string, number>; regaloPlan?: Record<string, string> }
   catalogo: Record<TipoCosmetico, ArticuloTienda[]>
   /** `de`: nombre de quien lo regaló (cofres regalados por un amigo de Social) */
   cofres: { id: string; tipo: 'comun' | 'raro' | 'legendario'; origen: string; de: string | null }[]
@@ -895,7 +895,20 @@ export interface MonedaGanada {
   createdAt: string
 }
 
+/** Racha global: ranking de rachas de toda la comunidad Kiri (backend lib/racha-global.ts) */
+export interface PuestoRacha { puesto: number; nombre: string; iniciales: string; racha: number; mejor: number; esYo: boolean }
+export interface RachaGlobal {
+  top: PuestoRacha[]
+  yo: { puesto: number | null; racha: number; mejor: number }
+  comunidad: { conRacha: number; cuidaronHoy: number; rachaMasLarga: number }
+}
+
 export const gamificationApi = {
+  /** Ranking de rachas de toda la comunidad Kiri */
+  async rachaGlobal() {
+    return api<RachaGlobal>('/gamification/racha-global')
+  },
+
   /** Insignias (máximo 3, en orden) que se muestran en la tarjeta de Social */
   async insigniasTarjeta(ids: string[]) {
     return api<{ tarjeta: string[] }>('/gamification/badges/tarjeta', { method: 'POST', body: { ids } })
@@ -1800,6 +1813,10 @@ export interface EstadoMovimientosBanco {
   reenvioGmailUrl: string | null
   pendientes: number
   bancos: string[]
+  /** Bancos con sus dominios, para armar el filtro del correo */
+  bancosDetalle?: { id: string; nombre: string; dominios: string[] }[]
+  /** Correo con el que entra a Kiri */
+  correoCuenta?: string | null
 }
 
 export interface MovimientoBanco {
