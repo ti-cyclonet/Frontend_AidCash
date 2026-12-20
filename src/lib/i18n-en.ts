@@ -4751,4 +4751,6 @@ export const EN: Record<string, string> = {
   "Te pagan": "You get paid",
   "Un pago se acerca": "A payment is coming",
   "Un pago se venció": "A payment is overdue",
+  "Tu racha está en cero y Don Gnomo apagó su farol. Entra cada día para volver a prenderlo": "Your streak is at zero and Mr. Gnome turned off his lantern. Come in every day to light it again",
+  "¡Hola!": "Hi!",
 }
