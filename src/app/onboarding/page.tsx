@@ -1,40 +1,42 @@
 "use client"
 
+/**
+ * Test inicial: pocas preguntas, una por pantalla, y con cada respuesta el
+ * árbol de arriba crece (tierra → brote → … → árbol con flores). Nada se guarda
+ * hasta "Plantar mi árbol", salvo las obligaciones que se registran una por una
+ * (así quedan listas antes de repartir el saldo de hoy).
+ */
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { motion, AnimatePresence } from "framer-motion"
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { MoneyInput } from "@/components/ui/money-input"
-import { Label } from "@/components/ui/label"
 import { useAppContext } from "@/lib/app-context"
 import { useFinanceData } from "@/hooks/use-finance-data"
 import {
-  ChevronRight, ChevronLeft, Clock, Shield,
-  Calendar, CalendarDays, Wallet, 
-  CheckCircle2, XCircle, Sparkles, Target, Brain,
-  Plus, ReceiptText, Landmark, Zap,
+  ChevronLeft, ChevronRight, Clock, Shield, Wallet, Sparkles, CheckCircle2, Plus, ReceiptText, Landmark, Zap,
+  Droplet, Check, CalendarClock, PiggyBank, Leaf, Sun, Coins, Repeat,
+  Home as IcoCasa, Lightbulb, Droplets, Wifi, Smartphone, Flame, Tv, CreditCard, Bike, Car, HandCoins,
+  Plane, ShieldCheck, GraduationCap, Heart, Gift, type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { DueQuestion, useDueQuestion } from "@/components/obligaciones/DueQuestion"
+import { Segmentado, DiasPago, SelectorDia, MontoGrande, MasOpciones, Atajos, type Atajo } from "@/components/formularios/Campos"
 import { tr } from "@/lib/i18n"
-import { userApi } from "@/lib/api-client"
-import { IconoEmoji } from "@/components/iconos/IconoKiri"
+import { userApi, savingsPocketsApi } from "@/lib/api-client"
 
-// ─── Pasos del test ───────────────────────────────────────────────────────────
+// ─── Pasos y crecimiento del árbol ────────────────────────────────────────────
 
-const STEPS = [
-  tr("Bienvenida"),
-  tr("Cómo recibes tu plata"),
-  tr("Sueldo base"),
-  tr("Ingreso extra"),
-  tr("Tu plata hoy"),
-  tr("Situación de deudas"),
-  tr("Registrar deudas"),         // nuevo paso intermedio
-  tr("Finalización"),
-]
+// 0 bienvenida · 1 cómo te pagan · 2 cuánto · 3 ingreso extra · 4 plata de hoy
+// 5 obligaciones · 6 registrarlas · 7 primera meta · 8 final
+const ULTIMO = 8
+/** Qué tan crecido va el árbol en cada paso (índice de ETAPAS) */
+const ETAPA_DEL_PASO = [0, 0, 1, 2, 2, 3, 3, 4, 5]
+const ETAPAS = ["/garden/tierra.png", "/garden/brote.png", "/garden/arbol_pequeno.png", "/garden/arbol_mediano.png", "/garden/arbol_grande.png", "/garden/arbol_flores.png"]
+/** Pregunta N de 6 (el registro de obligaciones cuenta con su pregunta) */
+const NUMERO_DEL_PASO = [0, 1, 2, 3, 4, 5, 5, 6, 6]
 
-// Tipo para deudas/gastos fijos registrados en onboarding
 interface OnboardingObligation {
   id: string
   tipo: "deuda" | "gasto_fijo"
@@ -45,6 +47,35 @@ interface OnboardingObligation {
   saldoTotal: string
 }
 
+const ATAJOS_FIJO: Atajo[] = [
+  { t: tr("Arriendo"), icono: IcoCasa, color: "#8b5cf6" },
+  { t: tr("Luz"), icono: Lightbulb, color: "#f59e0b" },
+  { t: tr("Agua"), icono: Droplets, color: "#0ea5e9" },
+  { t: tr("Internet"), icono: Wifi, color: "#6366f1" },
+  { t: tr("Celular"), icono: Smartphone, color: "#10b981" },
+  { t: tr("Gas"), icono: Flame, color: "#ef4444" },
+  { t: tr("Netflix"), icono: Tv, color: "#e11d48" },
+]
+const ATAJOS_DEUDA: Atajo[] = [
+  { t: tr("Tarjeta de crédito"), icono: CreditCard, color: "#e11d48" },
+  { t: tr("Préstamo"), icono: Landmark, color: "#6366f1" },
+  { t: tr("Moto"), icono: Bike, color: "#f59e0b" },
+  { t: tr("Carro"), icono: Car, color: "#0ea5e9" },
+  { t: tr("Celular a cuotas"), icono: Smartphone, color: "#10b981" },
+  { t: tr("Préstamo personal"), icono: HandCoins, color: "#8b5cf6" },
+]
+const ATAJOS_META: { atajo: Atajo; icono: string; color: string }[] = [
+  { atajo: { t: tr("Emergencias"), icono: ShieldCheck, color: "#f43f5e" }, icono: "health", color: "rose" },
+  { atajo: { t: tr("Viaje"), icono: Plane, color: "#0ea5e9" }, icono: "plane", color: "sky" },
+  { atajo: { t: tr("Casa"), icono: IcoCasa, color: "#8b5cf6" }, icono: "home", color: "lavender" },
+  { atajo: { t: tr("Estudio"), icono: GraduationCap, color: "#6366f1" }, icono: "education", color: "periwinkle" },
+  { atajo: { t: tr("Vehículo"), icono: Car, color: "#f59e0b" }, icono: "car", color: "amber" },
+  { atajo: { t: tr("Regalos"), icono: Gift, color: "#f97316" }, icono: "star", color: "orange" },
+  { atajo: { t: tr("Salud"), icono: Heart, color: "#ec4899" }, icono: "health", color: "pink" },
+]
+
+const nuevaObligacion = (): OnboardingObligation => ({ id: crypto.randomUUID(), tipo: "gasto_fijo", nombre: "", monto: "", diasPago: "", saldoTotal: "" })
+
 export default function OnboardingPage() {
   const router = useRouter()
   const { setOnboardingDone, configurarIngreso, formatAmount } = useAppContext()
@@ -52,133 +83,85 @@ export default function OnboardingPage() {
 
   const [step, setStep] = useState(0)
   const [saving, setSaving] = useState(false)
+  const [errorFinal, setErrorFinal] = useState<string | null>(null)
 
-  // Form data
-  // Sueldo fijo, o ingresos variables (independiente, ventas, comisiones: sin sueldo fijo)
+  // Cómo le pagan
   const [tipoIngreso, setTipoIngreso] = useState<"fijo" | "variable" | null>(null)
   const [frecuencia, setFrecuencia] = useState<"mensual" | "quincenal">("mensual")
-  // Quincenal: ¿las dos quincenas son iguales? Si no, un monto para cada una
   const [quincenasIguales, setQuincenasIguales] = useState(true)
-  const [incomeValue2, setIncomeValue2] = useState("")
   const [diaPago1, setDiaPago1] = useState("")
   const [diaPago2, setDiaPago2] = useState("")
   const [incomeValue, setIncomeValue] = useState("")
+  const [incomeValue2, setIncomeValue2] = useState("")
+  // Ingreso extra
   const [tieneIngresoExtra, setTieneIngresoExtra] = useState<boolean | null>(null)
   const [extraNombre, setExtraNombre] = useState("")
   const [extraMonto, setExtraMonto] = useState("")
-  const [extraTemp, setExtraTemp] = useState<"una_vez" | "definido" | "indefinido">("una_vez")
+  const [extraTemp, setExtraTemp] = useState<"una_vez" | "definido" | "indefinido">("indefinido")
   const [extraMeses, setExtraMeses] = useState("")
   // Lo que tiene HOY en total (bancos, billeteras, efectivo): arranque del Sueldo Real
   const [saldoHoy, setSaldoHoy] = useState("")
-  const [tieneDeudas, setTieneDeudas] = useState<boolean | null>(null)
-  const [quiereRegistrar, setQuiereRegistrar] = useState<boolean | null>(null)
-
-  // Registro de obligaciones en onboarding
+  // Obligaciones: registrarlas ahora, después o no tiene
+  const [obligModo, setObligModo] = useState<"ahora" | "despues" | "no" | null>(null)
   const [obligations, setObligations] = useState<OnboardingObligation[]>([])
-  const [currentObligation, setCurrentObligation] = useState<OnboardingObligation>({
-    id: crypto.randomUUID(),
-    tipo: "deuda",
-    nombre: "",
-    monto: "",
-    diasPago: "",
-    saldoTotal: "",
-  })
+  const [currentObligation, setCurrentObligation] = useState<OnboardingObligation>(nuevaObligacion)
   const [savingObligation, setSavingObligation] = useState(false)
-  // Si el día de pago de este mes ya pasó, se pregunta si ya la pagó — si no,
-  // la obligación nacía "vencida" y el usuario nuevo entraba con su árbol en
-  // tormenta. Por defecto: ya la pagué (lo normal al empezar a usar Kiri).
+  // Si el día de pago de este mes ya pasó, se pregunta si ya la pagó (si no,
+  // nacía vencida y el árbol del usuario nuevo arrancaba en tormenta).
   const [dueFlags, setDueFlags] = useState({ yaPago: true, nueva: false })
   const dueKind = useDueQuestion(currentObligation.diasPago, false)
   const [obligationError, setObligationError] = useState<string | null>(null)
+  // Primera meta de ahorro (un bolsillo): lo que más le faltaba a Kiri para arrancar
+  const [quiereMeta, setQuiereMeta] = useState<boolean | null>(null)
+  const [meta, setMeta] = useState({ nombre: "", monto: "", icono: "piggy-bank", color: "mint" })
 
-  const totalSteps = STEPS.length
-  const isFirst = step === 0
-  const isLast = step === totalSteps - 1
+  const variable = tipoIngreso === "variable"
+  const quincenal = !variable && frecuencia === "quincenal"
+  const distintas = quincenal && !quincenasIguales
 
   // ── Navegación ────────────────────────────────────────────────────────────
+  const irA = (n: number) => setStep(Math.max(0, Math.min(ULTIMO, n)))
   const goNext = () => {
-    if (isLast) {
-      handleFinish()
-    } else {
-      // Si no quiere contar un ingreso extra, no hay nada más que pedirle en
-      // este paso — pero SÍ sigue al de deudas normalmente (no se salta nada).
-      if (step === 5) {
-        // Si no tiene deudas o no quiere registrar, saltar el paso de registro
-        if (tieneDeudas === false) {
-          setStep(7) // saltar a finalización
-          return
-        }
-        // Si tiene deudas, va al paso 6 (pregunta de registrar)
-        setStep(6)
-        return
-      }
-      if (step === 6 && quiereRegistrar === false) {
-        setStep(7) // saltar a finalización
-        return
-      }
-      setStep(s => s + 1)
-    }
+    if (step === 5) return irA(obligModo === "ahora" ? 6 : 7)
+    if (step === 7 && quiereMeta === false) return irA(8)
+    irA(step + 1)
   }
-
   const goPrev = () => {
-    if (!isFirst) {
-      // Ajustar navegación hacia atrás
-      if (step === 7) {
-        if (tieneDeudas === false) {
-          setStep(5)
-          return
-        }
-        if (quiereRegistrar === false) {
-          setStep(6)
-          return
-        }
-        setStep(6)
-        return
-      }
-      setStep(s => s - 1)
-    }
+    if (step === 7) return irA(obligModo === "ahora" ? 6 : 5)
+    irA(step - 1)
   }
+  /** Elegir y seguir solo (las preguntas de sí/no no necesitan "Siguiente") */
+  const elegirYSeguir = (accion: () => void, destino: number) => { accion(); setTimeout(() => irA(destino), 260) }
 
-  // Días de pago según la frecuencia elegida: 1 para mensual, 2 para quincenal.
   const diasPagoValidos = () => {
     const d1 = Number(diaPago1)
     if (!d1 || d1 < 1 || d1 > 31) return false
-    if (frecuencia === "quincenal") {
-      const d2 = Number(diaPago2)
-      if (!d2 || d2 < 1 || d2 > 31) return false
-    }
+    if (quincenal) { const d2 = Number(diaPago2); if (!d2 || d2 < 1 || d2 > 31) return false }
     return true
   }
-
   const canNext = () => {
-    if (step === 1) return tipoIngreso === "variable" || (tipoIngreso === "fijo" && diasPagoValidos())
-    // Con ingresos variables la estimación es opcional (sin ella se usa el promedio real)
+    if (step === 1) return variable || (tipoIngreso === "fijo" && diasPagoValidos())
     if (step === 2) {
-      if (tipoIngreso === "variable") return true
-      if (frecuencia === "quincenal" && !quincenasIguales) return Number(incomeValue) > 0 && Number(incomeValue2) > 0
-      return !!incomeValue && Number(incomeValue) > 0
+      if (variable) return true
+      if (distintas) return Number(incomeValue) > 0 && Number(incomeValue2) > 0
+      return Number(incomeValue) > 0
     }
-    if (step === 3) return tieneIngresoExtra !== null && (tieneIngresoExtra === false || (!!extraNombre && !!extraMonto))
+    if (step === 3) return tieneIngresoExtra === false || (tieneIngresoExtra === true && !!extraNombre && Number(extraMonto) > 0)
     if (step === 4) return saldoHoy !== ""
-    if (step === 5) return tieneDeudas !== null
-    if (step === 6) return quiereRegistrar !== null
+    if (step === 5) return obligModo !== null
+    if (step === 7) return quiereMeta === false || (quiereMeta === true && !!meta.nombre.trim())
     return true
   }
 
-  // ── Guardar obligación individual ─────────────────────────────────────────
-  // addDebt/addFixedExpense devuelven `null` si no se pudo guardar (ej. justo
-  // después de registrarse, antes de que la sesión termine de cargar) — antes
-  // este flujo no revisaba eso, así que el wizard marcaba la obligación como
-  // "registrada" en pantalla aunque nunca se hubiera guardado de verdad.
-  // Devuelve true si quedó guardada. Las obligaciones son MENSUALES aunque el
-  // sueldo sea quincenal (antes heredaban la frecuencia del sueldo: un
-  // arriendo mensual quedaba como quincenal con un solo día de pago).
+  // ── Guardar una obligación ────────────────────────────────────────────────
+  // addDebt/addFixedExpense devuelven null si no se pudo guardar: entonces no
+  // se marca como registrada. Las obligaciones son MENSUALES aunque el sueldo
+  // sea quincenal.
   const handleSaveObligation = async (): Promise<boolean> => {
     if (!currentObligation.nombre || !currentObligation.monto) return false
     setSavingObligation(true)
     setObligationError(null)
     const due = dueKind ? { yaPagoEstePeriodo: dueFlags.yaPago, nuevaProximoPeriodo: dueFlags.nueva } : {}
-
     try {
       const cuota = Number(currentObligation.monto)
       const saved = currentObligation.tipo === "deuda"
@@ -197,53 +180,38 @@ export default function OnboardingPage() {
             frecuencia: "mensual",
             ...due,
           })
-
       if (!saved) {
         setObligationError(tr("No se pudo guardar. Espera un momento e intenta de nuevo."))
         setSavingObligation(false)
         return false
       }
-
       setObligations(prev => [...prev, currentObligation])
-      // Reset para la siguiente
-      setCurrentObligation({
-        id: crypto.randomUUID(),
-        tipo: "deuda",
-        nombre: "",
-        monto: "",
-        diasPago: "",
-        saldoTotal: "",
-      })
+      setCurrentObligation(o => ({ ...nuevaObligacion(), tipo: o.tipo }))
       setDueFlags({ yaPago: true, nueva: false })
       setSavingObligation(false)
       return true
-    } catch (e) {
+    } catch {
       setObligationError(tr("No se pudo guardar. Espera un momento e intenta de nuevo."))
     }
     setSavingObligation(false)
     return false
   }
 
-  // "Continuar": si dejó una obligación llena sin guardar, se guarda primero
-  // (antes se perdía en silencio).
+  // "Seguir": si dejó una obligación llena sin guardar, se guarda primero
   const continuarDesdeRegistro = async () => {
     if (currentObligation.nombre && currentObligation.monto) {
       const ok = await handleSaveObligation()
       if (!ok) return
     }
-    setStep(7)
+    irA(7)
   }
 
-  // ── Finalizar y guardar ───────────────────────────────────────────────────
+  // ── Terminar y guardar ────────────────────────────────────────────────────
   const handleFinish = async () => {
     setSaving(true)
+    setErrorFinal(null)
     try {
-      // Cómo recibe su plata: sueldo fijo (mensual, quincenal igual o
-      // quincenal con montos distintos) o ingresos variables sin sueldo fijo
-      const variable = tipoIngreso === "variable"
       const rawIncome = Number(incomeValue) || 0
-      const quincenal = !variable && frecuencia === "quincenal"
-      const distintas = quincenal && !quincenasIguales
       const diasPago = variable ? [1] : quincenal
         ? [Number(diaPago1), Number(diaPago2)].sort((a, b) => a - b)
         : [Number(diaPago1)]
@@ -259,16 +227,12 @@ export default function OnboardingPage() {
       })
       await updateUserProfile({ onboarding_done: true })
 
-      // Lo que tiene hoy arranca su Sueldo Real (después de las obligaciones
-      // del paso 6, que ya quedaron guardadas: así se reparte con ellas)
+      // Lo que tiene hoy arranca su Sueldo Real (después de las obligaciones,
+      // que ya quedaron guardadas: así se reparte con ellas)
       if (Number(saldoHoy) > 0) {
         await userApi.walletSaldoInicial(Number(saldoHoy))
         window.dispatchEvent(new Event("kiri:wallet-updated"))
       }
-
-      // El ingreso extra se guarda hasta el final, junto con todo lo demás —
-      // no apenas se llena el formulario en el paso 3 (mismo patrón que ya
-      // usa el resto del test: nada se persiste hasta "Comenzar mi viaje").
       if (tieneIngresoExtra && extraNombre && extraMonto) {
         await addExtraIncome({
           nombre: extraNombre,
@@ -277,775 +241,441 @@ export default function OnboardingPage() {
           mesesRestantes: extraTemp === "definido" ? (Number(extraMeses) || 1) : null,
         })
       }
+      // La primera meta queda como bolsillo vacío: se riega desde Ahorro
+      if (quiereMeta && meta.nombre.trim()) {
+        await savingsPocketsApi.create({ nombre: meta.nombre.trim(), meta: Number(meta.monto) || 0, icono: meta.icono, color: meta.color }).catch(() => null)
+      }
 
       setOnboardingDone(true)
       router.replace("/dashboard")
     } catch {
+      setErrorFinal(tr("No se pudo guardar. Revisa tu conexión e intenta de nuevo."))
       setSaving(false)
     }
   }
 
-  // Calcula el paso visual (para la progress bar)
-  const visualStep = step >= 7 ? 6 : step >= 6 ? 5 : step
-  const visualTotalSteps = 7
+  const etapa = ETAPA_DEL_PASO[step]
+  const numero = NUMERO_DEL_PASO[step]
+  const [diaA, diaB] = [Number(diaPago1), Number(diaPago2)].sort((a, b) => a - b)
 
   return (
-    <div className="flex flex-col min-h-screen bg-background">
-      {/* ── Progress bar ── */}
-      <div className="px-6 pt-6 pb-2 shrink-0">
-        <div className="flex items-center gap-1.5">
-          {Array.from({ length: visualTotalSteps }).map((_, i) => (
-            <div
-              key={i}
-              className={cn(
-                "h-1.5 rounded-full transition-all duration-500",
-                i <= visualStep ? "bg-kiri-emerald flex-1" : "bg-muted/30 flex-1"
-              )}
-            />
-          ))}
-        </div>
-        {step > 0 && step < totalSteps - 1 && (
-          <p className="text-[10px] text-muted-foreground mt-2 text-center">{tr("Paso {0} de 5", [Math.min(visualStep, 5)])}</p>
-        )}
-      </div>
+    <div className="flex min-h-[100dvh] flex-col bg-background">
+      {/* El árbol que crece con cada respuesta */}
+      {step > 0 && step < ULTIMO && <ArbolDelTest etapa={etapa} numero={numero} />}
 
-      {/* ── Contenido ── */}
-      <div className="flex-1 flex items-center justify-center px-6 py-4">
+      <div className="flex flex-1 justify-center px-5 py-4">
         <AnimatePresence mode="wait">
-          <motion.div
-            key={step}
-            initial={{ x: 40, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: -40, opacity: 0 }}
-            transition={{ duration: 0.25 }}
-            className="w-full max-w-sm"
-          >
-            {/* ═══ PASO 0: Bienvenida ═══ */}
+          <motion.div key={step} initial={{ x: 36, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: -36, opacity: 0 }}
+            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }} className="w-full max-w-sm">
+
+            {/* ═══ 0 · Bienvenida ═══ */}
             {step === 0 && (
-              <div className="flex flex-col items-center text-center space-y-6">
-                <div className="text-sm font-bold text-muted-foreground flex items-center gap-1.5">
-                  <IconoEmoji e="🌱" className="h-4 w-4" />{tr("Kiri Finance")}</div>
-
-                <div className="h-40 w-40 rounded-full bg-kiri-emerald/5 border-2 border-kiri-emerald/20 flex items-center justify-center">
-                  <IconoEmoji e="🌱" className="h-20 w-20" />
-                </div>
-
+              <div className="flex min-h-[70dvh] flex-col items-center justify-center text-center space-y-6">
+                <EscenaSemilla />
                 <div className="space-y-2">
-                  <h1 className="text-2xl font-black">{tr("¡Bienvenido a Kiri!")}</h1>
-                  <p className="text-sm text-muted-foreground leading-relaxed">{tr("Este test inicial nos ayudará a conocerte mejor para ofrecerte una experiencia personalizada y consejos que realmente te servirán.")}</p>
+                  <h1 className="text-2xl font-black">{tr("Vamos a sembrar tu árbol")}</h1>
+                  <p className="text-sm text-muted-foreground leading-relaxed">{tr("Seis preguntas rápidas sobre tu plata. Con cada respuesta tu árbol crece, y al final Kiri ya sabe cómo ayudarte.")}</p>
                 </div>
-
-                <div className="flex items-center gap-6 text-xs text-muted-foreground">
-                  <span className="flex items-center gap-1.5">
-                    <Clock className="h-3.5 w-3.5 text-kiri-emerald" />{" "}{tr("2-3 min")}</span>
-                  <span className="flex items-center gap-1.5">
-                    <Shield className="h-3.5 w-3.5 text-kiri-emerald" />{" "}{tr("100% confidencial")}</span>
+                <div className="flex items-center gap-5 text-xs text-muted-foreground">
+                  <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5 text-kiri-emerald" />{tr("2 min")}</span>
+                  <span className="flex items-center gap-1.5"><Shield className="h-3.5 w-3.5 text-kiri-emerald" />{tr("100% confidencial")}</span>
                 </div>
               </div>
             )}
 
-            {/* ═══ PASO 1: Frecuencia ═══ */}
+            {/* ═══ 1 · Cómo te pagan ═══ */}
             {step === 1 && (
-              <div className="space-y-6">
-                <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 rounded-xl bg-kiri-emerald/10 flex items-center justify-center text-kiri-emerald">
-                    <Calendar className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h2 className="text-lg font-black">{tr("¿Cómo recibes tu plata?")}</h2>
-                  </div>
-                </div>
-                <p className="text-xs text-muted-foreground">{tr("Esto nos ayudará a organizar tu presupuesto correctamente.")}</p>
-
-                <div className="grid grid-cols-2 gap-3">
-                  {([
-                    { v: "fijo", icon: Wallet, t: tr("Tengo un sueldo fijo"), d: tr("Me pagan en fechas fijas (aunque el monto cambie un poco)") },
-                    { v: "variable", icon: Sparkles, t: tr("Mis ingresos varían"), d: tr("Independiente, ventas, comisiones, domicilios…") },
-                  ] as const).map(o => (
-                    <button key={o.v} onClick={() => setTipoIngreso(o.v)}
-                      className={cn("flex flex-col gap-1.5 p-4 rounded-2xl border-2 transition-colors text-left",
-                        tipoIngreso === o.v ? "border-kiri-emerald bg-kiri-emerald/5" : "border-muted hover:border-kiri-emerald/30")}>
-                      <o.icon className={cn("h-5 w-5", tipoIngreso === o.v ? "text-kiri-emerald" : "text-muted-foreground")} />
-                      <p className="text-sm font-bold leading-tight">{o.t}</p>
-                      <p className="text-[10px] text-muted-foreground leading-tight">{o.d}</p>
-                    </button>
-                  ))}
+              <div className="space-y-5">
+                <Titulo icono={Wallet} color="bg-kiri-emerald/10 text-kiri-emerald" titulo={tr("¿Cómo recibes tu plata?")} texto={tr("Así Kiri sabe cuándo empieza y termina cada periodo.")} />
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Opcion activa={tipoIngreso === "fijo"} onClick={() => { setTipoIngreso("fijo") }} icono={CalendarClock}
+                    titulo={tr("Tengo un sueldo fijo")} detalle={tr("Me pagan en fechas fijas")} vertical />
+                  <Opcion activa={variable} onClick={() => setTipoIngreso("variable")} icono={Sparkles}
+                    titulo={tr("Mis ingresos varían")} detalle={tr("Independiente, ventas, comisiones…")} vertical />
                 </div>
 
-                {tipoIngreso === "variable" && (
-                  <div className="rounded-2xl bg-kiri-emerald/5 border border-kiri-emerald/20 p-4 text-xs text-muted-foreground space-y-1.5">
-                    <p className="font-bold text-foreground">{tr("¡Perfecto! No necesitas un sueldo fijo.")}</p>
-                    <p>{tr("Cada vez que te entre plata la registras (o se la dictas a Kiri) y Kiri organiza tus gastos con lo que de verdad tienes. Con el tiempo aprende tu promedio para planear mejor tus meses.")}</p>
-                  </div>
-                )}
-
-                {tipoIngreso === "fijo" && (
-                <div className="space-y-3">
-                <p className="text-xs font-bold">{tr("¿Cada cuánto te pagan?")}</p>
-                  <button
-                    onClick={() => setFrecuencia("mensual")}
-                    className={cn(
-                      "w-full flex items-center gap-4 p-4 rounded-2xl border-2 transition-colors text-left",
-                      frecuencia === "mensual"
-                        ? "border-kiri-emerald bg-kiri-emerald/5"
-                        : "border-muted hover:border-kiri-emerald/30"
-                    )}
-                  >
-                    <div className={cn("h-5 w-5 rounded-full border-2 flex items-center justify-center shrink-0",
-                      frecuencia === "mensual" ? "border-kiri-emerald" : "border-muted-foreground"
-                    )}>
-                      {frecuencia === "mensual" && <div className="h-2.5 w-2.5 rounded-full bg-kiri-emerald" />}
-                    </div>
-                    <CalendarDays className="h-5 w-5 text-muted-foreground shrink-0" />
-                    <div>
-                      <p className="text-sm font-bold">{tr("Mensual")}</p>
-                      <p className="text-[10px] text-muted-foreground">{tr("Una vez al mes")}</p>
-                    </div>
-                  </button>
-
-                  <button
-                    onClick={() => setFrecuencia("quincenal")}
-                    className={cn(
-                      "w-full flex items-center gap-4 p-4 rounded-2xl border-2 transition-colors text-left",
-                      frecuencia === "quincenal"
-                        ? "border-kiri-emerald bg-kiri-emerald/5"
-                        : "border-muted hover:border-kiri-emerald/30"
-                    )}
-                  >
-                    <div className={cn("h-5 w-5 rounded-full border-2 flex items-center justify-center shrink-0",
-                      frecuencia === "quincenal" ? "border-kiri-emerald" : "border-muted-foreground"
-                    )}>
-                      {frecuencia === "quincenal" && <div className="h-2.5 w-2.5 rounded-full bg-kiri-emerald" />}
-                    </div>
-                    <Calendar className="h-5 w-5 text-muted-foreground shrink-0" />
-                    <div>
-                      <p className="text-sm font-bold">{tr("Quincenal")}</p>
-                      <p className="text-[10px] text-muted-foreground">{tr("Cada 15 días")}</p>
-                    </div>
-                  </button>
-                </div>
-                )}
-
-                {/* Fecha(s) de pago — un cuadro si es mensual, dos si es
-                    quincenal. Se guardan junto con todo lo demás al terminar
-                    el test y quedan reflejadas de inmediato en Gestión
-                    (mismo campo que usa el selector de días de pago ahí). */}
-                {tipoIngreso === "fijo" && (
-                <div className="space-y-2 pt-1">
-                  <Label className="text-xs font-bold">
-                    {frecuencia === "quincenal" ? tr("¿Qué días te pagan?") : tr("¿Qué día te pagan?")}
-                  </Label>
-                  <div className="flex items-center gap-2">
-                    <Input
-                      type="number"
-                      min="1"
-                      max="31"
-                      placeholder={tr("Ej: 15")}
-                      value={diaPago1}
-                      onChange={e => setDiaPago1(e.target.value)}
-                      className="h-11 rounded-xl w-24 text-center font-bold"
-                    />
-                    {frecuencia === "quincenal" && (
-                      <>
-                        <span className="text-xs text-muted-foreground font-bold">y</span>
-                        <Input
-                          type="number"
-                          min="1"
-                          max="31"
-                          placeholder={tr("Ej: 30")}
-                          value={diaPago2}
-                          onChange={e => setDiaPago2(e.target.value)}
-                          className="h-11 rounded-xl w-24 text-center font-bold"
-                        />
-                      </>
-                    )}
-                  </div>
-                </div>
-                )}
-
-                <p className="text-[9px] text-muted-foreground flex items-center gap-1">
-                  <Sparkles className="h-3 w-3 text-kiri-emerald" />{tr("Podrás cambiar esto cuando quieras desde Gestión → Billetera.")}</p>
+                <AnimatePresence mode="wait">
+                  {variable && (
+                    <motion.div key="var" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                      className="rounded-2xl bg-kiri-emerald/5 border border-kiri-emerald/20 p-4 text-xs text-muted-foreground space-y-1.5">
+                      <p className="font-bold text-foreground">{tr("¡Perfecto! No necesitas un sueldo fijo.")}</p>
+                      <p>{tr("Cada vez que te entre plata la registras (o se la dictas a Kiri) y Kiri organiza tus gastos con lo que de verdad tienes.")}</p>
+                    </motion.div>
+                  )}
+                  {tipoIngreso === "fijo" && (
+                    <motion.div key="fijo" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+                      <div className="space-y-2">
+                        <p className="text-xs font-bold">{tr("¿Cada cuánto te pagan?")}</p>
+                        <Segmentado valor={frecuencia} onChange={v => {
+                          setFrecuencia(v)
+                          // Lo más común en quincenal: 15 y 30
+                          if (v === "quincenal" && !diaPago2) { setDiaPago1(d => d && Number(d) <= 15 ? d : "15"); setDiaPago2("30") }
+                        }} opciones={[{ v: "mensual", t: tr("Mensual"), d: tr("Una vez al mes") }, { v: "quincenal", t: tr("Quincenal"), d: tr("Cada 15 días") }]} />
+                      </div>
+                      <div className="space-y-1">
+                        <p className="text-xs font-bold">{quincenal ? tr("¿Qué días te pagan?") : tr("¿Qué día te pagan?")}</p>
+                        <DiasPago frecuencia={frecuencia} valor={quincenal ? (diaPago1 || diaPago2 ? `${diaPago1 || 15},${diaPago2 || 30}` : "") : diaPago1}
+                          onChange={v => { const [a, b] = v.split(","); setDiaPago1(a ?? ""); if (quincenal) setDiaPago2(b ?? "") }} />
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+                <Nota>{tr("Podrás cambiar esto cuando quieras desde Gestión → Billetera.")}</Nota>
               </div>
             )}
 
-            {/* ═══ PASO 2: Cuánto te entra ═══ */}
-            {step === 2 && (() => {
-              const [diaA, diaB] = [Number(diaPago1), Number(diaPago2)].sort((a, b) => a - b)
-              const variable = tipoIngreso === "variable"
-              const distintas = !variable && frecuencia === "quincenal" && !quincenasIguales
-              return (
-              <div className="space-y-6">
-                <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500">
-                    <Wallet className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h2 className="text-lg font-black">
-                      {variable ? tr("¿Cuánto te entra en un mes normal?") : frecuencia === "quincenal" ? tr("¿Cuánto te pagan cada quincena?") : tr("¿Cuánto te pagan al mes?")}
-                    </h2>
-                  </div>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {variable
-                    ? tr("Es solo una idea para planear: si no lo sabes, déjalo vacío y Kiri usará tu promedio real apenas registres tus ingresos.")
-                    : tr("Esta será la base para calcular tu presupuesto inteligente.")}
-                </p>
-
-                {!variable && frecuencia === "quincenal" && (
-                  <div className="space-y-2">
-                    <Label className="text-xs font-bold">{tr("¿Te pagan lo mismo las dos quincenas?")}</Label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {[{ v: true, t: tr("Sí, lo mismo") }, { v: false, t: tr("No, cambia") }].map(o => (
-                        <button key={String(o.v)} onClick={() => setQuincenasIguales(o.v)}
-                          className={cn("h-11 rounded-xl border-2 text-sm font-bold transition-colors",
-                            quincenasIguales === o.v ? "border-kiri-emerald bg-kiri-emerald/5 text-kiri-emerald" : "border-muted text-muted-foreground")}>
-                          {o.t}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+            {/* ═══ 2 · Cuánto te entra ═══ */}
+            {step === 2 && (
+              <div className="space-y-5">
+                <Titulo icono={Coins} color="bg-amber-500/10 text-amber-500"
+                  titulo={variable ? tr("¿Cuánto te entra en un mes normal?") : quincenal ? tr("¿Cuánto te pagan cada quincena?") : tr("¿Cuánto te pagan al mes?")}
+                  texto={variable ? tr("Es solo una idea para planear: si no lo sabes, Kiri usará tu promedio real.") : tr("Lo que de verdad te llega a la cuenta, después de descuentos.")} />
+                {quincenal && (
+                  <Segmentado valor={quincenasIguales ? "si" : "no"} onChange={v => setQuincenasIguales(v === "si")}
+                    opciones={[{ v: "si", t: tr("Lo mismo las dos") }, { v: "no", t: tr("Cambia") }]} />
                 )}
-
                 {distintas ? (
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-2">
-                      <Label className="text-xs font-bold">{tr("Lo que te pagan el día {0}", [diaA])}</Label>
-                      <MoneyInput value={incomeValue} onChange={v => setIncomeValue(v)} className="h-14 text-xl font-bold rounded-2xl" placeholder="0" autoFocus />
-                    </div>
-                    <div className="space-y-2">
-                      <Label className="text-xs font-bold">{tr("Lo que te pagan el día {0}", [diaB])}</Label>
-                      <MoneyInput value={incomeValue2} onChange={v => setIncomeValue2(v)} className="h-14 text-xl font-bold rounded-2xl" placeholder="0" />
-                    </div>
+                  <div className="space-y-3">
+                    <MontoGrande valor={incomeValue} onChange={setIncomeValue} etiqueta={tr("Lo que te pagan el día {0}", [diaA])} autoFocus />
+                    <MontoGrande valor={incomeValue2} onChange={setIncomeValue2} etiqueta={tr("Lo que te pagan el día {0}", [diaB])} />
                     {Number(incomeValue) > 0 && Number(incomeValue2) > 0 && (
-                      <p className="col-span-2 text-xs text-muted-foreground">{tr("Al mes te entran")}{" "}<strong className="text-foreground">{formatAmount(Number(incomeValue) + Number(incomeValue2))}</strong>{tr(". Cada quincena Kiri usará lo que corresponde a esa fecha.")}</p>
+                      <p className="text-center text-xs text-muted-foreground">{tr("Al mes te entran")}{" "}<strong className="text-foreground">{formatAmount(Number(incomeValue) + Number(incomeValue2))}</strong></p>
                     )}
                   </div>
                 ) : (
-                  <div className="space-y-2">
-                    <Label className="text-xs font-bold">
-                      {variable ? tr("Estimación mensual (opcional)") : frecuencia === "quincenal" ? tr("Lo que te pagan cada quincena") : tr("Tu sueldo del mes")}
-                    </Label>
-                    <MoneyInput
-                      value={incomeValue}
-                      onChange={v => setIncomeValue(v)}
-                      className="h-14 text-2xl font-bold rounded-2xl"
-                      placeholder={variable ? tr("No lo sé") : "0"}
-                      autoFocus
-                    />
-                    {variable && (
-                      <button onClick={() => { setIncomeValue(""); goNext() }} className="text-xs font-bold text-kiri-emerald hover:underline">{tr("No lo sé todavía, sigamos →")}</button>
-                    )}
-                  </div>
+                  <MontoGrande valor={incomeValue} onChange={setIncomeValue} autoFocus
+                    etiqueta={variable ? tr("Estimación mensual (opcional)") : quincenal ? tr("Cada quincena") : tr("Tu sueldo del mes")}
+                    montos={quincenal ? [700000, 1000000, 1500000, 2000000, 3000000] : [1500000, 2000000, 3000000, 4000000, 6000000]} />
                 )}
-
-                <p className="text-[9px] text-muted-foreground flex items-center gap-1">
-                  <Sparkles className="h-3 w-3 text-kiri-emerald" />
-                  {variable ? tr("Registra cada ingreso cuando te llegue: así Kiri siempre sabe con cuánto cuentas.") : tr("Pon lo que de verdad te llega a la cuenta (después de descuentos).")}
-                </p>
-              </div>
-              )
-            })()}
-
-            {/* ═══ PASO 3: Ingreso extra (opcional) ═══ */}
-            {step === 3 && (
-              <div className="space-y-6">
-                <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 rounded-xl bg-violet-500/10 flex items-center justify-center text-violet-500">
-                    <Zap className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h2 className="text-lg font-black">{tipoIngreso === "variable" ? tr("¿Tienes algún ingreso fijo aparte?") : tr("¿Tienes algún ingreso extra?")}</h2>
-                  </div>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {tipoIngreso === "variable"
-                    ? tr("Un arriendo que cobras, una pensión, una mesada… algo que te llegue siempre, además de lo que te entra por tu trabajo.")
-                    : tr("Freelance, comisiones, un negocio aparte — cualquier plata que te entre además de tu sueldo base.")}
-                </p>
-
-                <div className="space-y-3">
-                  <button
-                    onClick={() => setTieneIngresoExtra(true)}
-                    className={cn(
-                      "w-full flex items-center gap-4 p-4 rounded-2xl border-2 transition-colors text-left",
-                      tieneIngresoExtra === true
-                        ? "border-kiri-emerald bg-kiri-emerald/5"
-                        : "border-muted hover:border-kiri-emerald/30"
-                    )}
-                  >
-                    <div className={cn("h-5 w-5 rounded-full border-2 flex items-center justify-center shrink-0",
-                      tieneIngresoExtra === true ? "border-kiri-emerald" : "border-muted-foreground"
-                    )}>
-                      {tieneIngresoExtra === true && <div className="h-2.5 w-2.5 rounded-full bg-kiri-emerald" />}
-                    </div>
-                    <CheckCircle2 className="h-5 w-5 text-kiri-emerald shrink-0" />
-                    <p className="text-sm font-bold">{tipoIngreso === "variable" ? tr("Sí, tengo un ingreso fijo") : tr("Sí, tengo un ingreso extra")}</p>
-                  </button>
-
-                  <button
-                    onClick={() => { setTieneIngresoExtra(false); setExtraNombre(""); setExtraMonto("") }}
-                    className={cn(
-                      "w-full flex items-center gap-4 p-4 rounded-2xl border-2 transition-colors text-left",
-                      tieneIngresoExtra === false
-                        ? "border-kiri-emerald bg-kiri-emerald/5"
-                        : "border-muted hover:border-kiri-emerald/30"
-                    )}
-                  >
-                    <div className={cn("h-5 w-5 rounded-full border-2 flex items-center justify-center shrink-0",
-                      tieneIngresoExtra === false ? "border-kiri-emerald" : "border-muted-foreground"
-                    )}>
-                      {tieneIngresoExtra === false && <div className="h-2.5 w-2.5 rounded-full bg-kiri-emerald" />}
-                    </div>
-                    <XCircle className="h-5 w-5 text-muted-foreground shrink-0" />
-                    <p className="text-sm font-bold">{tipoIngreso === "variable" ? tr("No, solo lo de mi trabajo") : tr("No, solo mi sueldo base")}</p>
-                  </button>
-                </div>
-
-                {/* Mismo formulario/campos que "Ingreso Extra" en Billetera —
-                    se guarda hasta el final del test, junto con todo lo demás. */}
-                {tieneIngresoExtra === true && (
-                  <div className="space-y-3 pt-1">
-                    <div className="space-y-1">
-                      <Label className="text-[10px] font-bold">{tr("Nombre")}</Label>
-                      <Input
-                        placeholder={tr("Ej: Freelance, comisiones, venta...")}
-                        value={extraNombre}
-                        onChange={e => setExtraNombre(e.target.value)}
-                        className="h-10 rounded-xl"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-[10px] font-bold">{tr("Monto aproximado")}</Label>
-                      <MoneyInput
-                        value={extraMonto}
-                        onChange={v => setExtraMonto(v)}
-                        className="h-11 rounded-xl font-bold"
-                        placeholder="0"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-[10px] font-bold">{tr("¿Con qué frecuencia te entra?")}</Label>
-                      <div className="grid grid-cols-3 gap-2">
-                        <button type="button" onClick={() => setExtraTemp("una_vez")}
-                          className={cn("h-9 rounded-xl text-[10px] font-bold border-2 transition-colors",
-                            extraTemp === "una_vez" ? "bg-kiri-emerald/10 border-kiri-emerald text-kiri-emerald" : "border-muted text-muted-foreground")}>{tr("Una vez")}</button>
-                        <button type="button" onClick={() => setExtraTemp("definido")}
-                          className={cn("h-9 rounded-xl text-[10px] font-bold border-2 transition-colors",
-                            extraTemp === "definido" ? "bg-kiri-emerald/10 border-kiri-emerald text-kiri-emerald" : "border-muted text-muted-foreground")}>{tr("Por un tiempo")}</button>
-                        <button type="button" onClick={() => setExtraTemp("indefinido")}
-                          className={cn("h-9 rounded-xl text-[10px] font-bold border-2 transition-colors",
-                            extraTemp === "indefinido" ? "bg-kiri-emerald/10 border-kiri-emerald text-kiri-emerald" : "border-muted text-muted-foreground")}>{tr("Siempre")}</button>
-                      </div>
-                    </div>
-                    {extraTemp === "definido" && (
-                      <div className="space-y-1">
-                        <Label className="text-[10px] font-bold">{tr("¿Por cuántos periodos?")}</Label>
-                        <Input
-                          type="number"
-                          min="1"
-                          placeholder={tr("Ej: 3")}
-                          value={extraMeses}
-                          onChange={e => setExtraMeses(e.target.value)}
-                          className="h-10 rounded-xl w-24"
-                        />
-                      </div>
-                    )}
-                  </div>
+                {!distintas && quincenal && Number(incomeValue) > 0 && (
+                  <p className="text-center text-xs text-muted-foreground">{tr("Al mes te entran")}{" "}<strong className="text-foreground">{formatAmount(Number(incomeValue) * 2)}</strong></p>
                 )}
-
-                <p className="text-[9px] text-muted-foreground flex items-center gap-1">
-                  <Sparkles className="h-3 w-3 text-kiri-emerald" />{tr("Podrás registrar más ingresos extra cuando quieras desde Gestión.")}</p>
+                {variable && (
+                  <button onClick={() => { setIncomeValue(""); goNext() }} className="mx-auto block text-xs font-bold text-kiri-emerald hover:underline">{tr("No lo sé todavía, sigamos →")}</button>
+                )}
               </div>
             )}
 
-            {/* ═══ PASO 4: Cuánta plata tiene hoy (arranque del Sueldo Real) ═══ */}
+            {/* ═══ 3 · Ingreso extra ═══ */}
+            {step === 3 && (
+              <div className="space-y-5">
+                <Titulo icono={Zap} color="bg-violet-500/10 text-violet-500"
+                  titulo={variable ? tr("¿Tienes algún ingreso fijo aparte?") : tr("¿Te entra plata extra?")}
+                  texto={variable ? tr("Un arriendo que cobras, una pensión, una mesada…") : tr("Freelance, comisiones, un negocio aparte, un arriendo que cobras…")} />
+                <div className="space-y-2.5">
+                  <Opcion activa={tieneIngresoExtra === true} onClick={() => setTieneIngresoExtra(true)} icono={Plus}
+                    titulo={variable ? tr("Sí, tengo un ingreso fijo") : tr("Sí, tengo un ingreso extra")} />
+                  <Opcion activa={tieneIngresoExtra === false} icono={Check}
+                    onClick={() => elegirYSeguir(() => { setTieneIngresoExtra(false); setExtraNombre(""); setExtraMonto("") }, 4)}
+                    titulo={variable ? tr("No, solo lo de mi trabajo") : tr("No, solo mi sueldo")} />
+                </div>
+                <AnimatePresence>
+                  {tieneIngresoExtra === true && (
+                    <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="space-y-3 overflow-hidden">
+                      <Input placeholder={tr("¿De qué es? Ej: Freelance, ventas…")} value={extraNombre} onChange={e => setExtraNombre(e.target.value)} className="h-11 rounded-xl" autoFocus />
+                      <MontoGrande valor={extraMonto} onChange={setExtraMonto} etiqueta={tr("Más o menos cuánto")} montos={[100000, 300000, 500000, 1000000]} />
+                      <Segmentado valor={extraTemp} onChange={setExtraTemp}
+                        opciones={[{ v: "indefinido", t: tr("Siempre"), icono: Repeat }, { v: "definido", t: tr("Un tiempo") }, { v: "una_vez", t: tr("Una vez") }]} />
+                      {extraTemp === "definido" && (
+                        <div className="space-y-1">
+                          <p className="text-[11px] font-bold text-muted-foreground">{tr("¿Por cuántos periodos?")}</p>
+                          <SelectorDia valor={Number(extraMeses) || null} min={1} max={12} onChange={d => setExtraMeses(String(d))} />
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            )}
+
+            {/* ═══ 4 · La plata de hoy ═══ */}
             {step === 4 && (
               <div className="space-y-5">
-                <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 rounded-xl bg-kiri-emerald/10 flex items-center justify-center text-kiri-emerald">
-                    <Landmark className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h2 className="text-lg font-black">{tr("¿Cuánta plata tienes hoy?")}</h2>
-                  </div>
-                </div>
-                <p className="text-xs text-muted-foreground">{tr("Suma TODO lo que tienes en este momento: tus cuentas de banco, Nequi, Daviplata, el efectivo… hasta las monedas de la cartera.")}</p>
-
-                <div className="space-y-2">
-                  <Label className="text-xs font-bold">{tr("Total que tienes hoy")}</Label>
-                  <MoneyInput value={saldoHoy} onChange={v => setSaldoHoy(v)} className="h-14 text-2xl font-bold rounded-2xl" placeholder="0" autoFocus />
-                  <button onClick={() => setSaldoHoy("0")}
-                    className={cn("text-xs font-bold hover:underline", saldoHoy === "0" ? "text-kiri-emerald" : "text-muted-foreground")}>
-                    {saldoHoy === "0" ? tr("✓ Empiezo en $0") : tr("Hoy no tengo nada, empiezo en $0")}
-                  </button>
-                </div>
-
-                <div className="rounded-2xl bg-kiri-emerald/5 border border-kiri-emerald/20 p-4 space-y-2 text-xs">
-                  <p className="font-bold text-foreground">{tr("¿Para qué lo usa Kiri?")}</p>
-                  <ul className="space-y-1.5 text-muted-foreground">
+                <Titulo icono={Landmark} color="bg-kiri-emerald/10 text-kiri-emerald" titulo={tr("¿Cuánta plata tienes hoy?")}
+                  texto={tr("Suma todo: bancos, Nequi, Daviplata, el efectivo… Sin contar el cupo de las tarjetas de crédito.")} />
+                <MontoGrande valor={saldoHoy === "0" ? "" : saldoHoy} onChange={setSaldoHoy} etiqueta={tr("Total que tienes hoy")} autoFocus
+                  montos={[100000, 300000, 500000, 1000000, 2000000]} />
+                <button onClick={() => elegirYSeguir(() => setSaldoHoy("0"), 5)}
+                  className={cn("mx-auto flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-colors",
+                    saldoHoy === "0" ? "bg-kiri-emerald text-white" : "bg-muted/50 text-muted-foreground hover:text-foreground")}>
+                  {saldoHoy === "0" && <Check className="h-3.5 w-3.5" />}{tr("Hoy empiezo en $0")}
+                </button>
+                <MasOpciones titulo={tr("¿Para qué lo usa Kiri?")}>
+                  <ul className="space-y-1.5 text-xs text-muted-foreground">
                     <li className="flex gap-2"><CheckCircle2 className="h-3.5 w-3.5 text-kiri-emerald shrink-0 mt-px" /><span>{tr("Será tu Sueldo Real en Gestión: el punto de partida de todo.")}</span></li>
                     <li className="flex gap-2"><CheckCircle2 className="h-3.5 w-3.5 text-kiri-emerald shrink-0 mt-px" /><span>{tr("Cada gasto, pago e ingreso que registres lo irá moviendo: siempre sabrás cuánto te queda de verdad.")}</span></li>
-                    <li className="flex gap-2"><CheckCircle2 className="h-3.5 w-3.5 text-kiri-emerald shrink-0 mt-px" /><span>{tr("Si un día tu plata real no cuadra con la de Kiri, es que se te escapó un gasto. Así no se te escapa ni uno.")}</span></li>
+                    <li className="flex gap-2"><CheckCircle2 className="h-3.5 w-3.5 text-kiri-emerald shrink-0 mt-px" /><span>{tr("Si tienes plata ahorrada aparte, inclúyela y luego la pasas a un bolsillo en Ahorro.")}</span></li>
                   </ul>
-                </div>
-
-                <p className="text-[9px] text-muted-foreground flex items-start gap-1">
-                  <Sparkles className="h-3 w-3 text-kiri-emerald shrink-0 mt-px" />{tr("No cuentes el cupo de tus tarjetas de crédito: eso es deuda, no plata tuya. Si tienes plata ahorrada aparte, inclúyela y luego la pasas a un bolsillo en Ahorro.")}</p>
+                </MasOpciones>
               </div>
             )}
 
-            {/* ═══ PASO 5: Situación de deudas ═══ */}
+            {/* ═══ 5 · Obligaciones ═══ */}
             {step === 5 && (
-              <div className="space-y-6">
-                <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-500">
-                    <Target className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h2 className="text-lg font-black">{tr("¿Tienes deudas u obligaciones financieras activas?")}</h2>
-                  </div>
-                </div>
-                <p className="text-xs text-muted-foreground">{tr("Esto nos permitirá darte recomendaciones más personalizadas desde el inicio.")}</p>
-
-                <div className="space-y-3">
-                  <button
-                    onClick={() => setTieneDeudas(true)}
-                    className={cn(
-                      "w-full flex items-center gap-4 p-4 rounded-2xl border-2 transition-colors text-left",
-                      tieneDeudas === true
-                        ? "border-kiri-emerald bg-kiri-emerald/5"
-                        : "border-muted hover:border-kiri-emerald/30"
-                    )}
-                  >
-                    <div className={cn("h-5 w-5 rounded-full border-2 flex items-center justify-center shrink-0",
-                      tieneDeudas === true ? "border-kiri-emerald" : "border-muted-foreground"
-                    )}>
-                      {tieneDeudas === true && <div className="h-2.5 w-2.5 rounded-full bg-kiri-emerald" />}
-                    </div>
-                    <CheckCircle2 className="h-5 w-5 text-kiri-emerald shrink-0" />
-                    <div>
-                      <p className="text-sm font-bold">{tr("Sí, tengo deudas o obligaciones")}</p>
-                    </div>
-                  </button>
-
-                  <button
-                    onClick={() => setTieneDeudas(false)}
-                    className={cn(
-                      "w-full flex items-center gap-4 p-4 rounded-2xl border-2 transition-colors text-left",
-                      tieneDeudas === false
-                        ? "border-kiri-emerald bg-kiri-emerald/5"
-                        : "border-muted hover:border-kiri-emerald/30"
-                    )}
-                  >
-                    <div className={cn("h-5 w-5 rounded-full border-2 flex items-center justify-center shrink-0",
-                      tieneDeudas === false ? "border-kiri-emerald" : "border-muted-foreground"
-                    )}>
-                      {tieneDeudas === false && <div className="h-2.5 w-2.5 rounded-full bg-kiri-emerald" />}
-                    </div>
-                    <XCircle className="h-5 w-5 text-muted-foreground shrink-0" />
-                    <div>
-                      <p className="text-sm font-bold">{tr("No, estoy libre de deudas")}</p>
-                    </div>
-                  </button>
-                </div>
-
-                <p className="text-[9px] text-muted-foreground flex items-center gap-1">
-                  <Sparkles className="h-3 w-3 text-kiri-emerald" />{tr("No te preocupes, podrás registrar tus deudas más adelante si cambias de opinión.")}</p>
-              </div>
-            )}
-
-            {/* ═══ PASO 6: Registrar deudas/gastos fijos ═══ */}
-            {step === 6 && (
               <div className="space-y-5">
-                {/* Si aún no eligió si quiere registrar */}
-                {quiereRegistrar === null && (
-                  <>
-                    <div className="flex items-center gap-3">
-                      <div className="h-10 w-10 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500">
-                        <ReceiptText className="h-5 w-5" />
-                      </div>
-                      <div>
-                        <h2 className="text-lg font-black">{tr("¿Quieres registrar tus deudas y gastos fijos ahora?")}</h2>
-                      </div>
-                    </div>
-                    <p className="text-xs text-muted-foreground">{tr("Puedes agregar tus compromisos financieros uno por uno para que Kiri los tenga en cuenta desde el primer día.")}</p>
-
-                    <div className="space-y-3">
-                      <button
-                        onClick={() => setQuiereRegistrar(true)}
-                        className={cn(
-                          "w-full flex items-center gap-4 p-4 rounded-2xl border-2 transition-colors text-left",
-                          "border-muted hover:border-kiri-emerald/30"
-                        )}
-                      >
-                        <div className="h-8 w-8 rounded-xl bg-kiri-emerald/10 flex items-center justify-center text-kiri-emerald shrink-0">
-                          <Plus className="h-4 w-4" />
-                        </div>
-                        <div>
-                          <p className="text-sm font-bold">{tr("Sí, registrar ahora")}</p>
-                          <p className="text-[10px] text-muted-foreground">{tr("Agrega tus deudas y gastos fijos uno por uno")}</p>
-                        </div>
-                      </button>
-
-                      <button
-                        onClick={() => { setQuiereRegistrar(false); setStep(7) }}
-                        className={cn(
-                          "w-full flex items-center gap-4 p-4 rounded-2xl border-2 transition-colors text-left",
-                          "border-muted hover:border-kiri-emerald/30"
-                        )}
-                      >
-                        <div className="h-8 w-8 rounded-xl bg-muted/30 flex items-center justify-center text-muted-foreground shrink-0">
-                          <Clock className="h-4 w-4" />
-                        </div>
-                        <div>
-                          <p className="text-sm font-bold">{tr("Más tarde")}</p>
-                          <p className="text-[10px] text-muted-foreground">{tr("Puedes hacerlo después desde Obligaciones")}</p>
-                        </div>
-                      </button>
-                    </div>
-                  </>
-                )}
-
-                {/* Formulario de registro individual */}
-                {quiereRegistrar === true && (
-                  <>
-                    <div className="flex items-center gap-3">
-                      <div className="h-10 w-10 rounded-xl bg-kiri-emerald/10 flex items-center justify-center text-kiri-emerald">
-                        <Plus className="h-5 w-5" />
-                      </div>
-                      <div>
-                        <h2 className="text-lg font-black">{tr("Registrar obligación")}</h2>
-                        <p className="text-[10px] text-muted-foreground">
-                          {obligations.length === 0
-                            ? tr("Agrega tu primera deuda o gasto fijo")
-                            : `${obligations.length} registrada${obligations.length > 1 ? "s" : ""}`}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Lista de ya registradas */}
-                    {obligations.length > 0 && (
-                      <div className="space-y-1.5 max-h-[120px] overflow-y-auto">
-                        {obligations.map(ob => (
-                          <div key={ob.id} className="flex items-center gap-2 px-3 py-2 rounded-xl bg-kiri-emerald/5 border border-kiri-emerald/20">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-kiri-emerald shrink-0" />
-                            <span className="text-xs font-bold flex-1 truncate">{ob.nombre}</span>
-                            <span className="text-[10px] text-muted-foreground capitalize">{ob.tipo === "gasto_fijo" ? tr("Gasto fijo") : tr("Deuda")}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Tipo toggle */}
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setCurrentObligation(prev => ({ ...prev, tipo: "deuda" }))}
-                        className={cn(
-                          "h-10 rounded-xl text-xs font-bold border-2 transition-colors",
-                          currentObligation.tipo === "deuda"
-                            ? "bg-kiri-emerald/10 border-kiri-emerald text-kiri-emerald"
-                            : "border-muted text-muted-foreground"
-                        )}
-                      >
-                        <Landmark className="h-3.5 w-3.5 inline mr-1" />{tr("Deuda")}</button>
-                      <button
-                        type="button"
-                        onClick={() => setCurrentObligation(prev => ({ ...prev, tipo: "gasto_fijo" }))}
-                        className={cn(
-                          "h-10 rounded-xl text-xs font-bold border-2 transition-colors",
-                          currentObligation.tipo === "gasto_fijo"
-                            ? "bg-kiri-emerald/10 border-kiri-emerald text-kiri-emerald"
-                            : "border-muted text-muted-foreground"
-                        )}
-                      >
-                        <ReceiptText className="h-3.5 w-3.5 inline mr-1" />{tr("Gasto fijo")}</button>
-                    </div>
-
-                    {/* Nombre */}
-                    <div className="space-y-1">
-                      <Label className="text-[10px] font-bold">{tr("Nombre")}</Label>
-                      <Input
-                        placeholder={currentObligation.tipo === "deuda" ? tr("Ej: Préstamo banco, Cuota moto...") : tr("Ej: Netflix, Arriendo, Luz...")}
-                        value={currentObligation.nombre}
-                        onChange={e => setCurrentObligation(prev => ({ ...prev, nombre: e.target.value }))}
-                        className="h-10 rounded-xl"
-                      />
-                    </div>
-
-                    {/* Monto mensual */}
-                    <div className="space-y-1">
-                      <Label className="text-[10px] font-bold">
-                        {currentObligation.tipo === "deuda" ? tr("Cuota mensual") : tr("Monto mensual")}
-                      </Label>
-                      <MoneyInput
-                        value={currentObligation.monto}
-                        onChange={v => setCurrentObligation(prev => ({ ...prev, monto: v }))}
-                        className="h-11 rounded-xl font-bold"
-                        placeholder="0"
-                      />
-                    </div>
-
-                    {currentObligation.tipo === "deuda" && (
-                      <div className="space-y-1">
-                        <Label className="text-[10px] font-bold">{tr("¿Cuánto debes en total?")}{" "}<span className="font-normal text-muted-foreground">{tr("(opcional)")}</span></Label>
-                        <MoneyInput
-                          value={currentObligation.saldoTotal}
-                          onChange={v => setCurrentObligation(prev => ({ ...prev, saldoTotal: v }))}
-                          className="h-11 rounded-xl font-bold"
-                          placeholder={tr("Saldo pendiente con el banco")}
-                        />
-                      </div>
-                    )}
-
-                    {/* Día de pago */}
-                    <div className="space-y-1">
-                      <Label className="text-[10px] font-bold">{tr("Día de pago (1-31)")}</Label>
-                      <Input
-                        type="number"
-                        min="1"
-                        max="31"
-                        placeholder={tr("Ej: 15")}
-                        value={currentObligation.diasPago}
-                        onChange={e => setCurrentObligation(prev => ({ ...prev, diasPago: e.target.value }))}
-                        className="h-10 rounded-xl w-24"
-                      />
-                    </div>
-
-                    {dueKind && (
-                      <DueQuestion kind={dueKind} yaPago={dueFlags.yaPago} nueva={dueFlags.nueva} onChange={setDueFlags} />
-                    )}
-
-                    {/* Botones de acción */}
-                    <div className="flex items-center gap-2 pt-2">
-                      <Button
-                        onClick={() => { handleSaveObligation() }}
-                        disabled={!currentObligation.nombre || !currentObligation.monto || savingObligation}
-                        className="flex-1 h-10 rounded-xl bg-kiri-emerald text-white font-bold text-xs gap-1"
-                      >
-                        {savingObligation ? "Guardando..." : (
-                          <>
-                            <CheckCircle2 className="h-3.5 w-3.5" />{tr("Guardar y agregar otra")}</>
-                        )}
-                      </Button>
-                    </div>
-
-                    {obligationError && (
-                      <p className="text-[11px] text-red-500 bg-red-50 dark:bg-red-950/30 rounded-lg p-2 text-center">{obligationError}</p>
-                    )}
-
-                    {/* Volver / continuar */}
-                    <div className="flex items-center justify-between pt-1">
-                      <button
-                        onClick={() => setQuiereRegistrar(null)}
-                        className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors py-2"
-                      >
-                        <ChevronLeft className="h-3.5 w-3.5" />{" "}{tr("Volver")}</button>
-                      <button
-                        onClick={continuarDesdeRegistro}
-                        disabled={savingObligation}
-                        className="text-xs font-bold text-kiri-emerald hover:underline py-2 disabled:opacity-50"
-                      >
-                        {obligations.length > 0 || (currentObligation.nombre && currentObligation.monto) ? tr("Continuar →") : tr("Continuar después →")}
-                      </button>
-                    </div>
-                  </>
-                )}
+                <Titulo icono={ReceiptText} color="bg-amber-500/10 text-amber-500" titulo={tr("¿Tienes pagos fijos o deudas?")}
+                  texto={tr("Arriendo, servicios, la tarjeta, un préstamo… Kiri te avisa antes de cada pago y las hojas de tu árbol se mantienen verdes.")} />
+                <div className="space-y-2.5">
+                  <Opcion activa={obligModo === "ahora"} icono={Plus} onClick={() => elegirYSeguir(() => setObligModo("ahora"), 6)}
+                    titulo={tr("Sí, las anoto ahora")} detalle={tr("Una por una, toma un minuto")} />
+                  <Opcion activa={obligModo === "despues"} icono={Clock} onClick={() => elegirYSeguir(() => setObligModo("despues"), 7)}
+                    titulo={tr("Sí, pero las anoto después")} detalle={tr("Desde Obligaciones, cuando quieras")} />
+                  <Opcion activa={obligModo === "no"} icono={Leaf} onClick={() => elegirYSeguir(() => setObligModo("no"), 7)}
+                    titulo={tr("No tengo")} detalle={tr("Libre de deudas y pagos fijos")} />
+                </div>
               </div>
             )}
 
-            {/* ═══ PASO 7: Finalización ═══ */}
-            {step === 7 && (
-              <div className="flex flex-col items-center text-center space-y-6">
-                <div className="h-40 w-40 rounded-full bg-kiri-emerald/5 border-2 border-kiri-emerald/20 flex items-center justify-center relative">
-                  <IconoEmoji e="🌳" className="h-20 w-20" />
-                  <IconoEmoji e="✨" className="absolute -top-1 -right-1 h-7 w-7" />
+            {/* ═══ 6 · Registrar obligaciones ═══ */}
+            {step === 6 && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <Titulo icono={ReceiptText} color="bg-amber-500/10 text-amber-500" titulo={tr("Anota tus pagos")}
+                    texto={obligations.length === 0 ? tr("Empieza por el más grande.") : tr("{0} anotadas. ¿Otra más?", [obligations.length])} />
                 </div>
-
-                <div className="space-y-2">
-                  <h1 className="text-2xl font-black">{tr("¡Listo, Kiri te conoce mejor!")}</h1>
-                  <p className="text-sm text-muted-foreground leading-relaxed">{tr("Con esta información personalizaremos tu experiencia y te ayudaremos a hacer crecer tu jardín financiero.")}</p>
-                </div>
-
-                {Number(saldoHoy) > 0 && (
-                  <div className="w-full bg-kiri-emerald/5 rounded-xl p-3 text-left">
-                    <p className="text-[10px] font-bold text-kiri-emerald uppercase mb-1">{tr("Tu Sueldo Real arranca en")}</p>
-                    <p className="text-lg font-black">{formatAmount(Number(saldoHoy))}</p>
-                  </div>
-                )}
-
                 {obligations.length > 0 && (
-                  <div className="w-full bg-kiri-emerald/5 rounded-xl p-3 text-left">
-                    <p className="text-[10px] font-bold text-kiri-emerald uppercase mb-1">{tr("Registraste:")}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {obligations.filter(o => o.tipo === "deuda").length}{" "}{tr("deuda")}{obligations.filter(o => o.tipo === "deuda").length !== 1 ? "s" : ""}
-                      {" · "}
-                      {obligations.filter(o => o.tipo === "gasto_fijo").length}{" "}{tr("gasto")}{obligations.filter(o => o.tipo === "gasto_fijo").length !== 1 ? "s" : ""}{" "}{tr("fijo")}{obligations.filter(o => o.tipo === "gasto_fijo").length !== 1 ? "s" : ""}
-                    </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {obligations.map(ob => (
+                      <motion.span key={ob.id} initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+                        className="inline-flex items-center gap-1 rounded-full bg-kiri-emerald/10 px-2.5 py-1 text-[11px] font-bold text-kiri-emerald">
+                        <Leaf className="h-3 w-3" />{ob.nombre}<span className="font-semibold text-muted-foreground">· {formatAmount(Number(ob.monto))}</span>
+                      </motion.span>
+                    ))}
                   </div>
                 )}
-
-                <div className="w-full space-y-3 text-left">
-                  <div className="flex items-center gap-3 p-3 rounded-xl bg-kiri-emerald/5">
-                    <div className="h-8 w-8 rounded-lg bg-kiri-emerald/20 flex items-center justify-center text-kiri-emerald shrink-0">
-                      <Sparkles className="h-4 w-4" />
-                    </div>
-                    <span className="text-sm font-bold">{tr("Recomendaciones personalizadas")}</span>
-                  </div>
-                  <div className="flex items-center gap-3 p-3 rounded-xl bg-kiri-emerald/5">
-                    <div className="h-8 w-8 rounded-lg bg-kiri-emerald/20 flex items-center justify-center text-kiri-emerald shrink-0">
-                      <Target className="h-4 w-4" />
-                    </div>
-                    <span className="text-sm font-bold">{tr("Metas adaptadas a ti")}</span>
-                  </div>
-                  <div className="flex items-center gap-3 p-3 rounded-xl bg-kiri-emerald/5">
-                    <div className="h-8 w-8 rounded-lg bg-kiri-emerald/20 flex items-center justify-center text-kiri-emerald shrink-0">
-                      <Brain className="h-4 w-4" />
-                    </div>
-                    <span className="text-sm font-bold">{tr("Consejos inteligentes con IA")}</span>
-                  </div>
+                <Segmentado valor={currentObligation.tipo} onChange={v => setCurrentObligation(o => ({ ...o, tipo: v, nombre: "" }))}
+                  opciones={[{ v: "gasto_fijo", t: tr("Pago fijo"), icono: ReceiptText }, { v: "deuda", t: tr("Deuda"), icono: Landmark }]} />
+                <Atajos items={currentObligation.tipo === "deuda" ? ATAJOS_DEUDA : ATAJOS_FIJO} activo={currentObligation.nombre}
+                  onPick={a => setCurrentObligation(o => ({ ...o, nombre: a.t }))} />
+                <Input placeholder={currentObligation.tipo === "deuda" ? tr("Ej: Préstamo banco, Cuota moto...") : tr("Ej: Netflix, Arriendo, Luz...")}
+                  value={currentObligation.nombre} onChange={e => setCurrentObligation(o => ({ ...o, nombre: e.target.value }))} className="h-11 rounded-xl" />
+                <MontoGrande valor={currentObligation.monto} onChange={v => setCurrentObligation(o => ({ ...o, monto: v }))}
+                  etiqueta={currentObligation.tipo === "deuda" ? tr("Cuota mensual") : tr("Cuánto pagas al mes")} />
+                <div className="space-y-1">
+                  <p className="text-[11px] font-bold text-muted-foreground">{tr("¿Qué día del mes la pagas?")}</p>
+                  <SelectorDia valor={Number(currentObligation.diasPago) || null} onChange={d => setCurrentObligation(o => ({ ...o, diasPago: String(d) }))} />
                 </div>
+                {currentObligation.tipo === "deuda" && (
+                  <MasOpciones titulo={tr("¿Cuánto debes en total?")} resumen={Number(currentObligation.saldoTotal) > 0 ? formatAmount(Number(currentObligation.saldoTotal)) : tr("Opcional")}>
+                    <MoneyInput value={currentObligation.saldoTotal} onChange={v => setCurrentObligation(o => ({ ...o, saldoTotal: v }))}
+                      className="h-11 rounded-xl font-bold" placeholder={tr("Saldo pendiente con el banco")} />
+                  </MasOpciones>
+                )}
+                {dueKind && <DueQuestion kind={dueKind} yaPago={dueFlags.yaPago} nueva={dueFlags.nueva} onChange={setDueFlags} />}
+                <Button onClick={() => { handleSaveObligation() }} disabled={!currentObligation.nombre || !currentObligation.monto || savingObligation}
+                  className="w-full h-11 rounded-2xl bg-kiri-emerald hover:bg-kiri-emerald/90 text-white font-bold text-sm gap-1.5">
+                  {savingObligation ? tr("Guardando…") : <><Plus className="h-4 w-4" />{tr("Anotar y agregar otra")}</>}
+                </Button>
+                {obligationError && <p className="text-[11px] text-red-500 bg-red-500/10 rounded-xl p-2 text-center">{obligationError}</p>}
+              </div>
+            )}
+
+            {/* ═══ 7 · Primera meta de ahorro ═══ */}
+            {step === 7 && (
+              <div className="space-y-5">
+                <Titulo icono={PiggyBank} color="bg-sky-500/10 text-sky-500" titulo={tr("¿Para qué quieres ahorrar?")}
+                  texto={tr("Cada peso que guardes para tu meta riega tu árbol.")} />
+                <div className="space-y-2.5">
+                  <Opcion activa={quiereMeta === true} icono={Droplet} onClick={() => setQuiereMeta(true)} titulo={tr("Tengo una meta")} detalle={tr("Creamos tu primer bolsillo")} />
+                  <Opcion activa={quiereMeta === false} icono={Clock} onClick={() => elegirYSeguir(() => setQuiereMeta(false), 8)} titulo={tr("Todavía no")} detalle={tr("La creas cuando quieras en Ahorro")} />
+                </div>
+                <AnimatePresence>
+                  {quiereMeta === true && (
+                    <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="space-y-3 overflow-hidden">
+                      <Atajos items={ATAJOS_META.map(x => x.atajo)} activo={meta.nombre}
+                        onPick={a => { const x = ATAJOS_META.find(y => y.atajo.t === a.t); if (x) setMeta(m => ({ ...m, nombre: a.t, icono: x.icono, color: x.color })) }} />
+                      <Input placeholder={tr("Ej: Viaje a Cartagena")} value={meta.nombre} onChange={e => setMeta(m => ({ ...m, nombre: e.target.value }))} className="h-11 rounded-xl" />
+                      <MontoGrande valor={meta.monto} onChange={v => setMeta(m => ({ ...m, monto: v }))} etiqueta={tr("Meta (opcional)")}
+                        montos={[500000, 1000000, 2000000, 5000000]} color="text-sky-600 dark:text-sky-400" />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            )}
+
+            {/* ═══ 8 · Final ═══ */}
+            {step === ULTIMO && (
+              <div className="flex flex-col items-center text-center space-y-5 pt-4">
+                <EscenaArbolListo />
+                <div className="space-y-1.5">
+                  <h1 className="text-2xl font-black">{tr("¡Tu árbol echó raíces!")}</h1>
+                  <p className="text-sm text-muted-foreground leading-relaxed">{tr("Kiri ya sabe cómo te llega la plata. Ahora cuídalo: entra cada día, paga a tiempo y ahorra para verlo florecer.")}</p>
+                </div>
+                <div className="grid w-full grid-cols-2 gap-2 text-left">
+                  <Resumen icono={Wallet} titulo={tr("Sueldo Real")} valor={formatAmount(Number(saldoHoy) || 0)} />
+                  <Resumen icono={Coins} titulo={variable ? tr("Te entra al mes") : tr("Sueldo del mes")}
+                    valor={variable && !Number(incomeValue) ? tr("Lo aprende Kiri") : formatAmount(variable ? Number(incomeValue) : distintas ? Number(incomeValue) + Number(incomeValue2) : quincenal ? Number(incomeValue) * 2 : Number(incomeValue))} />
+                  <Resumen icono={ReceiptText} titulo={tr("Pagos anotados")} valor={obligations.length > 0 ? String(obligations.length) : obligModo === "no" ? tr("Ninguno") : tr("Después")} />
+                  <Resumen icono={PiggyBank} titulo={tr("Primera meta")} valor={quiereMeta && meta.nombre ? meta.nombre : tr("Después")} />
+                </div>
+                {errorFinal && <p className="text-[11px] text-red-500 bg-red-500/10 rounded-xl p-2 w-full">{errorFinal}</p>}
               </div>
             )}
           </motion.div>
         </AnimatePresence>
       </div>
 
-      {/* ── Footer ── */}
-      <div className="px-6 py-4 shrink-0 space-y-2">
+      {/* ── Botones de abajo ── */}
+      <div className="sticky bottom-0 shrink-0 space-y-2 bg-gradient-to-t from-background via-background to-background/0 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
         {step === 0 ? (
-          <Button
-            onClick={goNext}
-            className="w-full h-12 rounded-2xl bg-kiri-emerald hover:bg-kiri-emerald/90 text-white font-bold text-sm shadow-lg shadow-kiri-emerald/30"
-          >{tr("Comenzar test")}</Button>
-        ) : step === 7 ? (
-          <Button
-            onClick={handleFinish}
-            disabled={saving}
-            className="w-full h-12 rounded-2xl bg-kiri-emerald hover:bg-kiri-emerald/90 text-white font-bold text-sm shadow-lg shadow-kiri-emerald/30 gap-2"
-          >
-            {saving ? "Guardando..." : tr("Comenzar mi viaje en Kiri")}
+          <Button onClick={() => irA(1)} className="w-full h-12 rounded-2xl bg-kiri-emerald hover:bg-kiri-emerald/90 text-white font-bold text-sm shadow-lg shadow-kiri-emerald/30 gap-2">
+            <Leaf className="h-4 w-4" />{tr("Sembrar mi árbol")}
           </Button>
-        ) : step === 6 && quiereRegistrar === true ? (
-          // No mostrar footer de navegación estándar cuando está en modo registro
-          null
+        ) : step === ULTIMO ? (
+          <Button onClick={handleFinish} disabled={saving} className="w-full h-12 rounded-2xl bg-kiri-emerald hover:bg-kiri-emerald/90 text-white font-bold text-sm shadow-lg shadow-kiri-emerald/30 gap-2">
+            {saving ? tr("Guardando…") : <><Sun className="h-4 w-4" />{tr("Entrar a Kiri")}</>}
+          </Button>
         ) : (
-          <div className="flex items-center justify-between">
-            <button
-              onClick={goPrev}
-              className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />{" "}{tr("Volver")}</button>
-            <Button
-              onClick={goNext}
-              disabled={!canNext()}
-              size="sm"
-              className="rounded-xl bg-kiri-emerald hover:bg-kiri-emerald/90 text-white font-bold text-xs gap-1 px-5 h-10"
-            >{tr("Siguiente")}{" "}<ChevronRight className="h-3.5 w-3.5" />
-            </Button>
+          <div className="flex items-center justify-between gap-3">
+            <button onClick={goPrev} className="flex items-center gap-1 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors">
+              <ChevronLeft className="h-3.5 w-3.5" />{tr("Volver")}
+            </button>
+            {step === 6 ? (
+              <Button onClick={continuarDesdeRegistro} disabled={savingObligation} size="sm" className="rounded-xl bg-kiri-emerald hover:bg-kiri-emerald/90 text-white font-bold text-xs gap-1 px-5 h-10">
+                {obligations.length > 0 || (currentObligation.nombre && currentObligation.monto) ? tr("Listo, seguir") : tr("Saltar")}<ChevronRight className="h-3.5 w-3.5" />
+              </Button>
+            ) : (
+              <Button onClick={goNext} disabled={!canNext()} size="sm" className="rounded-xl bg-kiri-emerald hover:bg-kiri-emerald/90 text-white font-bold text-xs gap-1 px-5 h-10">
+                {tr("Siguiente")}<ChevronRight className="h-3.5 w-3.5" />
+              </Button>
+            )}
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+// ─── Piezas ───────────────────────────────────────────────────────────────────
+
+/** Franja de arriba: el árbol crece de etapa en etapa y le caen gotas al cambiar. */
+function ArbolDelTest({ etapa, numero }: { etapa: number; numero: number }) {
+  const reducir = useReducedMotion()
+  return (
+    <div className="relative mx-4 mt-4 h-32 shrink-0 overflow-hidden rounded-3xl bg-gradient-to-b from-sky-200/70 via-emerald-50 to-emerald-100 dark:from-sky-950/50 dark:via-emerald-950/30 dark:to-emerald-900/40">
+      <motion.span aria-hidden className="absolute right-5 top-3 h-7 w-7 rounded-full bg-amber-200 dark:bg-amber-300/30"
+        animate={reducir ? undefined : { scale: [1, 1.08, 1] }} transition={{ duration: 4, repeat: Infinity }} />
+      <motion.span aria-hidden className="absolute left-6 top-5 h-2.5 w-12 rounded-full bg-white/80 dark:bg-white/10"
+        animate={reducir ? undefined : { x: [0, 14, 0] }} transition={{ duration: 9, repeat: Infinity, ease: "easeInOut" }} />
+      <span aria-hidden className="absolute inset-x-0 bottom-0 h-7 rounded-t-[50%] bg-emerald-300/50 dark:bg-emerald-800/50" />
+      <div className="absolute inset-x-0 bottom-1 flex justify-center">
+        <AnimatePresence mode="popLayout">
+          <motion.img key={etapa} src={ETAPAS[etapa]} alt="" draggable={false}
+            initial={reducir ? false : { scale: 0.6, opacity: 0, y: 10 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 1.1, opacity: 0 }}
+            transition={{ type: "spring", stiffness: 260, damping: 18 }}
+            className="h-24 w-24 object-contain drop-shadow-md" />
+        </AnimatePresence>
+      </div>
+      {/* Gotas al crecer */}
+      {!reducir && (
+        <div key={`gotas-${etapa}`} aria-hidden className="pointer-events-none absolute inset-x-0 top-0 flex justify-center gap-3">
+          {[0, 1, 2].map(i => (
+            <motion.span key={i} initial={{ y: -10, opacity: 0 }} animate={{ y: [-10, 70], opacity: [0, 1, 0] }}
+              transition={{ duration: 0.9, delay: 0.1 + i * 0.12, ease: "easeIn" }} className="text-sky-500">
+              <Droplet className="h-3.5 w-3.5 fill-current" />
+            </motion.span>
+          ))}
+        </div>
+      )}
+      <div className="absolute left-3 top-3 rounded-full bg-white/70 dark:bg-black/30 px-2.5 py-1 text-[10px] font-black text-kiri-forest dark:text-kiri-cream backdrop-blur-sm">
+        {tr("Pregunta {0} de 6", [numero])}
+      </div>
+      <div className="absolute inset-x-3 bottom-2 h-1 overflow-hidden rounded-full bg-white/50 dark:bg-white/10">
+        <motion.div className="h-full rounded-full bg-kiri-emerald" animate={{ width: `${(numero / 6) * 100}%` }} transition={{ type: "spring", stiffness: 120, damping: 20 }} />
+      </div>
+    </div>
+  )
+}
+
+/** Bienvenida: la semilla cae a la tierra y late, esperando que la siembres. */
+function EscenaSemilla() {
+  const reducir = useReducedMotion()
+  return (
+    <div className="relative h-48 w-48">
+      <span aria-hidden className="absolute inset-0 rounded-full bg-gradient-to-b from-sky-200/60 to-emerald-100 dark:from-sky-900/30 dark:to-emerald-900/30" />
+      <motion.span aria-hidden className="absolute right-8 top-7 h-8 w-8 rounded-full bg-amber-200 dark:bg-amber-300/30"
+        animate={reducir ? undefined : { scale: [1, 1.1, 1] }} transition={{ duration: 3.5, repeat: Infinity }} />
+      <span aria-hidden className="absolute inset-x-8 bottom-7 h-9 rounded-t-full bg-gradient-to-b from-amber-800/40 to-amber-900/20 dark:from-amber-700/40" />
+      <div className="absolute inset-x-0 bottom-5 flex justify-center">
+        <motion.img src="/garden/tierra.png" alt="" draggable={false} className="h-24 w-24 object-contain drop-shadow-md"
+          initial={reducir ? false : { y: -70, opacity: 0 }}
+          animate={reducir ? { opacity: 1 } : { y: [ -70, 0, -8, 0 ], opacity: 1, rotate: [0, 0, -6, 0] }}
+          transition={{ duration: 1.4, delay: 0.15, times: [0, 0.45, 0.7, 1] }} />
+      </div>
+    </div>
+  )
+}
+
+/** Final: el árbol con flores y un halo de sol que gira despacio. */
+function EscenaArbolListo() {
+  const reducir = useReducedMotion()
+  return (
+    <div className="relative h-48 w-48">
+      <motion.span aria-hidden className="absolute inset-0 rounded-full bg-[conic-gradient(from_0deg,transparent,rgba(250,204,21,0.25),transparent,rgba(250,204,21,0.25),transparent)]"
+        animate={reducir ? undefined : { rotate: 360 }} transition={{ duration: 18, repeat: Infinity, ease: "linear" }} />
+      <span aria-hidden className="absolute inset-4 rounded-full bg-gradient-to-b from-sky-200/70 to-emerald-100 dark:from-sky-900/40 dark:to-emerald-900/40" />
+      <motion.img src="/garden/arbol_flores.png" alt="" draggable={false} className="absolute inset-x-0 bottom-5 mx-auto h-36 w-36 object-contain drop-shadow-lg"
+        initial={reducir ? false : { scale: 0.3, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 160, damping: 12 }} />
+      {!reducir && [0, 1, 2, 3, 4].map(i => (
+        <motion.span key={i} aria-hidden className="absolute text-amber-400" style={{ left: `${15 + i * 17}%`, top: `${10 + (i % 2) * 14}%` }}
+          initial={{ opacity: 0, scale: 0 }} animate={{ opacity: [0, 1, 0], scale: [0, 1, 0.6], y: [0, -10] }}
+          transition={{ duration: 1.6, delay: 0.5 + i * 0.2, repeat: Infinity, repeatDelay: 1.5 }}>
+          <Sparkles className="h-4 w-4" />
+        </motion.span>
+      ))}
+    </div>
+  )
+}
+
+function Titulo({ icono: Icono, color, titulo, texto }: { icono: LucideIcon; color: string; titulo: string; texto?: string }) {
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-3">
+        <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl", color)}><Icono className="h-5 w-5" /></span>
+        <h2 className="text-lg font-black leading-tight">{titulo}</h2>
+      </div>
+      {texto && <p className="text-xs text-muted-foreground leading-relaxed">{texto}</p>}
+    </div>
+  )
+}
+
+/** Respuesta grande para tocar: se marca con un chulo y un borde verde. */
+function Opcion({ activa, onClick, icono: Icono, titulo, detalle, vertical }: {
+  activa: boolean; onClick: () => void; icono: LucideIcon; titulo: string; detalle?: string; vertical?: boolean
+}) {
+  return (
+    <motion.button type="button" onClick={onClick} whileTap={{ scale: 0.97 }}
+      className={cn("relative w-full rounded-2xl border-2 p-3.5 text-left transition-colors",
+        vertical ? "flex flex-col gap-2" : "flex items-center gap-3",
+        activa ? "border-kiri-emerald bg-kiri-emerald/5" : "border-border hover:border-kiri-emerald/40")}>
+      <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors",
+        activa ? "bg-kiri-emerald text-white" : "bg-muted/60 text-muted-foreground")}><Icono className="h-4 w-4" /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-bold leading-tight">{titulo}</span>
+        {detalle && <span className="block text-[11px] text-muted-foreground leading-snug mt-0.5">{detalle}</span>}
+      </span>
+      <AnimatePresence>
+        {activa && (
+          <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }}
+            className={cn("flex h-5 w-5 items-center justify-center rounded-full bg-kiri-emerald text-white", vertical && "absolute right-3 top-3")}>
+            <Check className="h-3 w-3" />
+          </motion.span>
+        )}
+      </AnimatePresence>
+    </motion.button>
+  )
+}
+
+function Nota({ children }: { children: React.ReactNode }) {
+  return <p className="flex items-start gap-1.5 text-[10px] text-muted-foreground"><Sparkles className="h-3 w-3 shrink-0 text-kiri-emerald mt-px" />{children}</p>
+}
+
+function Resumen({ icono: Icono, titulo, valor }: { icono: LucideIcon; titulo: string; valor: string }) {
+  return (
+    <div className="rounded-2xl bg-kiri-emerald/5 p-3">
+      <Icono className="h-4 w-4 text-kiri-emerald mb-1" />
+      <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{titulo}</p>
+      <p className="text-sm font-black truncate">{valor}</p>
     </div>
   )
 }
