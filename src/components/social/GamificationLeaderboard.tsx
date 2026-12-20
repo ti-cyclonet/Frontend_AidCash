@@ -61,7 +61,7 @@ export function GamificationLeaderboard({ entries }: Props) {
       <CardContent className="p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-bold flex items-center gap-2">
-            <Trophy className="h-4 w-4 text-amber-500" />{tr("Ranking de hábitos")}</h3>
+            <Trophy className="h-4 w-4 text-amber-500" />{tr("Racha entre amigos")}</h3>
           <span className="text-[10px] text-muted-foreground">{tr("por racha")}</span>
         </div>
 

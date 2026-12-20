@@ -6,8 +6,8 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import {
-  Plus, CheckCircle2, Pencil, Trash2,
-  AlertTriangle, Eye, EyeOff, Wallet as WalletIcon, PiggyBank, CircleDollarSign, Users,
+  Plus, CheckCircle2,
+  AlertTriangle, Wallet as WalletIcon, PiggyBank, CircleDollarSign, Users,
   ChevronDown, ChevronUp, ChevronRight, PartyPopper, CreditCard, X, Zap, ShoppingBag, Landmark,
 } from "lucide-react"
 import { IconoEmoji } from "@/components/iconos/IconoKiri"
@@ -41,6 +41,10 @@ import { getObligationIcon, calculateDebtStrategy } from "@/lib/obligation-icons
 import { lineasDeCredito, usoCupoTras } from "@/lib/debt-utils"
 import { TarjetaOpcion } from "@/components/obligaciones/TarjetaOpcion"
 import { AnimatedBalance } from "@/components/ui/animated-balance"
+import { OdometerAmount } from "@/components/ui/odometer-amount"
+import { motion } from "framer-motion"
+import { AnilloDias, BrotePagado, CIELO, CieloArbol, MenuAcciones, climaDe } from "@/components/obligaciones/ObligacionesVivo"
+import { Sprout } from "lucide-react"
 import { CelebrationModal } from "@/components/ui/celebration-modal"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -204,6 +208,25 @@ export default function ObligacionesPage() {
   // "Este periodo" va primero y por defecto: al entrar se ve cuánto toca pagar
   const [statusFilter, setStatusFilter] = useState<FiltroEstado>("periodo")
   const rangoPeriodo = useMemo(() => getPeriodDateRange(incomeFrequency, diasCobro ?? ""), [incomeFrequency, diasCobro])
+  // El cielo del árbol: lo que toca pagar este periodo, entre fijos y deudas
+  const cielo = useMemo(() => {
+    const items = [
+      ...fixedExpenses.filter(fe => esDelPeriodo(fe, rangoPeriodo)).map(fe => ({ tipo: "fixed" as const, item: fe, nombre: fe.nombre,
+        info: getNextPaymentInfo(fe.fechaCorte, fe.pagadoEstePeriodo, fe.frecuencia === "quincenal", fe.pendienteProximoPeriodo) })),
+      ...debts.filter(d => esDelPeriodo(d, rangoPeriodo)).map(d => ({ tipo: "debt" as const, item: d, nombre: d.nombre,
+        info: getNextPaymentInfo(d.diasPago, d.pagadoEstePeriodo, d.frecuenciaPago === "quincenal", d.pendienteProximoPeriodo) })),
+    ]
+    const conPendiente = items.map(x => ({ ...x, falta: pendienteDelPeriodo(x.item, rangoPeriodo) }))
+    const falta = conPendiente.reduce((a, x) => a + x.falta, 0)
+    const pagado = items.reduce((a, x) => a + pagadoDelPeriodo(x.item), 0)
+    const pendientes = conPendiente.filter(x => x.falta > 0)
+    const vencidas = pendientes.filter(x => x.info.status === "vencido").length
+    const proximas = pendientes.filter(x => x.info.status === "proximo").length
+    const urgente = [...pendientes].sort((a, b) => (a.info.status === "vencido" ? -1 : 0) - (b.info.status === "vencido" ? -1 : 0) || a.info.daysUntil - b.info.daysUntil)[0] ?? null
+    return { total: items.length, falta, pagado, vencidas, proximas, urgente,
+      fijosPendientes: pendientes.filter(x => x.tipo === "fixed").length, deudasPendientes: pendientes.filter(x => x.tipo === "debt").length }
+  }, [fixedExpenses, debts, rangoPeriodo])
+
   const pasaFiltro = <T extends Debt | FixedExpense>(item: T) =>
     statusFilter === "todas" ? true
       : statusFilter === "periodo" ? esDelPeriodo(item, rangoPeriodo)
@@ -867,28 +890,24 @@ export default function ObligacionesPage() {
         </Card>
       )}
 
-      {/* ── Pestañas ── */}
-      <div className="grid grid-cols-3 gap-2">
-        {[
-          { key: "gastos_fijos" as Tab, label: tr("Gastos Fijos") },
-          { key: "deudas" as Tab,       label: tr("Deudas") },
-          // Plata que TE deben personas que no usan Kiri (ver MeDebenTab).
-          { key: "me_deben" as Tab,     label: tr("Me deben") },
-        ].map(tab => (
-          <button
-            key={tab.key}
-            onClick={() => setActiveTab(tab.key)}
-            className={cn(
-              "h-10 rounded-xl text-xs font-bold border-2 transition-colors",
-              activeTab === tab.key
-                ? "bg-cyclon-periwinkle text-white border-cyclon-periwinkle"
-                : "border-muted text-muted-foreground hover:border-cyclon-periwinkle/40"
-            )}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      {/* ── El cielo de tu árbol: lo que toca pagar este periodo ── */}
+      {!loading && (
+        <HeroCielo cielo={cielo} formatAmount={formatAmount} rango={getPeriodRangeLabel(incomeFrequency, diasCobro ?? "")}
+          onPagarUrgente={() => {
+            const u = cielo.urgente
+            if (!u) return
+            setActiveTab(u.tipo === "debt" ? "deudas" : "gastos_fijos")
+            if (u.tipo === "debt") openPay(u.item as Debt)
+            else openPayFixed(u.item as FixedExpense)
+          }} />
+      )}
+
+      {/* ── Pestañas (Me deben: plata que TE deben personas que no usan Kiri) ── */}
+      <Segmentado valor={activeTab} onChange={setActiveTab} color="bg-cyclon-periwinkle" opciones={[
+        { v: "gastos_fijos" as Tab, t: tr("Gastos fijos"), d: cielo.fijosPendientes > 0 ? tr("{0} por pagar", [cielo.fijosPendientes]) : tr("Al día") },
+        { v: "deudas" as Tab, t: tr("Deudas"), d: cielo.deudasPendientes > 0 ? tr("{0} por pagar", [cielo.deudasPendientes]) : tr("Al día") },
+        { v: "me_deben" as Tab, t: tr("Me deben"), d: tr("Te devuelven") },
+      ]} />
 
       {/* ════════════════════════════════════════════════════════════
           TAB: GASTOS FIJOS
@@ -910,7 +929,8 @@ export default function ObligacionesPage() {
               <Plus className="h-4 w-4" />{" "}{tr("Agregar gasto fijo (Netflix, arriendo, etc.)")}</button>
           ) : (
             <>
-              {ordenarObligaciones(fixedExpenses.filter(pasaFiltro), periodPriorityIds).map(fe => (
+              {ordenarObligaciones(fixedExpenses.filter(pasaFiltro), periodPriorityIds).map((fe, i) => (
+                <motion.div key={fe.id} layout className="relative has-[[aria-expanded=true]]:z-40" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.05, type: "spring", stiffness: 320, damping: 28 }}>
                 <FixedCard
                   key={fe.id}
                   item={fe}
@@ -936,6 +956,7 @@ export default function ObligacionesPage() {
                     setAutoPayTarget(fe)
                   }}
                 />
+                </motion.div>
               ))}
             </>
           )}
@@ -969,7 +990,8 @@ export default function ObligacionesPage() {
               {(() => {
                 // Calcular estrategia de deuda para resaltar la prioritaria
                 const debtStrategy = calculateDebtStrategy(debts)
-                return ordenarObligaciones(debts.filter(pasaFiltro), periodPriorityIds).map(debt => (
+                return ordenarObligaciones(debts.filter(pasaFiltro), periodPriorityIds).map((debt, i) => (
+                  <motion.div key={debt.id} layout className="relative has-[[aria-expanded=true]]:z-40" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.05, type: "spring", stiffness: 320, damping: 28 }}>
                   <DebtCard
                     key={debt.id}
                     debt={debt}
@@ -992,6 +1014,7 @@ export default function ObligacionesPage() {
                     strategyBadge={debtStrategy?.priorityDebtId === debt.id ? debtStrategy.priorityLabel : null}
                     onActualizarSaldo={() => setSaldoTarget(debt)}
                   />
+                  </motion.div>
                 ))
               })()}
             </>
@@ -1940,7 +1963,8 @@ function DebtCard({ debt, formatAmount, onPay, onUndoPay, onAbonar, onAdelantar,
   const priorityRing = isPeriodPriority && !debt.pagadoEstePeriodo ? "ring-2 ring-amber-400/60 bg-amber-500/5" : ""
 
   return (
-    <Card className={cn("border-none shadow-sm transition-all bg-card", payInfo.cardRing, priorityRing, debt.estado === 'saldada' && "opacity-40")}>
+    <Card className={cn("relative rounded-3xl border-none shadow-sm transition-all bg-card", payInfo.cardRing, priorityRing, debt.estado === 'saldada' && "opacity-40")}>
+      <BrotePagado pagado={!!debt.pagadoEstePeriodo} />
       <CardContent className="p-4 space-y-3">
         {/* Strategy Badge — clickeable para ver explicación */}
         {strategyBadge && !debt.pagadoEstePeriodo && (
@@ -1981,11 +2005,11 @@ function DebtCard({ debt, formatAmount, onPay, onUndoPay, onAbonar, onAdelantar,
         {/* Header */}
         <div className="flex items-start justify-between">
           <div className="flex items-start gap-3 flex-1 min-w-0">
-            {/* Icono automático */}
-            <div className={cn("h-10 w-10 rounded-xl flex items-center justify-center shrink-0", obligIcon.bgColor, obligIcon.color)}>
-              {obligIcon.icon}
-            </div>
-            <div className="flex-1 min-w-0">
+            {/* Icono con el anillo de días que faltan para pagar */}
+            <AnilloDias dias={payInfo.daysUntil} estado={payInfo.status}>
+              <div className={cn("h-full w-full flex items-center justify-center", obligIcon.bgColor, obligIcon.color)}>{obligIcon.icon}</div>
+            </AnilloDias>
+            <div className="flex-1 min-w-0 pt-0.5">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <h3 className="font-bold text-sm leading-tight line-clamp-2 break-words min-w-0">{hidden ? "••••••" : debt.nombre}</h3>
                 {(() => {
@@ -2012,29 +2036,15 @@ function DebtCard({ debt, formatAmount, onPay, onUndoPay, onAbonar, onAdelantar,
                 <p className={cn("text-[10px] font-medium mt-0.5", payInfo.statusColor)}>
                   {payInfo.status === 'pagado' ? tr("Próximo: {0}", [payInfo.nextDate]) : payInfo.nextDate}
                   {" · "}{debt.frecuenciaPago === 'quincenal' ? tr("Quincenal") : tr("Mensual")}
-                  {debt.pagoAutomatico && <span className="ml-1.5 text-amber-500">{tr("Auto")}</span>}
+                  {debt.pagoAutomatico && <span className="ml-1.5 inline-flex items-center gap-0.5 text-amber-500"><Zap className="h-2.5 w-2.5" />{tr("Auto")}</span>}
                 </p>
               )}
             </div>
           </div>
-          <div className="flex gap-1 shrink-0">
-            {debt.frecuenciaPago !== 'quincenal' && (
-            <button onClick={onToggleAutoPay} title={debt.pagoAutomatico ? tr("Pago automático activado: se paga sola al registrar tu sueldo en Billetera") : tr("Pagar sola al registrar tu sueldo en Billetera")}
-              className={cn("h-7 w-7 rounded-lg flex items-center justify-center transition-colors",
-                debt.pagoAutomatico ? "text-amber-500 bg-amber-500/10" : "text-muted-foreground/50 hover:text-amber-500 hover:bg-amber-500/10")}>
-              <Zap className="h-2.5 w-2.5" />
-            </button>
-            )}
-            <button onClick={onToggleHidden} aria-label={hidden ? tr("Mostrar") : tr("Ocultar")} className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground/50 hover:text-foreground hover:bg-muted transition-colors">
-              {hidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-            </button>
-            <button onClick={onEdit} aria-label={tr("Editar")} className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground/50 hover:text-cyclon-lavender hover:bg-cyclon-lavender/10 transition-colors">
-              <Pencil className="h-3.5 w-3.5" />
-            </button>
-            <button onClick={onDelete} aria-label={tr("Eliminar")} className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground/50 hover:text-destructive hover:bg-destructive/10 transition-colors">
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          <MenuAcciones
+            auto={debt.frecuenciaPago !== 'quincenal' ? !!debt.pagoAutomatico : undefined}
+            autoTexto={debt.pagoAutomatico ? tr("Pago automático activado: se paga sola al registrar tu sueldo en Billetera") : tr("Pagar sola al registrar tu sueldo en Billetera")}
+            oculto={hidden} onAuto={onToggleAutoPay} onOcultar={onToggleHidden} onEditar={onEdit} onEliminar={onDelete} />
         </div>
 
         {/* Cuotas atrasadas: periodos ya cerrados que quedaron sin cubrir. Antes
@@ -2128,7 +2138,7 @@ function DebtCard({ debt, formatAmount, onPay, onUndoPay, onAbonar, onAdelantar,
           }
           if (debt.estado === 'activa') {
             return (
-              <Button onClick={onPay} size="sm" className="w-full bg-cyclon-periwinkle/10 text-cyclon-periwinkle hover:bg-cyclon-periwinkle/20 border-none rounded-xl h-9 font-bold text-xs">{tr("Registrar pago de cuota")}</Button>
+              <BotonPagar estado={payInfo.status} onClick={onPay} />
             )
           }
           return null
@@ -2498,15 +2508,16 @@ function FixedCard({ item, tarjetaNombre, formatAmount, onEdit, onDelete, onTogg
   const priorityRing = isPeriodPriority && !item.pagadoEstePeriodo ? "ring-2 ring-amber-400/60 bg-amber-500/5" : ""
 
   return (
-    <Card className={cn("border-none shadow-sm transition-all bg-card", payInfo.cardRing, priorityRing)}>
+    <Card className={cn("relative rounded-3xl border-none shadow-sm transition-all bg-card", payInfo.cardRing, priorityRing)}>
+      <BrotePagado pagado={!!item.pagadoEstePeriodo} />
       <CardContent className="p-4 space-y-3">
         <div className="flex items-start justify-between">
           <div className="flex items-start gap-3 flex-1 min-w-0">
-            {/* Icono automático */}
-            <div className={cn("h-10 w-10 rounded-xl flex items-center justify-center shrink-0", obligIcon.bgColor, obligIcon.color)}>
-              {obligIcon.icon}
-            </div>
-            <div className="flex-1 min-w-0">
+            {/* Icono con el anillo de días que faltan para pagar */}
+            <AnilloDias dias={payInfo.daysUntil} estado={isPartiallyPaid ? "proximo" : payInfo.status}>
+              <div className={cn("h-full w-full flex items-center justify-center", obligIcon.bgColor, obligIcon.color)}>{obligIcon.icon}</div>
+            </AnilloDias>
+            <div className="flex-1 min-w-0 pt-0.5">
               {/* En el celular el nombre quedaba en "Netf…" (competía con la
                   etiqueta y 4 botones): ahora usa hasta 2 líneas y la etiqueta
                   baja si no cabe */}
@@ -2528,36 +2539,20 @@ function FixedCard({ item, tarjetaNombre, formatAmount, onEdit, onDelete, onTogg
                   {payInfo.status === 'pagado' ? tr("Próximo: {0}", [payInfo.nextDate]) : payInfo.nextDate}
                   {" · "}{item.frecuencia === 'quincenal' ? tr("Quincenal") : tr("Mensual")}
                   {item.pagoAutomatico && (
-                    <span className="ml-1.5 text-amber-500">{tr("Auto{0}", [tarjetaNombre ? tr(" con TC") : ""])}</span>
+                    <span className="ml-1.5 inline-flex items-center gap-0.5 text-amber-500"><Zap className="h-2.5 w-2.5" />{tr("Auto{0}", [tarjetaNombre ? tr(" con TC") : ""])}</span>
                   )}
                 </p>
               )}
             </div>
           </div>
-          <div className="flex gap-1 shrink-0">
-            {item.frecuencia !== 'quincenal' && (
-            <button onClick={onToggleAutoPay} title={
-              item.pagoAutomatico
-                ? tarjetaNombre
-                  ? tr("Pago automático con {0}. Toca para cambiarlo.", [tarjetaNombre])
-                  : tr("Pago automático con tu disponible. Toca para cambiarlo.")
-                : tr("Configurar pago automático")
-            }
-              className={cn("h-7 w-7 rounded-lg flex items-center justify-center transition-colors",
-                item.pagoAutomatico ? "text-amber-500 bg-amber-500/10" : "text-muted-foreground/50 hover:text-amber-500 hover:bg-amber-500/10")}>
-              <Zap className="h-2.5 w-2.5" />
-            </button>
-            )}
-            <button onClick={onToggleHidden} aria-label={hidden ? tr("Mostrar") : tr("Ocultar")} className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground/50 hover:text-foreground hover:bg-muted transition-colors">
-              {hidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-            </button>
-            <button onClick={onEdit} aria-label={tr("Editar")} className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground/50 hover:text-cyclon-lavender hover:bg-cyclon-lavender/10 transition-colors">
-              <Pencil className="h-3.5 w-3.5" />
-            </button>
-            <button onClick={onDelete} aria-label={tr("Eliminar")} className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground/50 hover:text-destructive hover:bg-destructive/10 transition-colors">
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          <MenuAcciones
+            auto={item.frecuencia !== 'quincenal' ? !!item.pagoAutomatico : undefined}
+            autoTexto={item.pagoAutomatico
+              ? tarjetaNombre
+                ? tr("Pago automático con {0}. Toca para cambiarlo.", [tarjetaNombre])
+                : tr("Pago automático con tu disponible. Toca para cambiarlo.")
+              : tr("Configurar pago automático")}
+            oculto={hidden} onAuto={onToggleAutoPay} onOcultar={onToggleHidden} onEditar={onEdit} onEliminar={onDelete} />
         </div>
 
         {!hidden ? (
@@ -2598,10 +2593,24 @@ function FixedCard({ item, tarjetaNombre, formatAmount, onEdit, onDelete, onTogg
             <Button onClick={onTogglePaid} size="sm" className="flex-1 bg-cyclon-periwinkle/10 text-cyclon-periwinkle hover:bg-cyclon-periwinkle/20 border-none rounded-xl h-9 font-bold text-xs">{tr("Pagar restante")}</Button>
           </div>
         ) : (
-          <Button onClick={onTogglePaid} size="sm" className="w-full bg-cyclon-periwinkle/10 text-cyclon-periwinkle hover:bg-cyclon-periwinkle/20 border-none rounded-xl h-9 font-bold text-xs">{tr("Registrar pago de cuota")}</Button>
+          <BotonPagar estado={payInfo.status} onClick={onTogglePaid} />
         )}
       </CardContent>
     </Card>
+  )
+}
+
+/** Pagar la cuota: rojo si está vencida, ámbar si vence pronto; al tocarlo se encoge. */
+function BotonPagar({ estado, onClick }: { estado: "pagado" | "proximo" | "pendiente" | "vencido"; onClick: () => void }) {
+  return (
+    <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={onClick}
+      className={cn("w-full h-10 rounded-2xl text-xs font-black flex items-center justify-center gap-1.5 transition-colors",
+        estado === "vencido" ? "bg-red-500 text-white shadow-md shadow-red-500/30 hover:bg-red-600"
+          : estado === "proximo" ? "bg-amber-500 text-white shadow-md shadow-amber-500/30 hover:bg-amber-600"
+            : "bg-cyclon-periwinkle/10 text-cyclon-periwinkle hover:bg-cyclon-periwinkle/20")}>
+      <CheckCircle2 className="h-4 w-4" />
+      {estado === "vencido" ? tr("Pagar ahora") : tr("Registrar pago de cuota")}
+    </motion.button>
   )
 }
 
@@ -2913,6 +2922,73 @@ function FiltrosEstado({ value, onChange }: { value: FiltroEstado; onChange: (f:
         </button>
       ))}
     </div>
+  )
+}
+
+// ─── HeroCielo — el cielo de tu árbol ────────────────────────────────────────
+/**
+ * Igual que en el jardín: con vencidas hay tormenta, con pagos que vencen
+ * pronto se nubla y llueve, y al día sale el sol (con frutos si ya pagaste
+ * todo). Arriba lo que falta este periodo; el botón paga lo más urgente.
+ */
+function HeroCielo({ cielo, formatAmount, rango, onPagarUrgente }: {
+  cielo: { total: number; falta: number; pagado: number; vencidas: number; proximas: number; urgente: { nombre: string; info: { status: string } } | null }
+  formatAmount: (n: number) => string
+  rango: string
+  onPagarUrgente: () => void
+}) {
+  const clima = climaDe(cielo.vencidas, cielo.proximas)
+  const todoPagado = cielo.total > 0 && cielo.falta <= 0
+  const totalPeriodo = cielo.falta + cielo.pagado
+  const pct = totalPeriodo > 0 ? Math.round((cielo.pagado / totalPeriodo) * 100) : 0
+  const mensaje = cielo.total === 0
+    ? tr("Este periodo no te toca pagar nada: cielo despejado.")
+    : todoPagado ? tr("Todo pagado: tu árbol está a pleno sol y dio frutos.")
+      : clima === "tormenta" ? (cielo.vencidas === 1 ? tr("Hay tormenta en tu árbol: 1 pago vencido.") : tr("Hay tormenta en tu árbol: {0} pagos vencidos.", [cielo.vencidas]))
+        : clima === "nublado" ? (cielo.proximas === 1 ? tr("Se nubla tu árbol: 1 pago vence pronto.") : tr("Se nubla tu árbol: {0} pagos vencen pronto.", [cielo.proximas]))
+          : tr("Cielo despejado: vas a tiempo con tus pagos.")
+  return (
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+      className="relative overflow-hidden rounded-[28px] text-white shadow-xl shadow-slate-900/20 transition-[background] duration-700"
+      style={{ background: CIELO[clima] }}>
+      <div aria-hidden className="absolute -top-16 -right-10 h-48 w-48 rounded-full bg-white/10 blur-2xl" />
+      <div className="relative grid grid-cols-[1fr_auto] items-end gap-2 p-5 pb-3">
+        <div className="min-w-0 space-y-1">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-white/70">{todoPagado ? tr("Pagaste este periodo") : tr("Te toca pagar este periodo")}</p>
+          <OdometerAmount value={todoPagado ? cielo.pagado : cielo.falta} formatAmount={formatAmount} className="text-[32px] leading-none font-black" />
+          <p className="text-[11px] text-white/70">{rango}</p>
+        </div>
+        <CieloArbol clima={clima} todoPagado={todoPagado} className="w-36 -mr-2 -mb-1" />
+      </div>
+      <div className="relative px-5 space-y-2">
+        <p className="text-[12.5px] font-semibold leading-snug">{mensaje}</p>
+        {totalPeriodo > 0 && (
+          <div className="space-y-1">
+            <div className="h-2 rounded-full bg-white/20 overflow-hidden">
+              <motion.div className="h-full rounded-full bg-white" initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 0.9, ease: "easeOut" }} />
+            </div>
+            <p className="text-[10.5px] text-white/75">{tr("Pagaste {0} de {1}", [formatAmount(cielo.pagado), formatAmount(totalPeriodo)])}</p>
+          </div>
+        )}
+        <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold", todoPagado ? "bg-emerald-300/30 text-emerald-50" : "bg-amber-300/25 text-amber-100")}>
+          <IconoEmoji e="🪙" className="h-3 w-3" sinColor />{todoPagado ? tr("Ganaste +20 monedas este periodo") : tr("+20 monedas al dejar todo al día")}
+        </span>
+      </div>
+      <div className="relative grid grid-cols-2 gap-2 p-4 pt-3">
+        {cielo.urgente ? (
+          <motion.button type="button" whileTap={{ scale: 0.96 }} onClick={onPagarUrgente}
+            className="h-11 min-w-0 rounded-2xl bg-white text-slate-800 text-[13px] font-black flex items-center justify-center gap-1.5 px-2 shadow-lg">
+            <CheckCircle2 className={cn("h-4 w-4 shrink-0", cielo.urgente.info.status === "vencido" ? "text-red-500" : "text-emerald-600")} />
+            <span className="min-w-0 flex flex-col items-start leading-tight"><span className="text-[10px] font-bold text-slate-500">{cielo.urgente.info.status === "vencido" ? tr("Pagar ya") : tr("Lo más urgente")}</span><span className="max-w-full truncate">{cielo.urgente.nombre}</span></span>
+          </motion.button>
+        ) : (
+          <div className="h-11 rounded-2xl bg-white/15 text-[13px] font-bold flex items-center justify-center gap-1.5"><CheckCircle2 className="h-4 w-4" />{tr("Todo al día")}</div>
+        )}
+        <Link href="/jardin" className="h-11 rounded-2xl bg-white/15 text-white text-[13px] font-bold flex items-center justify-center gap-1.5 hover:bg-white/20">
+          <Sprout className="h-4 w-4" />{tr("Ver mi árbol")}
+        </Link>
+      </div>
+    </motion.div>
   )
 }
 

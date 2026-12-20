@@ -895,7 +895,20 @@ export interface MonedaGanada {
   createdAt: string
 }
 
+/** Racha global: ranking de rachas de toda la comunidad Kiri (backend lib/racha-global.ts) */
+export interface PuestoRacha { puesto: number; nombre: string; iniciales: string; racha: number; mejor: number; esYo: boolean }
+export interface RachaGlobal {
+  top: PuestoRacha[]
+  yo: { puesto: number | null; racha: number; mejor: number }
+  comunidad: { conRacha: number; cuidaronHoy: number; rachaMasLarga: number }
+}
+
 export const gamificationApi = {
+  /** Ranking de rachas de toda la comunidad Kiri */
+  async rachaGlobal() {
+    return api<RachaGlobal>('/gamification/racha-global')
+  },
+
   /** Insignias (máximo 3, en orden) que se muestran en la tarjeta de Social */
   async insigniasTarjeta(ids: string[]) {
     return api<{ tarjeta: string[] }>('/gamification/badges/tarjeta', { method: 'POST', body: { ids } })

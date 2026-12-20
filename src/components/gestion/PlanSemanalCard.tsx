@@ -5,7 +5,8 @@
  * Plan semanal — cuánto gastar cada semana para llegar al próximo cobro
  * ═══════════════════════════════════════════════════════════════════════════════
  *
- * Va en Billetera, debajo de la distribución inteligente. Es un consejo: de lo
+ * Va en Billetera, lo primero después del saldo (y antes de la distribución
+ * inteligente): al entrar plata lo primero es cuánto gastar por semana. De lo
  * que queda tras pagar las obligaciones (y apartar el ahorro sugerido) el
  * servidor arma 2 semanas (quincenal) o 4 (mensual). La semana en curso sale
  * más grande; las pasadas se apagan con su sello "Logrado" (+15 monedas) o

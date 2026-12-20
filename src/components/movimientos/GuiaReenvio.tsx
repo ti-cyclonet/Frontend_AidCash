@@ -240,7 +240,7 @@ export function GuiaReenvio({ direccion, bancos, correoCuenta, gmailPorAprobar, 
             initial={{ opacity: 0, x: dir * 40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: dir * -40 }}
             transition={{ type: "spring", stiffness: 380, damping: 34 }}
             drag="x" dragConstraints={{ left: 0, right: 0 }} dragElastic={0.2} onDragEnd={soltar}
-            className="space-y-3 touch-pan-y">
+            className="space-y-3 touch-pan-y pt-1.5">
             <div className="flex items-center gap-2.5">
               <motion.span initial={{ scale: 0.4, rotate: -30 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 420, damping: 14 }}
                 className="relative h-9 w-9 rounded-2xl bg-kiri-emerald text-white flex items-center justify-center shrink-0">

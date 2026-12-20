@@ -14,6 +14,9 @@ import { SharedObligationsTab } from "@/components/social/SharedObligationsTab"
 import type { Connection } from "@/lib/types"
 import { TutorialSlider, useTutorialFirstTime } from "@/components/tutorial/TutorialSlider"
 import { tr } from "@/lib/i18n"
+import { motion } from "framer-motion"
+import { TuBosque } from "@/components/social/TuBosque"
+import { RachaGlobal } from "@/components/social/RachaGlobal"
 
 // ─── Tabs ─────────────────────────────────────────────────────────────────────
 
@@ -47,6 +50,7 @@ function SocialContent() {
   const searchParams = useSearchParams()
 
   const [acceptedConnections, setAcceptedConnections] = useState<Connection[]>([])
+  const [pendientes, setPendientes] = useState(0)
   const [showInviteModal, setShowInviteModal] = useState(false)
 
   // "Deudas" solo aparece si hay al menos una conexión pareja/familia aceptada
@@ -84,6 +88,7 @@ function SocialContent() {
     const { data } = await connectionsApi.list()
     if (data) {
       setAcceptedConnections(data.accepted as unknown as Connection[])
+      setPendientes(data.pendingReceived?.length ?? 0)
     }
     setConexionesCargadas(true)
   }, [])
@@ -109,18 +114,15 @@ function SocialContent() {
     <div className="space-y-6 pb-8">
 
       {/* ── Header ── */}
-      <header className="flex items-start justify-between">
-        <div>
-          <h1 className="text-3xl font-black text-cyclon-lavender">{tr("Social")}</h1>
-          <p className="text-muted-foreground text-sm font-medium">{tr("Finanzas compartidas con las personas que importan.")}</p>
-        </div>
-        <button
-          // El modal vive en Conexiones: desde otra pestaña antes no abría nada
-          onClick={() => { setActiveTab("connections"); setShowInviteModal(true) }}
-          className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl border-2 border-kiri-emerald/40 text-kiri-emerald text-xs font-bold hover:bg-kiri-emerald/5 transition-colors shrink-0"
-        >
-          <Users className="h-4 w-4" />{" "}{tr("Invitar usuario")}</button>
+      <header>
+        <h1 className="text-3xl font-black text-cyclon-lavender">{tr("Social")}</h1>
+        <p className="text-muted-foreground text-sm font-medium">{tr("Finanzas compartidas con las personas que importan.")}</p>
       </header>
+
+      {/* ── Tu bosque: tus conexiones alrededor de tu árbol ── */}
+      {/* El modal vive en Conexiones: desde otra pestaña antes no abría nada */}
+      <TuBosque conexiones={acceptedConnections} myId={authUser?.id ?? ""} pendientes={pendientes}
+        onInvitar={() => { setActiveTab("connections"); setShowInviteModal(true) }} />
 
       {/* ── Tabs ── */}
       <div className={cn("grid gap-1.5 bg-muted/50 p-1.5 rounded-2xl", TABS.length === 4 ? "grid-cols-4" : "grid-cols-3")}>
@@ -129,11 +131,12 @@ function SocialContent() {
           const showBadge = tab.id === "connections" && unreadCount > 0
 
           return (
-            <button
+            <motion.button
               key={tab.id}
+              whileTap={{ scale: 0.95 }}
               onClick={() => setActiveTab(tab.id)}
               className={cn(
-                "relative flex items-center justify-center rounded-xl font-semibold transition-all",
+                "relative z-10 flex items-center justify-center rounded-xl font-semibold transition-colors",
                 TABS.length === 4
                   // 4 pestañas (aparece "Deudas") no caben en una fila horizontal
                   // en pantallas chicas — ícono arriba, texto abajo, como un tab
@@ -144,10 +147,11 @@ function SocialContent() {
                   // apiladas hasta sm, en fila desde ahí
                   : "flex-col gap-0.5 h-14 px-1 text-[11px] sm:flex-row sm:gap-1.5 sm:h-10 sm:px-3 sm:text-sm",
                 isActive
-                  ? "bg-card shadow-sm text-cyclon-lavender"
+                  ? "text-cyclon-lavender"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
+              {isActive && <motion.span layoutId="social-tab" className="absolute inset-0 -z-10 rounded-xl bg-card shadow-sm" transition={{ type: "spring", stiffness: 420, damping: 32 }} />}
               <tab.icon className="h-4 w-4 shrink-0" strokeWidth={isActive ? 2.5 : 2} />
               <span className="truncate max-w-full">{tab.label}</span>
               {showBadge && (
@@ -155,15 +159,19 @@ function SocialContent() {
                   {unreadCount > 9 ? "9+" : unreadCount}
                 </span>
               )}
-            </button>
+            </motion.button>
           )
         })}
       </div>
 
       {/* ── Contenido del tab ── */}
-      <div>
+      <motion.div key={activeTab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
         {activeTab === "connections" && (
+          <div className="space-y-6">
+          {/* Racha global: toda la comunidad Kiri (la de amigos sigue más abajo) */}
+          <RachaGlobal />
           <ConnectionsTab myId={myId} showInviteModal={showInviteModal} onCloseInviteModal={() => setShowInviteModal(false)} />
+          </div>
         )}
         {activeTab === "pockets" && (
           <SharedPocketsTab myId={myId} acceptedConnections={acceptedConnections} focoId={activeTab === tabParam ? focoId : null} />
@@ -174,7 +182,7 @@ function SocialContent() {
         {activeTab === "debts" && (
           <SharedObligationsTab myId={myId} acceptedConnections={acceptedConnections} focoId={activeTab === tabParam ? focoId : null} />
         )}
-      </div>
+      </motion.div>
     </div>
     </>
   )

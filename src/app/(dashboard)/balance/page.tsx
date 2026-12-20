@@ -6,7 +6,7 @@ import { Progress } from "@/components/ui/progress"
 import { Button } from "@/components/ui/button"
 import {
   BookOpen, History, TrendingUp, TrendingDown, Trash2, Calendar, PiggyBank,
-  ArrowUpRight, ArrowDownRight, Trophy, BarChart3, Target, ShieldCheck,
+  Trophy, BarChart3, Target, ShieldCheck,
   Percent,
 } from "lucide-react"
 import {
@@ -22,13 +22,15 @@ import { reportsApi, userApi, type BalanceReport, type Timeframe, type WalletSta
 import { TutorialSlider, useTutorialFirstTime } from "@/components/tutorial/TutorialSlider"
 import Link from "next/link"
 import { tr, localeFecha } from "@/lib/i18n"
-import { IconoEmoji } from "@/components/iconos/IconoKiri"
+import { motion } from "framer-motion"
+import { Segmentado } from "@/components/formularios/Campos"
+import { HeroBalance } from "@/components/balance/BalanceVivo"
 
-const TIMEFRAMES: { value: Timeframe; label: string }[] = [
-  { value: "week",  label: tr("Semana") },
-  { value: "month", label: tr("Mes")    },
-  { value: "year",  label: tr("Año")    },
-  { value: "all",   label: tr("Todo")   },
+const TIMEFRAMES: { value: Timeframe; label: string; en: string }[] = [
+  { value: "week",  label: tr("Semana"), en: tr("esta semana") },
+  { value: "month", label: tr("Mes"),    en: tr("este mes") },
+  { value: "year",  label: tr("Año"),    en: tr("este año") },
+  { value: "all",   label: tr("Todo"),   en: tr("desde que usas Kiri") },
 ]
 
 export default function BalancePage() {
@@ -142,7 +144,7 @@ export default function BalancePage() {
           <div className="min-w-0">
             <h1 className="text-2xl font-bold flex items-center gap-2">
               <BookOpen className="h-6 w-6" />{" "}{tr("Balance")}</h1>
-            <p className="text-muted-foreground text-sm">{tr("Todo lo que pasa con tu plata, en un solo lugar.")}</p>
+            <p className="text-muted-foreground text-sm">{tr("Lo que entra es sol para tu árbol; lo que sale, hojas.")}</p>
           </div>
           {/* Historial es su propio módulo (/balance/historial), no una ventana. */}
           <Link href="/balance/historial" className="shrink-0">
@@ -152,14 +154,8 @@ export default function BalancePage() {
         </div>
         <div className="flex flex-col items-center gap-2">
           {/* Filtro de tiempo */}
-          <div className="flex bg-muted/30 rounded-xl p-1">
-            {TIMEFRAMES.map(tf => (
-              <button key={tf.value} onClick={() => setTimeframe(tf.value)} className={cn(
-                "px-4 py-2 rounded-lg text-xs font-bold transition-colors",
-                timeframe === tf.value ? "bg-kiri-emerald text-white shadow-sm" : "text-muted-foreground hover:text-foreground"
-              )}>{tf.label}</button>
-            ))}
-          </div>
+          <Segmentado className="w-full max-w-md" valor={timeframe} onChange={setTimeframe} color="bg-kiri-emerald"
+            opciones={TIMEFRAMES.map(tf => ({ v: tf.value, t: tf.label }))} />
           {/* El plan recortó el rango (KIRI FREE ve 3 meses; PLUS 24) */}
           {report?.historialLimitado && (
             <Link href="/mi-plan#planes" className="text-[11px] text-center text-muted-foreground bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-1.5 hover:bg-amber-500/15">{tr("Tu plan muestra los últimos {0} meses.", [report.historialLimitado.meses])}{report.historialLimitado.mejora && <strong className="text-amber-700 dark:text-amber-400">{" "}{tr("Con {0} ves más →", [report.historialLimitado.mejora.plan])}</strong>}
@@ -204,14 +200,18 @@ export default function BalancePage() {
       ) : (
         <>
 
-          {/* ═══ 6 TARJETAS KPI (animadas) ═══ */}
+          {/* ═══ LO QUE TE QUEDÓ: el árbol, entró y salió ═══ */}
+          <HeroBalance ingresos={s?.totalIngreso ?? 0} egresos={s?.totalEgreso ?? 0} saldo={balanceNeto}
+            etiqueta={TIMEFRAMES.find(t => t.value === timeframe)?.en ?? ""} formatAmount={formatAmount} />
+
+          {/* ═══ TARJETAS KPI (animadas) ═══ */}
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-            <KpiCard label={tr("Balance neto actual")} value={balanceNeto} color="text-emerald-500" formatAmount={formatAmount} icon={<BarChart3 className="h-3.5 w-3.5" />} />
             <KpiCard label={tr("Total recibido")} value={ingresosTotales} color="text-emerald-500" formatAmount={formatAmount} icon={<TrendingUp className="h-3.5 w-3.5" />} sub={tr("Desde que usas Kiri")} />
             <KpiCard label={tr("Total gastado")} value={egresosTotales} color="text-red-500" formatAmount={formatAmount} icon={<TrendingDown className="h-3.5 w-3.5" />} sub={tr("Desde que usas Kiri")} />
             <KpiCard label={tr("Ahorro del período")} value={ahorroDelPeriodo} color="text-cyclon-lavender" formatAmount={formatAmount} icon={<PiggyBank className="h-3.5 w-3.5" />} />
             <KpiCard label={tr("Interés pagado")} value={interesPagado} color="text-amber-500" formatAmount={formatAmount} icon={<Percent className="h-3.5 w-3.5" />} />
             <KpiCard label={tr("Interés evitado")} value={interesEvitado} color="text-violet-500" formatAmount={formatAmount} icon={<ShieldCheck className="h-3.5 w-3.5" />} sub={tr("Por tus abonos extra")} />
+            <KpiCard label={tr("Promedio diario")} value={stats.promedio} color="text-sky-500" formatAmount={formatAmount} icon={<Trophy className="h-3.5 w-3.5" />} />
           </div>
 
           {/* ═══ GRÁFICA DE EVOLUCIÓN ═══ */}
@@ -306,22 +306,15 @@ export default function BalancePage() {
             </Card>
           </div>
 
-          {/* ═══ MINI STATS ═══ */}
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-            <MiniStat icon={<Trophy className="h-4 w-4 text-emerald-500" />} label={tr("Promedio diario")} value={formatAmount(stats.promedio)} />
-            {/* Son los totales del periodo elegido (antes decían "Mayor ingreso /
-                egreso" y salía un "mayor ingreso" más alto que el total recibido) */}
-            <MiniStat icon={<ArrowUpRight className="h-4 w-4 text-emerald-500" />} label={tr("Ingresos del periodo")} value={`+${formatAmount(stats.mayorAumento)}`} color="text-emerald-500" />
-            <MiniStat icon={<ArrowDownRight className="h-4 w-4 text-red-500" />} label={tr("Egresos del periodo")} value={formatAmount(stats.mayorDisminucion)} color="text-red-500" />
-            {stats.meta > 0 && (
-              <MiniStat icon={<Target className="h-4 w-4 text-cyclon-lavender" />} label={tr("Meta de ahorro")} value={formatAmount(stats.meta)} extra={
-                <div className="flex items-center gap-1.5 mt-1">
-                  <Progress value={stats.metaPct} className="h-1.5 flex-1" indicatorClassName="bg-cyclon-lavender" />
-                  <span className="text-[9px] font-bold text-cyclon-lavender">{stats.metaPct}%</span>
-                </div>
-              } />
-            )}
-          </div>
+          {/* ═══ META DE AHORRO ═══ */}
+          {stats.meta > 0 && (
+            <MiniStat icon={<Target className="h-4 w-4 text-cyclon-lavender" />} label={tr("Meta de ahorro")} value={formatAmount(stats.meta)} extra={
+              <div className="flex items-center gap-1.5 mt-1">
+                <Progress value={stats.metaPct} className="h-1.5 flex-1" indicatorClassName="bg-cyclon-lavender" />
+                <span className="text-[9px] font-bold text-cyclon-lavender">{stats.metaPct}%</span>
+              </div>
+            } />
+          )}
 
           {/* ═══ RESUMEN DE DEUDAS + COMPARACIÓN ═══ */}
           {s && (
@@ -408,38 +401,6 @@ export default function BalancePage() {
             </div>
           )}
 
-          {/* ═══ BANNER MOTIVACIONAL ═══ */}
-          {s && (
-            <Card className="border-none bg-gradient-to-r from-emerald-50 to-green-50 dark:from-emerald-950/20 dark:to-green-950/10 rounded-2xl">
-              <CardContent className="p-4 flex items-center gap-4">
-                <IconoEmoji e="🌱" className="h-8 w-8" />
-                <div className="flex-1 min-w-0">
-                  <p className="font-bold text-sm text-emerald-700 dark:text-emerald-300">{tr("Resumen del mes")}</p>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
-                    {balanceNeto > 0
-                      ? tr("Tu saldo neto aumentó. Has ahorrado {0} este periodo. ¡Vas por buen camino!", [formatAmount(ahorroDelPeriodo)])
-                      : tr("Registra un ingreso para comenzar a construir tu balance positivo.")}
-                  </p>
-                </div>
-                {/* Mini stats del resumen */}
-                <div className="hidden lg:flex items-center gap-4 shrink-0">
-                  <div className="text-center">
-                    <p className="text-xs font-black text-emerald-500">+{formatAmount(ingresosTotales)}</p>
-                    <p className="text-[8px] text-muted-foreground">{tr("Ingresos")}</p>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-xs font-black text-red-500">-{formatAmount(egresosTotales)}</p>
-                    <p className="text-[8px] text-muted-foreground">{tr("Egresos")}</p>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-xs font-black text-cyclon-lavender">{formatAmount(ahorroDelPeriodo)}</p>
-                    <p className="text-[8px] text-muted-foreground">{tr("Ahorrado")}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
         </>
       )}
     </div>
@@ -455,7 +416,8 @@ function KpiCard({ label, value, color, formatAmount, icon, sub }: {
 }) {
   const animated = useCountUp(value)
   return (
-    <Card className="border-none bg-card shadow-sm rounded-2xl">
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} whileTap={{ scale: 0.98 }}>
+    <Card className="border-none bg-card shadow-sm rounded-2xl h-full">
       <CardContent className="p-4 space-y-1">
         <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
           <span className={color}>{icon}</span> {label}
@@ -464,6 +426,7 @@ function KpiCard({ label, value, color, formatAmount, icon, sub }: {
         {sub && <p className="text-[9px] text-muted-foreground">{sub}</p>}
       </CardContent>
     </Card>
+    </motion.div>
   )
 }
 
