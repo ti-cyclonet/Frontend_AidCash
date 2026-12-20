@@ -1,15 +1,14 @@
 "use client"
 
 /**
- * Cómo se reparte tu plata (la distribución inteligente de Billetera) y el
- * momento justo después de registrar un ingreso: primero cuánto puedes gastar
+ * El momento justo después de registrar un ingreso en Billetera: primero cuánto puedes gastar
  * esta semana y luego, debajo, cómo quedó repartido. Al entrar plata el árbol
  * recibe sol (motas doradas que suben del suelo), igual que en el jardín.
  */
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
-import { AlertTriangle, CalendarRange, CreditCard, Lock, PiggyBank, ShoppingBag, Sprout, Sun } from "lucide-react"
+import { CalendarRange, CreditCard, Lock, PiggyBank, ShoppingBag, Sprout } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { OdometerAmount } from "@/components/ui/odometer-amount"
 import { planSemanalApi, type PlanSemanal } from "@/lib/api-client"
@@ -18,7 +17,6 @@ import { tr, localeFecha } from "@/lib/i18n"
 
 type Fmt = (n: number) => string
 export interface Reparto { ahorro: number; obligaciones: number; libre: number; endeudamiento: number }
-export interface AvisoReparto { tono: "bien" | "ajustado" | "mal" | "info"; titulo: string; texto: string }
 
 const PARTES = [
   { k: "obligaciones" as const, t: tr("Obligaciones"), d: tr("Lo que te toca pagar"), icono: Lock, color: "#F59E0B", suave: "bg-amber-500/15 text-amber-600 dark:text-amber-400" },
@@ -41,73 +39,6 @@ function BarraReparto({ valores, total, activo, onActivo, retraso = 0 }: { valor
         )
       })}
     </div>
-  )
-}
-
-// ─── Tarjeta de Billetera: así se reparte tu plata ────────────────────────────
-export function RepartoPlata({ saldo, valores, pcts, aviso, formatAmount }: {
-  saldo: number
-  valores: Reparto
-  pcts: Reparto
-  aviso: AvisoReparto
-  formatAmount: Fmt
-}) {
-  const [activo, setActivo] = useState<string | null>(null)
-  const total = valores.ahorro + valores.obligaciones + valores.libre
-  const vacio = saldo <= 0
-  const AvisoIcono = aviso.tono === "bien" ? Sprout : aviso.tono === "info" ? Sun : AlertTriangle
-  return (
-    <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="rounded-3xl bg-card shadow-sm p-5 space-y-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="font-black text-[15px]">{tr("Así se reparte tu plata")}</h2>
-          <p className="text-[11px] text-muted-foreground">{vacio ? tr("Registra tu ingreso y Kiri lo reparte solo.") : tr("De {0} que tienes hoy. Toca una parte para verla.", [formatAmount(saldo)])}</p>
-        </div>
-      </div>
-
-      {vacio ? (
-        <div className="flex h-4 w-full gap-1 rounded-full bg-muted/60 p-0.5">
-          {[38, 22, 40].map((w, i) => (
-            <motion.span key={i} className="h-full rounded-full bg-muted-foreground/15" style={{ width: `${w}%` }}
-              animate={{ opacity: [0.4, 0.9, 0.4] }} transition={{ duration: 1.6, delay: i * 0.2, repeat: Infinity }} />
-          ))}
-        </div>
-      ) : (
-        <BarraReparto valores={valores} total={total} activo={activo} onActivo={setActivo} />
-      )}
-
-      <div className="space-y-1.5">
-        {PARTES.map((p, i) => (
-          <motion.button key={p.k} type="button" onClick={() => setActivo(activo === p.k ? null : p.k)}
-            initial={{ opacity: 0, x: -8 }} animate={{ opacity: activo && activo !== p.k ? 0.5 : 1, x: 0 }} transition={{ delay: 0.05 * i }}
-            className={cn("w-full flex items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors", activo === p.k ? "bg-muted/70" : "hover:bg-muted/40")}>
-            <span className={cn("h-9 w-9 shrink-0 rounded-xl flex items-center justify-center", p.suave)}><p.icono className="h-4 w-4" /></span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[13px] font-bold leading-tight">{p.t}</span>
-              <span className="block text-[10.5px] text-muted-foreground leading-tight">
-                {p.k === "libre" && valores.endeudamiento > 0 && !vacio
-                  ? tr("De eso, hasta {0} en cuotas", [formatAmount(valores.endeudamiento)])
-                  : p.d}
-              </span>
-            </span>
-            <span className="text-right shrink-0">
-              <span className="block text-[14px] font-black tabular-nums">{vacio ? "—" : formatAmount(valores[p.k])}</span>
-              {!vacio && <span className="block text-[10px] font-bold tabular-nums" style={{ color: p.color }}>{pcts[p.k]}%</span>}
-            </span>
-          </motion.button>
-        ))}
-      </div>
-
-      <div className={cn("flex items-start gap-2.5 rounded-2xl px-3 py-2.5",
-        aviso.tono === "mal" ? "bg-red-500/10" : aviso.tono === "ajustado" ? "bg-amber-500/10" : aviso.tono === "info" ? "bg-sky-500/10" : "bg-emerald-500/10")}>
-        <AvisoIcono className={cn("h-4 w-4 mt-0.5 shrink-0",
-          aviso.tono === "mal" ? "text-red-500" : aviso.tono === "ajustado" ? "text-amber-500" : aviso.tono === "info" ? "text-sky-500" : "text-emerald-500")} />
-        <div className="min-w-0">
-          <p className="text-[12px] font-bold leading-snug">{aviso.titulo}</p>
-          <p className="text-[11px] text-muted-foreground leading-snug mt-0.5">{aviso.texto}</p>
-        </div>
-      </div>
-    </motion.section>
   )
 }
 

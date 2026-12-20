@@ -30,7 +30,29 @@ import { diasDeQuincenas, ingresoDeQuincena, quincenasDistintas } from "@/lib/in
 import { calcularDistribucionReal } from "@/lib/distribucion-billetera"
 import { tr } from "@/lib/i18n"
 import { toast } from "@/hooks/use-toast"
-import { RepartoPlata, ResultadoIngreso, type AvisoReparto, type Reparto } from "./RepartoPlata"
+import { ResultadoIngreso, type Reparto } from "./RepartoPlata"
+import { IconoEmoji } from "@/components/iconos/IconoKiri"
+
+// ─── Animated Amount ──────────────────────────────────────────────────────────
+
+function AnimatedAmount({ value, formatAmount, className }: { value: number; formatAmount: (n: number) => string; className?: string }) {
+  const prevRef = useRef(value)
+  const [flash, setFlash] = useState<"up" | "down" | null>(null)
+  useEffect(() => {
+    if (value !== prevRef.current) {
+      setFlash(value > prevRef.current ? "up" : "down")
+      prevRef.current = value
+      const timer = setTimeout(() => setFlash(null), 800)
+      return () => clearTimeout(timer)
+    }
+  }, [value])
+  return (
+    <span className={cn("transition-all duration-500 inline-block",
+      flash === "up" && "animate-pulse text-emerald-400 drop-shadow-[0_0_8px_rgba(16,185,129,0.6)]",
+      flash === "down" && "animate-pulse text-red-400 drop-shadow-[0_0_8px_rgba(239,68,68,0.6)]",
+      className)}>{formatAmount(value)}</span>
+  )
+}
 
 // ─── Balance Aura (delta flotante) ─────────────────────────────────────────────
 // Envuelve el número real (OdometerAmount, sin tocarlo) y reacciona a cambios
@@ -108,6 +130,27 @@ function BalanceAura({ total, formatAmount, children }: {
  * el total mensual y se divide entre las 2 quincenas. Mostrar `cuotaPeriodo/2`
  * subestimaba a la mitad lo que realmente se cobra en una deuda quincenal.
  */
+// ─── Pocket config ────────────────────────────────────────────────────────────
+
+const POCKETS = [
+  { key: "ahorro" as const, allocKey: "savingsPct" as const, title: tr("Ahorro"), emoji: "💚",
+    bg: "bg-gradient-to-br from-green-50 to-emerald-50 dark:from-green-950/30 dark:to-emerald-950/20",
+    ringStroke: "stroke-emerald-400", ringBg: "stroke-emerald-100 dark:stroke-emerald-900/40",
+    badgeBg: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300", illustration: "🐷" },
+  { key: "obligaciones" as const, allocKey: "obligationsPct" as const, title: tr("Obligaciones"), emoji: "🔒",
+    bg: "bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/30 dark:to-orange-950/20",
+    ringStroke: "stroke-amber-400", ringBg: "stroke-amber-100 dark:stroke-amber-900/40",
+    badgeBg: "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300", illustration: "📋" },
+  { key: "libre" as const, allocKey: "dailyFreePct" as const, title: tr("Gasto libre"), emoji: "😎",
+    bg: "bg-gradient-to-br from-blue-50 to-cyan-50 dark:from-blue-950/30 dark:to-cyan-950/20",
+    ringStroke: "stroke-blue-400", ringBg: "stroke-blue-100 dark:stroke-blue-900/40",
+    badgeBg: "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300", illustration: "🎮" },
+  { key: "endeudamiento" as const, allocKey: "debtCapacityPct" as const, title: tr("Capacidad de endeudamiento"), emoji: "💪",
+    bg: "bg-gradient-to-br from-purple-50 to-violet-50 dark:from-purple-950/30 dark:to-violet-950/20",
+    ringStroke: "stroke-purple-400", ringBg: "stroke-purple-100 dark:stroke-purple-900/40",
+    badgeBg: "bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300", illustration: "💳" },
+] as const
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function BilleteraTab() {
@@ -326,22 +369,6 @@ export function BilleteraTab() {
     endeudamiento: Math.round(realAllocation.debtCapPct),
   }
 
-  const aviso: AvisoReparto = realAllocation.isOverloaded
-    ? { tono: "mal", titulo: tr("Tus obligaciones superan tu saldo disponible"), texto: tr("Tienes {0} en obligaciones pero solo {1} disponibles. Considera usar la estrategia Bola de Nieve o renegociar tus deudas.", [formatAmount(displayObligationsTotal), formatAmount(total)]) }
-    : realAllocation.isTight
-      ? { tono: "ajustado", titulo: tr("Tu presupuesto está ajustado"), texto: tr("El {0}% de tu saldo va a obligaciones. Intenta reducir gastos fijos o generar un ingreso extra para tener más margen.", [Math.round(realAllocation.obligationsPct)]) }
-      : total <= 0 && displayObligationsTotal > 0
-        ? { tono: "info", titulo: tr("Registra tu ingreso para distribuir tu presupuesto"), texto: tr("Tienes {0} en obligaciones pendientes. Registra tu ingreso para ver cómo se distribuye tu dinero.", [formatAmount(displayObligationsTotal)]) }
-        : {
-          tono: "bien",
-          titulo: total > 0 && displayObligationsTotal === 0 ? tr("¡Todas tus obligaciones están al día!") : tr("¡Tu presupuesto está equilibrado!"),
-          texto: total > 0 && realAllocation.savingsAmount <= 0 && ahorradoPeriodo > 0
-            ? tr("Ya apartaste {0} para tu ahorro este periodo. Te quedan {1} para gastos libres.", [formatAmount(ahorradoPeriodo), formatAmount(pocketValues.libre)])
-            : total > 0 && realAllocation.savingsAmount > 0
-              ? tr("Puedes destinar {0} al ahorro ({1}%) y {2} a gastos libres este periodo.", [formatAmount(Math.round(realAllocation.savingsAmount)), Math.round(realAllocation.savingsPct), formatAmount(pocketValues.libre)])
-              : tr("Estás distribuyendo tu dinero de forma inteligente."),
-        }
-
   return (
     <div className="space-y-5">
       {/* ═══ SUELDO REAL (centro, grande) ═══ */}
@@ -397,8 +424,60 @@ export function BilleteraTab() {
       {/* ═══ PLAN SEMANAL: lo primero, cuánto gastar cada semana hasta el próximo cobro ═══ */}
       <PlanSemanalCard listo={!cargandoFinanzas} obligaciones={displayObligationsTotal} saldo={total} formatAmount={formatAmount} />
 
-      {/* ═══ DISTRIBUCIÓN INTELIGENTE: así se reparte tu plata ═══ */}
-      <RepartoPlata saldo={total} valores={pocketValues} pcts={pocketPcts} aviso={aviso} formatAmount={formatAmount} />
+      {/* ═══ DISTRIBUCIÓN INTELIGENTE (como siempre: 4 bolsillos y el análisis) ═══ */}
+      <div className="flex items-center justify-between">
+        <h2 className="text-base font-bold flex items-center gap-2">{tr("Gestión inteligente")}</h2>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        {POCKETS.map(pocket => <PocketCard key={pocket.key} pocket={pocket} amount={pocketValues[pocket.key]} pct={pocketPcts[pocket.key]} formatAmount={formatAmount} />)}
+      </div>
+
+      {/* ── Análisis inteligente del presupuesto ── */}
+      <Card className={cn("border-none rounded-2xl",
+        realAllocation.isOverloaded ? "bg-red-50 dark:bg-red-950/20"
+          : realAllocation.isTight ? "bg-amber-50 dark:bg-amber-950/20"
+          : total <= 0 && displayObligationsTotal > 0 ? "bg-amber-50 dark:bg-amber-950/20"
+          : "bg-emerald-50 dark:bg-emerald-950/20"
+      )}>
+        <CardContent className="p-4 space-y-2">
+          <div className="flex items-start gap-3">
+            <IconoEmoji e={realAllocation.isOverloaded ? "🚨" : realAllocation.isTight ? "⚠️" : total <= 0 && displayObligationsTotal > 0 ? "💡" : "🌱"} className="h-6 w-6 mt-0.5" />
+            <div className="flex-1">
+              <p className={cn("font-bold text-sm",
+                realAllocation.isOverloaded ? "text-red-700 dark:text-red-300"
+                  : realAllocation.isTight ? "text-amber-700 dark:text-amber-300"
+                  : "text-emerald-700 dark:text-emerald-300"
+              )}>
+                {realAllocation.isOverloaded
+                  ? tr("Tus obligaciones superan tu saldo disponible")
+                  : realAllocation.isTight
+                    ? tr("Tu presupuesto está ajustado")
+                    : total <= 0 && displayObligationsTotal > 0
+                      ? tr("Registra tu ingreso para distribuir tu presupuesto")
+                      : total > 0 && displayObligationsTotal === 0
+                        ? tr("¡Todas tus obligaciones están al día!")
+                        : tr("¡Tu presupuesto está equilibrado!")
+                }
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                {realAllocation.isOverloaded
+                  ? tr("Tienes {0} en obligaciones pero solo {1} disponibles. Considera usar la estrategia Bola de Nieve o renegociar tus deudas.", [formatAmount(displayObligationsTotal), formatAmount(total)])
+                  : realAllocation.isTight
+                    ? tr("El {0}% de tu saldo va a obligaciones. Intenta reducir gastos fijos o generar un ingreso extra para tener más margen.", [Math.round(realAllocation.obligationsPct)])
+                    : total <= 0 && displayObligationsTotal > 0
+                      ? tr("Tienes {0} en obligaciones pendientes. Registra tu ingreso para ver cómo se distribuye tu dinero.", [formatAmount(displayObligationsTotal)])
+                      : total > 0 && realAllocation.savingsAmount <= 0 && ahorradoPeriodo > 0
+                        ? tr("Ya apartaste {0} para tu ahorro este periodo. Te quedan {1} para gastos libres.", [formatAmount(ahorradoPeriodo), formatAmount(pocketValues.libre)])
+                      : total > 0 && realAllocation.savingsAmount > 0
+                        ? tr("Puedes destinar {0} al ahorro ({1}%) y {2} a gastos libres este periodo.", [formatAmount(Math.round(realAllocation.savingsAmount)), Math.round(realAllocation.savingsPct), formatAmount(pocketValues.libre)]) /* el mismo "Gasto libre" de la tarjeta de arriba (antes solo la parte libre: $251.985 vs $945.020 en la misma pantalla) */
+                        : tr("Estás distribuyendo tu dinero de forma inteligente.")
+                }
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
 
       {/* ═══ PRÓXIMO PERIODO: una línea; al tocarla, la lista de lo que toca pagar y si alcanza ═══ */}
       <ProximoPeriodo formatAmount={formatAmount} />
@@ -589,3 +668,27 @@ export function BilleteraTab() {
   )
 }
 
+// ─── Subcomponents ────────────────────────────────────────────────────────────
+
+function PocketCard({ pocket, amount, pct, formatAmount }: { pocket: typeof POCKETS[number]; amount: number; pct: number; formatAmount: (n: number) => string }) {
+  const radius = 22; const circ = 2 * Math.PI * radius; const offset = circ - (pct / 100) * circ
+  return (
+    <Card className={cn("border-none rounded-2xl overflow-hidden shadow-sm", pocket.bg)}>
+      <CardContent className="p-3.5 space-y-1.5 relative min-h-[130px]">
+        <div className="absolute top-2 right-2 opacity-70 pointer-events-none"><IconoEmoji e={pocket.illustration} className="h-5 w-5" /></div>
+        <h3 className="font-bold text-xs flex items-center gap-1">{pocket.title} <IconoEmoji e={pocket.emoji} className="h-3.5 w-3.5" /></h3>
+        <AnimatedAmount value={amount} formatAmount={formatAmount} className="text-lg font-black block" />
+        <div className="flex items-center justify-between">
+          <span className={cn("text-[9px] font-bold px-1.5 py-0.5 rounded-full", pocket.badgeBg)}>{pct}%</span>
+          <div className="relative h-10 w-10">
+            <svg className="h-full w-full -rotate-90" viewBox="0 0 52 52">
+              <circle cx="26" cy="26" r={radius} fill="none" strokeWidth="4" className={pocket.ringBg} />
+              <circle cx="26" cy="26" r={radius} fill="none" strokeWidth="4" className={pocket.ringStroke} strokeDasharray={circ} strokeDashoffset={offset} strokeLinecap="round" />
+            </svg>
+            <div className="absolute inset-0 flex items-center justify-center"><span className="text-[8px] font-black">{pct}%</span></div>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
