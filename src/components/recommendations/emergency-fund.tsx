@@ -56,6 +56,9 @@ export function EmergencyFundSection({ totalGastosFijos, fondoActual, aporteMens
   const sinMeta = totalGastosFijos === 0
   const valorTablon = analysis.metaMinima / TABLONES
   const faltaMinima = Math.max(0, analysis.metaMinima - fondoActual)
+  // Lo que lleva del tablón que viene (0 a 1): con 6 % ya se ve el avance
+  const parcial = !completa && valorTablon > 0 ? Math.max(0, Math.min(1, fondoActual / valorTablon - tablones)) : 0
+  const faltaTablon = Math.max(0, Math.round(valorTablon * (tablones + 1) - fondoActual))
 
   const openModal = (type: 'aporte' | 'retiro') => {
     setModalType(type)
@@ -82,7 +85,9 @@ export function EmergencyFundSection({ totalGastosFijos, fondoActual, aporteMens
     : completa
       ? tr("Tu cerca está completa: las hormigas ya no llegan a tu árbol.")
       : tablones === 0
-        ? tr("Tu árbol está sin cerca. Cada {0} que guardes aquí es un tablón.", [formatAmount(Math.round(valorTablon))])
+        ? fondoActual > 0
+          ? tr("Ya vas armando tu primer tablón: te faltan {0} para ponerlo. Cada tablón es {1}.", [formatAmount(faltaTablon), formatAmount(Math.round(valorTablon))])
+          : tr("Tu árbol está sin cerca. Cada {0} que guardes aquí es un tablón.", [formatAmount(Math.round(valorTablon))])
         : tr("Llevas {0} de {1} tablones. Te faltan {2} para cerrarla.", [tablones, TABLONES, formatAmount(faltaMinima)])
 
   const aporteSugerido = valorTablon > 0 ? [Math.round(valorTablon / 2), Math.round(valorTablon), Math.round(valorTablon * 2)].filter(v => v > 0) : undefined
@@ -100,15 +105,17 @@ export function EmergencyFundSection({ totalGastosFijos, fondoActual, aporteMens
           <p className="text-[12px] text-white/80 leading-snug">{mensaje}</p>
         </div>
 
-        <EscenaCerca tablones={tablones} martillando={martillando} className="relative -mt-1 px-3" />
+        <EscenaCerca tablones={tablones} parcial={parcial} martillando={martillando} className="relative -mt-1 px-3" />
 
         {/* Tablones: 10 rayitas que se llenan */}
         {!sinMeta && (
           <div className="relative px-5 pb-3 space-y-1.5">
             <div className="flex gap-1">
               {Array.from({ length: TABLONES }, (_, i) => (
-                <motion.span key={i} initial={false} animate={{ opacity: i < tablones ? 1 : 0.25 }}
-                  className={cn("h-1.5 flex-1 rounded-full", i < tablones ? (completa ? "bg-amber-300" : "bg-white") : "bg-white")} />
+                <span key={i} className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-white/25">
+                  <motion.span initial={false} animate={{ width: `${(i < tablones ? 1 : i === tablones ? parcial : 0) * 100}%` }} transition={{ duration: 0.8, ease: "easeOut" }}
+                    className={cn("absolute inset-y-0 left-0 rounded-full", completa ? "bg-amber-300" : "bg-white")} />
+                </span>
               ))}
             </div>
             <div className="flex justify-between text-[10.5px] text-white/75">

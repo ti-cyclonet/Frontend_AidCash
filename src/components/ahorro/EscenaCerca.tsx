@@ -3,10 +3,11 @@
 /**
  * El fondo de emergencia es la cerca que protege tu árbol (igual que en el
  * jardín: se arma con el % del fondo frente a la meta de 3 meses de gastos
- * fijos y, completa, las hormigas ya no llegan al árbol). 10 tablones: cada 10 %
- * es uno. Al aportar cae un tablón nuevo y el martillo lo clava.
+ * fijos). 10 tablones: cada 10 % es uno. El siguiente tablón se va llenando de
+ * abajo hacia arriba con lo que llevas (así 6 % ya se ve). Al aportar cae un
+ * tablón nuevo y el martillo lo clava.
  */
-import { useMemo } from "react"
+import { useId, useMemo } from "react"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { cn } from "@/lib/utils"
 
@@ -25,7 +26,21 @@ function Tablon({ x, y, i, puesto, completa }: { x: number; y: number; i: number
   )
 }
 
-export function EscenaCerca({ tablones, martillando, className }: { tablones: number; martillando?: boolean; className?: string }) {
+/** El tablón que viene: contorno punteado y relleno de abajo hacia arriba según lo que llevas (0 a 1) */
+function TablonEnCamino({ x, y, parcial }: { x: number; y: number; parcial: number }) {
+  const id = useId().replace(/:/g, "")
+  const d = `M${x} ${y} v-17 l4 -5 l4 5 v17 z`
+  const alto = 22 * parcial
+  return (
+    <g>
+      <defs><clipPath id={`${id}t`}><rect x={x - 1} y={y - alto} width="10" height={alto} /></clipPath></defs>
+      <path d={d} fill="#F4F1EA" opacity=".85" clipPath={`url(#${id}t)`} />
+      <path d={d} fill="none" stroke="rgba(255,255,255,.7)" strokeWidth=".8" strokeDasharray="2 2" />
+    </g>
+  )
+}
+
+export function EscenaCerca({ tablones, parcial = 0, martillando, className }: { tablones: number; parcial?: number; martillando?: boolean; className?: string }) {
   const reducir = useReducedMotion()
   const completa = tablones >= TABLONES
   // Tablones en un arco delante del árbol
@@ -58,18 +73,6 @@ export function EscenaCerca({ tablones, martillando, className }: { tablones: nu
           animate={{ opacity: [0.15, 0.6, 0.15] }} transition={{ duration: 2.4, repeat: Infinity }} />
       )}
 
-      {/* hormiga: si la cerca tiene huecos, llega al árbol; si está completa, se devuelve */}
-      {!reducir && (
-        <motion.g animate={{ x: completa ? [0, -12, 0] : [0, -70, 0] }}
-          transition={{ duration: completa ? 2.2 : 6, repeat: Infinity, ease: "easeInOut", repeatDelay: 1 }}>
-          <g transform="translate(170 108)">
-            <circle cx="0" cy="0" r="1.6" fill="#3B2A20" />
-            <circle cx="3" cy="0" r="1.2" fill="#3B2A20" />
-            <circle cx="5.4" cy="-.4" r="1.4" fill="#3B2A20" />
-          </g>
-        </motion.g>
-      )}
-
       {/* travesaños: solo donde ya hay tablones */}
       {puestos > 1 && (
         <>
@@ -81,7 +84,9 @@ export function EscenaCerca({ tablones, martillando, className }: { tablones: nu
       )}
 
       {/* tablones */}
-      {pos.map((p, i) => <Tablon key={`${i}-${i < puestos}`} x={p.x} y={p.y} i={i} puesto={i < puestos} completa={completa} />)}
+      {pos.map((p, i) => i === puestos && parcial > 0.01
+        ? <TablonEnCamino key={`${i}-parcial`} x={p.x} y={p.y} parcial={Math.min(1, parcial)} />
+        : <Tablon key={`${i}-${i < puestos}`} x={p.x} y={p.y} i={i} puesto={i < puestos} completa={completa} />)}
 
       {/* martillo que clava el último tablón al aportar */}
       <AnimatePresence>

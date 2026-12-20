@@ -4793,4 +4793,5 @@ export const EN: Record<string, string> = {
   "Se gana al saldar una deuda o cada 4 semanas del plan, o se compra": "Earned by paying off a debt or every 4 plan weeks, or bought",
   "Se gana al subir de nivel, llega cada mes con KIRI PLUS o se compra": "Earned by leveling up, arrives monthly with KIRI PLUS, or bought",
   "Llega cada mes con KIRI PRO o se compra con monedas": "Arrives monthly with KIRI PRO, or bought with coins",
+  "Ya vas armando tu primer tablón: te faltan {0} para ponerlo. Cada tablón es {1}.": "You're building your first plank: {0} more to put it up. Each plank is {1}.",
 }
