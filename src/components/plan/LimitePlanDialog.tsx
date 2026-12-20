@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useRouter, usePathname } from "next/navigation"
 import { motion } from "framer-motion"
-import { Sparkles, Crown, Lock, Check, Bot, TrendingUp, History, Users, HeartHandshake, ScanLine } from "lucide-react"
+import { Sparkles, Crown, Lock, Check, Bot, TrendingUp, History, Users, Mail, ScanLine, Infinity as SinLimite } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -27,8 +27,9 @@ const BENEFICIOS = {
     { i: Sparkles, t: tr("Kiri Coach te escribe cada semana, un cofre raro cada mes y 1 capullo que salva tu racha") },
   ],
   PRO: [
-    { i: HeartHandshake, t: tr("Presupuesto del hogar en pareja (basta con que uno lo tenga)") },
+    { i: Mail, t: tr("Tus compras se anotan solas con las alertas del banco") },
     { i: Bot, t: tr("Kiri Coach: 500 mensajes, 300 dictados y 100 escaneos al mes") },
+    { i: SinLimite, t: tr("Categorías, bolsillos y conexiones sin límite") },
     { i: ScanLine, t: tr("Escáner que separa tus recibos por productos") },
     { i: History, t: tr("Todo tu historial, sin límite") },
     { i: Sparkles, t: tr("Un cofre legendario cada mes y 2 capullos por semana para tu racha") },

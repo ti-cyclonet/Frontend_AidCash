@@ -409,9 +409,9 @@ export default function MiPlanPage() {
                   )}
                   <div>
                     <p className="font-bold flex items-center gap-1.5">{(p.isHighlighted || esPro) && <Crown className="h-4 w-4 text-amber-500" />}{nombre}</p>
-                    {/* Cada plan con su promesa: para empezar, para ti, para los dos */}
+                    {/* Cada plan con su promesa: para empezar, para ti, todo Kiri (PRO es para una persona, no para la pareja) */}
                     <p className={cn("text-[11px] font-extrabold uppercase tracking-wider", esPro ? "text-amber-600" : tierDe(nombre) === "PLUS" ? "text-kiri-emerald" : "text-muted-foreground")}>
-                      {esPro ? tr("Para los dos · la plata del hogar") : tierDe(nombre) === "PLUS" ? tr("Para ti · planea tu futuro") : tr("Para empezar · organiza tu quincena")}
+                      {esPro ? tr("Todo Kiri · tus compras se anotan solas") : tierDe(nombre) === "PLUS" ? tr("Para ti · planea tu futuro") : tr("Para empezar · organiza tu quincena")}
                     </p>
                     <p className="text-2xl font-black mt-1">
                       {p.price > 0
