@@ -169,7 +169,7 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
       return arbol.trunkPoint(a, u, out)
     },
   })
-  habitantes.poner(op.habitantes ?? ["chanchito"])
+  habitantes.poner(op.habitantes ?? [])
   await pausa()
   const lluvia = crearLluvia(scene)
   const paisaje = crearPaisaje(scene)

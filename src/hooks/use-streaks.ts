@@ -185,6 +185,17 @@ export const BADGES: BadgeDefinition[] = [
     getCondicion: () => tr("10 amigos invitados que usen Kiri (2 con plan)"),
     minStreak: 0,
   },
+  // ── Logros con la plata (las entrega el backend: lib/insignias.ts) ──
+  { id: 'primer_sueldo', nombre: tr("Primer sueldo"), getDescripcion: () => tr("Registraste tu primer sueldo en la billetera."), getCondicion: () => tr("Registrar un sueldo"), minStreak: 0 },
+  { id: 'todo_al_dia', nombre: tr("Todo al día"), getDescripcion: () => tr("Pagaste todas tus obligaciones del periodo."), getCondicion: () => tr("Quedar al día con todas las obligaciones de un periodo"), minStreak: 0 },
+  { id: 'deuda_saldada', nombre: tr("Deuda saldada"), getDescripcion: () => tr("Terminaste de pagar una deuda."), getCondicion: () => tr("Saldar una deuda por completo"), minStreak: 0 },
+  { id: 'cerca_completa', nombre: tr("Cerca completa"), getDescripcion: () => tr("Tu fondo de emergencia llegó al 100 %: los gastos hormiga ya no alcanzan tu árbol."), getCondicion: () => tr("Completar el fondo de emergencia"), minStreak: 0 },
+  { id: 'plan_4_semanas', nombre: tr("Un mes en plan"), getDescripcion: () => tr("Lograste 4 semanas seguidas de tu plan semanal."), getCondicion: () => tr("4 semanas del plan logradas seguidas"), minStreak: 0 },
+  { id: 'primera_meta', nombre: tr("Meta cumplida"), getDescripcion: () => tr("Llenaste un bolsillo de ahorro hasta su meta."), getCondicion: () => tr("Cumplir la meta de un bolsillo"), minStreak: 0 },
+  { id: 'buen_vecino', nombre: tr("Buen vecino"), getDescripcion: () => tr("Regaste el árbol de tus amigos 7 días."), getCondicion: () => tr("Regar a un amigo en 7 días distintos"), minStreak: 0 },
+  { id: 'arbol_grande', nombre: tr("Árbol grande"), getDescripcion: () => tr("Tu árbol llegó al nivel 5."), getCondicion: () => tr("Llevar el árbol al nivel 5"), minStreak: 0 },
+  { id: 'primer_regalo', nombre: tr("Detallista"), getDescripcion: () => tr("Le regalaste un cofre a un amigo."), getCondicion: () => tr("Regalar un cofre"), minStreak: 0 },
+  { id: 'semana_sin_hormigas', nombre: tr("Semana sin hormigas"), getDescripcion: () => tr("Lograste una semana del plan sin pasarte en gastos hormiga."), getCondicion: () => tr("Semana del plan lograda con gastos hormiga bajo el 15 % de lo planeado"), minStreak: 0 },
 ]
 
 // ─── Hook ─────────────────────────────────────────────────────────────────────

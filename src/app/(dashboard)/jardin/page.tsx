@@ -394,7 +394,7 @@ export default function JardinPage() {
   }
 
   // ── Habitantes de la isla: muestran tus finanzas reales sin leer números ──
-  const habitantes = tienda.estado?.equipado.habitantes ?? ["chanchito"]
+  const habitantes = tienda.estado?.equipado.habitantes ?? []
   // Ahorro del mes contra una meta del 10 % del ingreso (mínimo $50.000)
   const ahorroMes = useMemo(() => {
     const mes = new Date().toISOString().slice(0, 7)
@@ -473,6 +473,13 @@ export default function JardinPage() {
   // (Semilla) por un instante y se veía un parpadeo semilla→árbol real en cada
   // refresh. dataReady evita mostrar el árbol hasta tener el nivel real.
   const dataReady = !streakLoading && !financeLoading
+  // Insignia "Cerca completa": el fondo de emergencia llegó al 100 % (el servidor la da una sola vez)
+  const cercaPedida = useRef(false)
+  useEffect(() => {
+    if (fondoPct < 100 || cercaPedida.current || !dataReady) return
+    cercaPedida.current = true
+    gamificationApi.unlockBadge("cerca_completa").catch(() => {})
+  }, [fondoPct, dataReady])
   // Un capullo salvó la racha hoy: se abre en el árbol una sola vez (por día)
   const [capulloAbierto, setCapulloAbierto] = useState(0)
   useEffect(() => {

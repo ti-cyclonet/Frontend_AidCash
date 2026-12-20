@@ -871,7 +871,7 @@ export interface EstadoTienda {
   /** Artículo del día con descuento (el servidor cobra este precio) */
   oferta: { tipo: TipoCosmetico; clave: string; precio: number; precioNormal: number; fecha: string } | null
   /** Bono de bienvenida por pasarse a un plan pago (una sola vez por plan); regaloRecibido > 0 si se abonó en esta consulta */
-  plan: { tier: string; bono: number; regaloRecibido: number; bonoPlan: Record<string, number> }
+  plan: { tier: string; bono: number; regaloRecibido: number; bonoPlan: Record<string, number>; regaloPlan?: Record<string, string> }
   catalogo: Record<TipoCosmetico, ArticuloTienda[]>
   /** `de`: nombre de quien lo regaló (cofres regalados por un amigo de Social) */
   cofres: { id: string; tipo: 'comun' | 'raro' | 'legendario'; origen: string; de: string | null }[]
