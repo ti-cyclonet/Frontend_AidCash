@@ -36,7 +36,7 @@ import { debeGrabar, puedeGrabar, iniciarGrabacion, type Grabacion } from "@/lib
 import { AnimatePresence, motion } from "framer-motion"
 import { EscenaVoz, MascotaKiri, Celebracion, ReciboAnimado, FotoEscaneando, FrasesCiclo, EJEMPLOS_DICTADO } from "@/components/coach/VozYEscaner"
 import { OdometerAmount } from "@/components/ui/odometer-amount"
-import { BotonCoach, KiriPensando, AvatarKiri } from "@/components/coach/CoachVivo"
+import { BotonCoach, KiriPensando, AvatarKiri, FONDO_MASCOTA } from "@/components/coach/CoachVivo"
 
 /** "Te quedan 7 mensajes este mes" (nada si es ilimitado o aún no se sabe). */
 function CuotaIA({ uso, que }: { uso?: UsoIA | null; que: string }) {
@@ -80,19 +80,21 @@ const nuevoId = () => Math.random().toString(36).slice(2, 10)
 
 // ─── Texto con **negritas** y listas ──────────────────────────────────────────
 function TextoCoach({ texto, vivo }: { texto: string; vivo?: boolean }) {
-  const negritas = (linea: string) => linea.split(/(\*\*[^*]+\*\*)/g).map((p, i) =>
-    p.startsWith("**") && p.endsWith("**") ? <strong key={i}>{p.slice(2, -2)}</strong> : <span key={i}>{p}</span>)
+  const negritas = (linea: string) => linea.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((p, i) =>
+    p.startsWith("**") && p.endsWith("**") ? <strong key={i}>{p.slice(2, -2)}</strong>
+      : p.length > 1 && p.startsWith("`") && p.endsWith("`") ? <code key={i} className="rounded bg-kiri-emerald/10 px-1 py-0.5 text-[12px] font-semibold text-kiri-emerald">{p.slice(1, -1)}</code>
+      : <span key={i}>{p}</span>)
   const lineas = texto.split("\n")
   const entra = (i: number) => vivo ? { initial: { opacity: 0, y: 6, filter: "blur(3px)" }, animate: { opacity: 1, y: 0, filter: "blur(0px)" }, transition: { delay: Math.min(i, 12) * 0.07, duration: 0.3 } } : {}
   return (
-    <div className="space-y-1">
+    <div className="space-y-1 min-w-0 break-words [overflow-wrap:anywhere]">
       {lineas.map((l, i) => {
         const t = l.trim()
         if (!t) return <div key={i} className="h-1" />
         const bullet = t.match(/^[-•*]\s+(.*)/)
         const num = t.match(/^(\d+)[.)]\s+(.*)/)
-        if (bullet) return <motion.div key={i} {...entra(i)} className="flex gap-1.5"><span className="text-kiri-emerald">•</span><span>{negritas(bullet[1])}</span></motion.div>
-        if (num) return <motion.div key={i} {...entra(i)} className="flex gap-1.5"><span className="font-bold text-kiri-emerald">{num[1]}.</span><span>{negritas(num[2])}</span></motion.div>
+        if (bullet) return <motion.div key={i} {...entra(i)} className="flex gap-1.5"><span className="text-kiri-emerald shrink-0">•</span><span className="min-w-0">{negritas(bullet[1])}</span></motion.div>
+        if (num) return <motion.div key={i} {...entra(i)} className="flex gap-1.5"><span className="font-bold text-kiri-emerald shrink-0">{num[1]}.</span><span className="min-w-0">{negritas(num[2])}</span></motion.div>
         return <motion.p key={i} {...entra(i)}>{negritas(t)}</motion.p>
       })}
     </div>
@@ -737,7 +739,7 @@ export function CoachFab() {
               <div className="space-y-3">
                 {/* Kiri cuenta lo que entendió, como en un globo de diálogo */}
                 <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="flex items-end gap-2">
-                  <div className="shrink-0 rounded-full bg-kiri-mint/30"><MascotaKiri estado={voiceAcciones.length ? "feliz" : "piensa"} className="h-14 w-14" /></div>
+                  <div className="shrink-0 rounded-full" style={{ background: FONDO_MASCOTA }}><MascotaKiri estado={voiceAcciones.length ? "feliz" : "piensa"} className="h-14 w-14" /></div>
                   <div className="relative min-w-0 flex-1 rounded-2xl rounded-bl-md bg-kiri-emerald/10 p-3">
                     {voiceResumen && <p className="text-xs leading-relaxed text-foreground/90">{voiceResumen}</p>}
                     {transcript && <p className="mt-1.5 text-[11px] italic text-muted-foreground">&ldquo;{transcript}&rdquo;</p>}
@@ -889,7 +891,7 @@ export function CoachFab() {
                 )}
                 {scanState === "error" && (
                   <div className="flex flex-col items-center gap-3 py-2 text-center">
-                    <motion.div animate={{ rotate: [0, -8, 8, -4, 0] }} transition={{ duration: 0.6 }} className="rounded-full bg-muted/50 p-2"><MascotaKiri estado="piensa" className="h-20 w-20" /></motion.div>
+                    <motion.div animate={{ rotate: [0, -8, 8, -4, 0] }} transition={{ duration: 0.6 }} className="rounded-full p-2" style={{ background: FONDO_MASCOTA }}><MascotaKiri estado="piensa" className="h-20 w-20" /></motion.div>
                     <p className="text-sm font-bold">{scanError}</p>
                     <Button onClick={resetScan} className="h-11 gap-1.5 rounded-2xl bg-kiri-emerald px-6 font-bold text-white hover:bg-kiri-sage"><Camera className="h-4 w-4" />{tr("Intentar con otra foto")}</Button>
                   </div>
@@ -952,8 +954,8 @@ export function CoachFab() {
           transition={{ type: "spring", stiffness: 380, damping: 32 }} style={{ transformOrigin: "bottom right" }}
           className="fixed z-[60] bg-card border border-border shadow-2xl shadow-black/10 flex flex-col overflow-hidden inset-x-0 top-0 bottom-0 sm:inset-auto sm:bottom-4 sm:right-4 sm:top-4 sm:w-[400px] sm:rounded-2xl lg:bottom-8 lg:right-8 lg:top-auto lg:w-[420px] lg:h-[640px] lg:rounded-3xl">
           <div className="flex items-center gap-3 px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] sm:pt-3 border-b border-border bg-kiri-emerald/5">
-            <div className="relative h-11 w-11 shrink-0 rounded-2xl flex items-end justify-center overflow-hidden ring-1 ring-kiri-emerald/30"
-              style={{ background: "radial-gradient(circle at 50% 30%, #F1FBF4 0%, #D8F3DC 60%, #B7E4C7 100%)" }}>
+            <div className="relative h-11 w-11 shrink-0 rounded-2xl flex items-end justify-center overflow-hidden ring-1 ring-kiri-emerald/40"
+              style={{ background: FONDO_MASCOTA }}>
               <MascotaKiri estado={loading ? "piensa" : chatEscuchando ? "escucha" : contento ? "feliz" : "quieto"} nivel={chatEscuchando ? 0.6 : 0} className="h-14 w-14 -mb-1.5 drop-shadow-none" />
             </div>
             <div className="flex-1 min-w-0">
@@ -972,12 +974,12 @@ export function CoachFab() {
             <button onClick={() => setIsOpen(false)} className="h-8 w-8 rounded-lg bg-muted/50 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted" aria-label={tr("Cerrar")}><X className="h-4 w-4" /></button>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
+          <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-4 space-y-3">
             {messages.length === 0 && (
               <div className="flex flex-col items-center justify-center min-h-full gap-4 text-center px-4">
                 <div className="relative">
-                  <motion.span aria-hidden className="absolute inset-0 rounded-full bg-kiri-mint/40" animate={{ scale: [1, 1.25, 1], opacity: [0.6, 0.2, 0.6] }} transition={{ duration: 3, repeat: Infinity }} />
-                  <div className="relative h-24 w-24 rounded-full bg-kiri-mint/30 flex items-end justify-center overflow-hidden">
+                  <motion.span aria-hidden className="absolute inset-0 rounded-full bg-kiri-emerald/30" animate={{ scale: [1, 1.25, 1], opacity: [0.6, 0.2, 0.6] }} transition={{ duration: 3, repeat: Infinity }} />
+                  <div className="relative h-24 w-24 rounded-full flex items-end justify-center overflow-hidden shadow-lg shadow-kiri-emerald/30" style={{ background: FONDO_MASCOTA }}>
                     <MascotaKiri estado="feliz" className="h-28 w-28 -mb-2" />
                   </div>
                 </div>
@@ -1007,8 +1009,8 @@ export function CoachFab() {
                 transition={{ type: "spring", stiffness: 420, damping: 30 }}
                 className={cn("flex items-end gap-2", msg.role === "user" ? "justify-end" : "justify-start")}>
                 {msg.role === "assistant" && (messages[k + 1]?.role !== "assistant" ? <AvatarKiri estado={msg.error ? "piensa" : "quieto"} /> : <span className="w-7 shrink-0" />)}
-                <div className={cn("max-w-[84%] space-y-2", msg.role === "user" && "max-w-[80%]")}>
-                  <div className={cn("px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed",
+                <div className={cn("min-w-0 max-w-[84%] space-y-2", msg.role === "user" && "max-w-[80%]")}>
+                  <div className={cn("px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed break-words [overflow-wrap:anywhere]",
                     msg.role === "user" ? "bg-gradient-to-br from-kiri-sage to-kiri-emerald text-white rounded-br-md shadow-sm shadow-kiri-emerald/20" : msg.error ? "bg-amber-500/10 text-amber-900 dark:text-amber-200 rounded-bl-md" : "bg-muted rounded-bl-md")}>
                     {msg.role === "assistant" ? <TextoCoach texto={msg.texto} vivo={vivos.has(msg.id)} /> : msg.texto}
                   </div>
