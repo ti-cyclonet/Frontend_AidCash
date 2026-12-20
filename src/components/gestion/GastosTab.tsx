@@ -233,6 +233,13 @@ export function GastosTab() {
         </Seccion>
       )}
 
+      {/* Simulador de escenarios (antes en Obligaciones): va encima de la lista de gastos */}
+      {allocation && (
+        <Seccion>
+          <DebtSimulator debtCapacity={Math.max(0, allocation.debtCapacityAmount)} incomeFrequency={incomeFrequency} />
+        </Seccion>
+      )}
+
       {/* Tus gastos del periodo: corregir qué es hormiga */}
       <Seccion>
         <Card className="border-none bg-card shadow-sm rounded-3xl">
@@ -292,13 +299,6 @@ export function GastosTab() {
           </CardContent>
         </Card>
       </Seccion>
-
-      {/* Simulador de escenarios (antes en Obligaciones) */}
-      {allocation && (
-        <Seccion>
-          <DebtSimulator debtCapacity={Math.max(0, allocation.debtCapacityAmount)} incomeFrequency={incomeFrequency} />
-        </Seccion>
-      )}
 
       {/* Consejo */}
       {mayor && (

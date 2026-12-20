@@ -32,6 +32,10 @@ import { tr } from "@/lib/i18n"
 const DebtSimulator = dynamic(() => import("@/components/recommendations/debt-simulator").then(m => m.DebtSimulator), { ssr: false })
 const SavingsSimulator = dynamic(() => import("@/components/recommendations/savings-simulator").then(m => m.SavingsSimulator), { ssr: false })
 import { unirFrases, esIOS, esAndroid } from "@/lib/dictado-voz"
+import { debeGrabar, puedeGrabar, iniciarGrabacion, type Grabacion } from "@/lib/grabadora-voz"
+import { motion } from "framer-motion"
+import { EscenaVoz, MascotaKiri, Celebracion, ReciboAnimado, FotoEscaneando, FrasesCiclo, EJEMPLOS_DICTADO } from "@/components/coach/VozYEscaner"
+import { OdometerAmount } from "@/components/ui/odometer-amount"
 
 /** "Te quedan 7 mensajes este mes" (nada si es ilimitado o aún no se sabe). */
 function CuotaIA({ uso, que }: { uso?: UsoIA | null; que: string }) {
@@ -107,18 +111,6 @@ function KiriLogo({ className, ojos = "#2D6A4F" }: { className?: string; ojos?: 
   )
 }
 
-function VoiceWaveform() {
-  return (
-    <div className="flex items-center justify-center gap-[3px] h-10">
-      {Array.from({ length: 20 }, (_, i) => (
-        <span key={i}
-          className="w-[3px] h-8 rounded-full bg-kiri-emerald origin-bottom animate-[kiriWaveBar_1s_ease-in-out_infinite]"
-          style={{ animationDelay: `${(i % 7) * 70}ms`, animationDuration: `${700 + (i % 5) * 100}ms` }} />
-      ))}
-    </div>
-  )
-}
-
 // ─── Reconocimiento de voz ────────────────────────────────────────────────────
 // Español de Colombia, continuo (antes se cortaba a los 8 s y en la primera
 // pausa): junta todo lo que el usuario dice y se detiene tras ~2,5 s de
@@ -176,6 +168,11 @@ export function CoachFab() {
   const [savedCount, setSavedCount] = useState(0)
   const [chatEscuchando, setChatEscuchando] = useState(false)
   const recRef = useRef<SR | null>(null)
+  // Volumen de la voz (0..1) para animar a Kiri; y la grabación de audio
+  // cuando el reconocimiento del navegador no sirve (app de iPhone)
+  const [vozNivel, setVozNivel] = useState(0)
+  const [grabandoAudio, setGrabandoAudio] = useState(false)
+  const grabRef = useRef<Grabacion | null>(null)
 
   // Escáner
   const [scanOpen, setScanOpen] = useState(false)
@@ -309,9 +306,13 @@ export function CoachFab() {
   // Terminar la escucha actual (el usuario tocó el micrófono otra vez)
   const detenerRef = useRef<(() => void) | null>(null)
   const anularRef = useRef<(() => void) | null>(null)
-  const detenerVoz = () => { detenerRef.current?.() }
+  const detenerVoz = () => { if (grabRef.current) { terminarGrabacion(); return } detenerRef.current?.() }
   /** Corta la escucha sin entregar el texto (al cerrar el dictado o empezar otra). */
   const cancelarVoz = () => {
+    grabRef.current?.cancelar()
+    grabRef.current = null
+    setGrabandoAudio(false)
+    setVozNivel(0)
     const r = recRef.current
     anularRef.current?.()
     recRef.current = null
@@ -336,7 +337,7 @@ export function CoachFab() {
    *   en modo continuo Chrome repetía lo dicho. iPhone no se reanuda (fuera del
    *   toque no puede) y termina al primer corte.
    */
-  const escuchar = (onFin: (texto: string, sinAudio?: boolean) => void, onParcial: (texto: string) => void) => {
+  const escuchar = (onFin: (texto: string, sinAudio?: boolean) => void, onParcial: (texto: string) => void, alNoPermitido?: () => void) => {
     cancelarVoz()
     const r = crearReconocimiento()
     if (!r) { onFin(""); return false }
@@ -396,12 +397,20 @@ export function CoachFab() {
         else parcial += t
       }
       onParcial(texto())
-      esperarSilencio(3000)
+      esperarSilencio(2500)
     }
     r.onerror = (e: SpeechRecognitionErrorEvent) => {
       if (recRef.current !== r) return
       if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "audio-capture") {
         hubo = true // no es "sin audio": es falta de permiso, con su propio mensaje
+        // En la app de iPhone el reconocimiento del navegador no está permitido:
+        // se graba el audio y la IA lo escucha
+        if (alNoPermitido && puedeGrabar()) {
+          terminado = true
+          try { r.abort() } catch { /* ya terminó */ }
+          if (apagar()) alNoPermitido()
+          return
+        }
         setVoiceError(tr("Kiri no tiene permiso para usar el micrófono. Actívalo en tu navegador, o escríbelo aquí abajo."))
         setEscribiendo(true)
         terminado = true
@@ -429,20 +438,56 @@ export function CoachFab() {
     return true
   }
 
-  const interpretar = async (texto: string) => {
-    if (!texto.trim()) { setVoicePhase("idle"); return }
-    setTranscript(texto)
+  const interpretar = async (entrada: string | { data: string; mimeType: string }) => {
+    const esTexto = typeof entrada === "string"
+    if (esTexto && !entrada.trim()) { setVoicePhase("idle"); return }
+    if (esTexto) setTranscript(entrada)
     setVoicePhase("processing")
     setVoiceError(null)
-    const { data, error } = await iaApi.dictado(texto)
+    const { data, error } = await iaApi.dictado(entrada)
     if (!data) { setVoiceError(error ?? tr("No pude interpretar lo que dijiste.")); setVoicePhase("idle"); setEscribiendo(true); return }
     actualizarUso("dictado", data.uso)
+    if (data.transcripcion) setTranscript(data.transcripcion)
     setVoiceResumen(data.resumen)
     setVoiceConfianza(data.confianza)
     setVoiceAcciones(data.acciones)
     setVoiceErrores({})
     setVoicePhase("review")
   }
+
+  /** Graba el audio (app de iPhone, o si el navegador no tiene dictado) */
+  const iniciarGrabacionVoz = async () => {
+    setGrabandoAudio(true)
+    setVoicePhase("listening")
+    setVoiceError(null)
+    setTranscript("")
+    try {
+      grabRef.current = await iniciarGrabacion({ onNivel: setVozNivel, onSilencio: () => terminarGrabacion() })
+    } catch {
+      setGrabandoAudio(false)
+      setVoicePhase("idle")
+      setEscribiendo(true)
+      setVoiceError(tr("Kiri no tiene permiso para usar el micrófono. Actívalo en los ajustes del teléfono, o escríbelo aquí abajo."))
+    }
+  }
+  const terminarGrabacion = async () => {
+    const g = grabRef.current
+    grabRef.current = null
+    if (!g) return
+    setVozNivel(0)
+    setVoicePhase("processing")
+    const audio = await g.detener()
+    setGrabandoAudio(false)
+    if (!audio) { setVoicePhase("idle"); setVoiceError(tr("No alcancé a oírte. Intenta otra vez, o escríbelo.")); return }
+    interpretar({ data: audio.base64, mimeType: audio.mimeType })
+  }
+
+  // Sin grabación, el volumen se simula: cada palabra nueva "sube" la voz y luego baja
+  useEffect(() => {
+    if (voicePhase !== "listening" || grabandoAudio) return
+    const t = setInterval(() => setVozNivel(n => (n < 0.02 ? 0 : n * 0.82)), 70)
+    return () => clearInterval(t)
+  }, [voicePhase, grabandoAudio])
 
   const abrirVoz = () => {
     setShowSatellites(false)
@@ -452,6 +497,8 @@ export function CoachFab() {
     cancelarVoz()
     setVoiceOpen(true)
     setVoiceError(null); setTranscript(""); setVoiceAcciones([]); setVoiceResumen(""); setVoiceConfianza(null); setVoiceErrores({})
+    // App de iPhone: el dictado del navegador no funciona, se graba el audio
+    if (debeGrabar()) { setEscribiendo(false); iniciarGrabacionVoz(); return }
     const puede = soportaVoz()
     setEscribiendo(!puede)
     if (!puede) { setVoicePhase("idle"); return }
@@ -464,7 +511,7 @@ export function CoachFab() {
         setVoiceError(e => e ?? tr("No te pude escuchar en este dispositivo. Escríbelo aquí abajo y Kiri lo ubica igual."))
         setEscribiendo(true)
       }
-    }, setTranscript)
+    }, t => { setTranscript(t); setVozNivel(0.55 + Math.random() * 0.45) }, () => iniciarGrabacionVoz())
     if (!ok) { setVoicePhase("idle"); setEscribiendo(true) }
   }
 
@@ -679,106 +726,115 @@ export function CoachFab() {
       {simAhorro && <SavingsSimulator ahorroSugerido={ahorroSugerido} margenLibre={debtCapacityAmount} incomeFrequency={incomeFrequency} forceOpen
         inicial={simAhorro.aporte || simAhorro.monto ? simAhorro : null} onClose={cerrarSimulador} />}
 
-      {/* ══════════ MODAL: Dictado por voz ══════════ */}
+      {/* ══════════ MODAL: Dictado por voz ══════════
+          Kiri (el brote) escucha con las hojas al ritmo de la voz, piensa
+          mientras la IA ubica cada movimiento y salta al guardar. */}
       <Dialog open={voiceOpen} onOpenChange={v => { if (!v) cerrarVoz() }}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto [&>*]:min-w-0">
+        <DialogContent className="max-h-[92dvh] overflow-y-auto [&>*]:min-w-0 sm:max-w-md">
           {voicePhase === "done" ? (
-            <div className="py-4 text-center">
-              <div className="h-16 w-16 rounded-full bg-kiri-emerald/15 flex items-center justify-center mx-auto"><CheckCircle2 className="h-8 w-8 text-kiri-emerald" /></div>
-              <p className="text-base font-bold mt-4">{tr("¡Listo!")}</p>
-              <p className="text-sm text-muted-foreground mt-1">{tr("Guardamos {0} movimiento{1} en tu app.", [savedCount, savedCount !== 1 ? "s" : ""])}</p>
-              <div className="flex gap-2 mt-5">
-                <Button variant="outline" size="sm" onClick={abrirVoz} className="flex-1 rounded-xl h-9 text-xs font-bold gap-1.5"><Mic className="h-3.5 w-3.5" />{" "}{tr("Dictar otro")}</Button>
-                <Button size="sm" onClick={cerrarVoz} className="flex-1 rounded-xl h-9 bg-kiri-emerald hover:bg-kiri-sage text-white font-bold text-xs">{tr("Listo")}</Button>
+            <>
+              <DialogTitle className="sr-only">{tr("¡Listo!")}</DialogTitle>
+              <Celebracion cantidad={savedCount} titulo={savedCount === 1 ? tr("movimiento guardado") : tr("movimientos guardados")} subtitulo={tr("Tu árbol lo nota: cada registro lo hace crecer.")} />
+              <div className="flex gap-2">
+                <Button variant="outline" onClick={abrirVoz} className="h-11 flex-1 gap-1.5 rounded-2xl font-bold"><Mic className="h-4 w-4" />{tr("Dictar otro")}</Button>
+                <Button onClick={cerrarVoz} className="h-11 flex-1 rounded-2xl bg-kiri-emerald font-bold text-white hover:bg-kiri-sage">{tr("Listo")}</Button>
               </div>
-            </div>
+            </>
           ) : voicePhase === "review" ? (
             <>
               <DialogHeader>
-                <DialogTitle className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-kiri-emerald" />{" "}{tr("Kiri entendió esto")}</DialogTitle>
+                <DialogTitle className="flex items-center gap-2">{tr("Kiri entendió esto")}</DialogTitle>
                 <DialogDescription>{tr("Revisa, ajusta lo que haga falta y confirma. Nada se guarda sin tu confirmación.")}</DialogDescription>
               </DialogHeader>
               <div className="space-y-3">
-                <div className="bg-kiri-mint/10 rounded-2xl p-3 space-y-1.5">
-                  <p className="text-[11px] italic text-muted-foreground">&ldquo;{transcript}&rdquo;</p>
-                  {voiceResumen && <p className="text-xs text-foreground/85 leading-relaxed">{voiceResumen}</p>}
-                  {voiceConfianza && voiceConfianza !== "alta" && (
-                    <span className="inline-block text-[9px] font-bold px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-700 dark:bg-yellow-500/15 dark:text-yellow-400">{tr("Confianza {0}: revisa bien", [voiceConfianza])}</span>
-                  )}
-                </div>
-                <AccionesReview acciones={voiceAcciones} destinos={destinos} errores={voiceErrores}
-                  onChange={(id, patch) => { setVoiceAcciones(p => p.map(a => a.id === id ? { ...a, ...patch } : a)); setVoiceErrores(e => ({ ...e, [id]: "" })) }}
-                  onRemove={id => setVoiceAcciones(p => p.filter(a => a.id !== id))} />
-                {voiceError && <p className="text-[11px] text-destructive font-bold bg-destructive/10 rounded-lg p-2 text-center">{voiceError}</p>}
+                {/* Kiri cuenta lo que entendió, como en un globo de diálogo */}
+                <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="flex items-end gap-2">
+                  <div className="shrink-0 rounded-full bg-kiri-mint/30"><MascotaKiri estado={voiceAcciones.length ? "feliz" : "piensa"} className="h-14 w-14" /></div>
+                  <div className="relative min-w-0 flex-1 rounded-2xl rounded-bl-md bg-kiri-emerald/10 p-3">
+                    {voiceResumen && <p className="text-xs leading-relaxed text-foreground/90">{voiceResumen}</p>}
+                    {transcript && <p className="mt-1.5 text-[11px] italic text-muted-foreground">&ldquo;{transcript}&rdquo;</p>}
+                    {voiceConfianza && voiceConfianza !== "alta" && (
+                      <span className="mt-1.5 inline-block rounded-full bg-yellow-100 px-2 py-0.5 text-[9px] font-bold text-yellow-700 dark:bg-yellow-500/15 dark:text-yellow-400">{tr("Confianza {0}: revisa bien", [voiceConfianza])}</span>
+                    )}
+                  </div>
+                </motion.div>
+                <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
+                  <AccionesReview acciones={voiceAcciones} destinos={destinos} errores={voiceErrores}
+                    onChange={(id, patch) => { setVoiceAcciones(p => p.map(a => a.id === id ? { ...a, ...patch } : a)); setVoiceErrores(e => ({ ...e, [id]: "" })) }}
+                    onRemove={id => setVoiceAcciones(p => p.filter(a => a.id !== id))} />
+                </motion.div>
+                {voiceError && <p className="rounded-xl bg-destructive/10 p-2 text-center text-[11px] font-bold text-destructive">{voiceError}</p>}
               </div>
               <DialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
-                <Button variant="outline" size="sm" onClick={() => { setEscribiendo(true); setVoicePhase("idle") }} disabled={guardando} className="w-full rounded-xl h-9 text-xs font-bold gap-1.5 border-dashed">
-                  <RotateCcw className="h-3.5 w-3.5" />{" "}{tr("Corregir lo que dije")}</Button>
-                <div className="flex gap-2 w-full">
-                  <Button variant="ghost" size="sm" onClick={cerrarVoz} disabled={guardando} className="flex-1 rounded-xl h-10 text-xs font-bold">{tr("Cancelar")}</Button>
-                  <Button size="sm" onClick={confirmarVoz} disabled={guardando || voiceAcciones.length === 0} className="flex-1 rounded-xl h-10 bg-kiri-emerald hover:bg-kiri-sage text-white font-bold text-xs gap-1.5">
-                    {guardando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                    {guardando ? "Guardando..." : tr("Confirmar ({0})", [voiceAcciones.length])}
-                  </Button>
+                <Button onClick={confirmarVoz} disabled={guardando || voiceAcciones.length === 0} className="h-12 w-full gap-1.5 rounded-2xl bg-kiri-emerald text-sm font-extrabold text-white shadow-lg shadow-kiri-emerald/25 hover:bg-kiri-sage">
+                  {guardando ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                  {guardando ? tr("Guardando...") : voiceAcciones.length === 0 ? tr("Nada para guardar") : voiceAcciones.length === 1 ? tr("Guardar") : tr("Guardar los {0}", [voiceAcciones.length])}
+                </Button>
+                <div className="flex w-full gap-2">
+                  <Button variant="ghost" onClick={() => { setEscribiendo(true); setVoicePhase("idle") }} disabled={guardando} className="h-10 flex-1 gap-1.5 rounded-xl text-xs font-bold">
+                    <RotateCcw className="h-3.5 w-3.5" />{tr("Corregir")}</Button>
+                  <Button variant="ghost" onClick={abrirVoz} disabled={guardando} className="h-10 flex-1 gap-1.5 rounded-xl text-xs font-bold">
+                    <Mic className="h-3.5 w-3.5" />{tr("Decirlo otra vez")}</Button>
                 </div>
               </DialogFooter>
             </>
           ) : (
             <>
               <DialogHeader>
-                <DialogTitle className="flex items-center gap-2"><Mic className="h-4 w-4 text-kiri-emerald" />{" "}{tr("Dictado inteligente")}</DialogTitle>
-                <DialogDescription>{tr("Cuéntale a Kiri qué hiciste con tu plata: gastos, ingresos, pagos, ahorros o préstamos. Él lo ubica en su lugar.")}</DialogDescription>
+                <DialogTitle>{tr("Cuéntale a Kiri")}</DialogTitle>
+                <DialogDescription>{tr("Gastos, ingresos, pagos, ahorros o préstamos: dilo como te salga y Kiri lo ubica.")}</DialogDescription>
                 <CuotaIA uso={usoIA?.dictado} que="dictados" />
               </DialogHeader>
-              <div className="py-2 space-y-4">
+              <div className="space-y-4">
                 {avisoIA}
-                {voicePhase === "listening" && (
-                  <div className="flex flex-col items-center gap-3">
-                    <div className="relative">
-                      <span className="absolute inset-0 rounded-full bg-kiri-emerald/25 animate-ping" />
-                      <button onClick={detenerVoz} className="relative h-16 w-16 rounded-full bg-kiri-emerald flex items-center justify-center" aria-label={tr("Terminar")}>
-                        <Mic className="h-7 w-7 text-white" />
-                      </button>
-                    </div>
-                    <VoiceWaveform />
-                    <p className="text-sm font-bold text-kiri-emerald">{tr("Escuchando…")}</p>
-                    <p className="text-xs text-muted-foreground min-h-[1.5rem] px-2 text-center">{transcript || tr("Ej: \"gasté 18 mil en almuerzo y pagué el arriendo\". Toca el micrófono al terminar.")}</p>
-                    <div className="flex items-center gap-4">
-                      <button onClick={detenerVoz} className="text-xs font-bold text-kiri-emerald">{tr("Terminar")}</button>
-                      <button onClick={() => { cancelarVoz(); setVoicePhase("idle"); setEscribiendo(true) }} className="text-xs text-muted-foreground font-bold flex items-center gap-1 hover:text-foreground"><Keyboard className="h-3.5 w-3.5" />{" "}{tr("Prefiero escribir")}</button>
-                    </div>
-                  </div>
-                )}
-                {voicePhase === "processing" && (
-                  <div className="flex flex-col items-center gap-3">
-                    <Loader2 className="h-10 w-10 text-kiri-emerald animate-spin" />
-                    <p className="text-sm font-bold">{tr("Ubicando cada movimiento…")}</p>
-                    <div className="relative w-full overflow-hidden rounded-2xl bg-muted/40 px-4 py-3">
-                      <p className="text-xs text-foreground/80 italic leading-relaxed relative z-10">&ldquo;{transcript}&rdquo;</p>
-                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-kiri-emerald/20 to-transparent bg-[length:200%_100%] animate-[kiriShimmer_1.4s_ease-in-out_infinite]" />
-                    </div>
-                  </div>
+                {(voicePhase === "listening" || voicePhase === "processing") && (
+                  <>
+                    <EscenaVoz fase={voicePhase === "listening" ? "escucha" : "piensa"} nivel={vozNivel} texto={transcript} grabando={grabandoAudio} />
+                    {voicePhase === "listening" && (
+                      <div className="flex flex-col items-center gap-3">
+                        <motion.button onClick={detenerVoz} whileTap={{ scale: 0.9 }} aria-label={tr("Terminar")}
+                          className="flex h-14 items-center gap-2 rounded-full bg-kiri-emerald px-7 text-sm font-extrabold text-white shadow-lg shadow-kiri-emerald/30">
+                          <CheckCircle2 className="h-5 w-5" />{tr("Ya terminé")}
+                        </motion.button>
+                        <button onClick={() => { cancelarVoz(); setVoicePhase("idle"); setEscribiendo(true) }} className="flex items-center gap-1 text-xs font-bold text-muted-foreground hover:text-foreground">
+                          <Keyboard className="h-3.5 w-3.5" />{tr("Prefiero escribir")}</button>
+                      </div>
+                    )}
+                  </>
                 )}
                 {voicePhase === "idle" && (
                   <div className="space-y-3">
-                    {voiceError && <p className="text-[11px] text-destructive font-bold bg-destructive/10 rounded-lg p-2 text-center">{voiceError}</p>}
+                    {voiceError && (
+                      <motion.p initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0, x: [0, -5, 5, -3, 3, 0] }} transition={{ x: { duration: 0.4 } }}
+                        className="rounded-2xl bg-destructive/10 p-3 text-center text-[11px] font-bold text-destructive">{voiceError}</motion.p>
+                    )}
                     {escribiendo ? (
                       <>
                         <Textarea value={transcript} onChange={e => setTranscript(e.target.value)} rows={3} autoFocus
-                          placeholder={tr("Ej: \"Me pagaron la quincena, gasté 25 mil en mercado y le presté 50 mil a Juan\"")} className="text-sm rounded-xl" />
-                        <Button onClick={() => interpretar(transcript)} disabled={!transcript.trim()} className="w-full rounded-xl bg-kiri-emerald hover:bg-kiri-sage text-white font-bold gap-1.5">
-                          <Sparkles className="h-4 w-4" />{" "}{tr("Interpretar")}</Button>
-                        {soportaVoz() && (
-                          <button onClick={abrirVoz} className="w-full text-xs text-kiri-emerald font-bold flex items-center justify-center gap-1"><Mic className="h-3.5 w-3.5" />{" "}{tr("Mejor hablar")}</button>
+                          placeholder={tr("Ej: \"Me pagaron la quincena, gasté 25 mil en mercado y le presté 50 mil a Juan\"")} className="rounded-2xl text-sm" />
+                        {/* Ejemplos para tocar */}
+                        <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1">
+                          {EJEMPLOS_DICTADO.map(e => (
+                            <button key={e} type="button" onClick={() => setTranscript(t => (t ? `${t}, ` : "") + e.toLowerCase())}
+                              className="shrink-0 rounded-full border border-kiri-emerald/30 bg-kiri-emerald/5 px-3 py-1.5 text-[11px] font-bold text-kiri-emerald">{e}</button>
+                          ))}
+                        </div>
+                        <Button onClick={() => interpretar(transcript)} disabled={!transcript.trim()} className="h-12 w-full gap-1.5 rounded-2xl bg-kiri-emerald font-extrabold text-white hover:bg-kiri-sage">
+                          <Sparkles className="h-4 w-4" />{tr("Que Kiri lo ubique")}</Button>
+                        {(soportaVoz() || puedeGrabar()) && (
+                          <button onClick={abrirVoz} className="flex w-full items-center justify-center gap-1 text-xs font-bold text-kiri-emerald"><Mic className="h-3.5 w-3.5" />{tr("Mejor hablar")}</button>
                         )}
                       </>
                     ) : (
-                      <div className="flex flex-col items-center gap-3">
-                        <button onClick={abrirVoz} className="h-20 w-20 rounded-full bg-kiri-emerald/10 border-2 border-kiri-emerald/30 flex items-center justify-center hover:bg-kiri-emerald/20">
-                          <Mic className="h-9 w-9 text-kiri-emerald" />
-                        </button>
-                        <p className="text-sm text-muted-foreground">{tr("Toca para hablar")}</p>
-                        <button onClick={() => setEscribiendo(true)} className="text-xs text-muted-foreground font-bold flex items-center gap-1 hover:text-foreground"><Keyboard className="h-3.5 w-3.5" />{" "}{tr("Prefiero escribir")}</button>
+                      <div className="flex flex-col items-center gap-3 rounded-[28px] bg-gradient-to-b from-kiri-emerald/10 to-transparent py-5">
+                        <MascotaKiri estado="quieto" />
+                        <motion.button onClick={abrirVoz} whileTap={{ scale: 0.9 }} animate={{ boxShadow: ["0 0 0 0 rgba(45,106,79,.45)", "0 0 0 18px rgba(45,106,79,0)"] }} transition={{ duration: 1.6, repeat: Infinity }}
+                          className="flex h-16 w-16 items-center justify-center rounded-full bg-kiri-emerald text-white">
+                          <Mic className="h-7 w-7" />
+                        </motion.button>
+                        <p className="text-sm font-bold">{tr("Toca y habla")}</p>
+                        <FrasesCiclo frases={EJEMPLOS_DICTADO.map(e => `"${e}"`)} ms={2200} className="text-xs text-muted-foreground" />
+                        <button onClick={() => setEscribiendo(true)} className="flex items-center gap-1 text-xs font-bold text-muted-foreground hover:text-foreground"><Keyboard className="h-3.5 w-3.5" />{tr("Prefiero escribir")}</button>
                       </div>
                     )}
                   </div>
@@ -789,93 +845,114 @@ export function CoachFab() {
         </DialogContent>
       </Dialog>
 
-      {/* ══════════ MODAL: Escáner de recibos ══════════ */}
+      {/* ══════════ MODAL: Escáner de recibos ══════════
+          El recibo se barre con un láser, Kiri "encuentra" los datos y el
+          total aparece rodando. */}
       <Dialog open={scanOpen} onOpenChange={v => { if (!v) { setScanOpen(false); resetScan() } }}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto [&>*]:min-w-0">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><ScanLine className="h-5 w-5 text-cyclon-periwinkle" />{" "}{tr("Escanear recibo")}</DialogTitle>
-            <DialogDescription>{tr("Toma o sube la foto de un recibo o factura. Kiri lee el total, el comercio y los productos.")}</DialogDescription>
-            <CuotaIA uso={usoIA?.escaneo} que="escaneos" />
-          </DialogHeader>
-          <div className="space-y-3">
-            {avisoIA}
-            {scanState === "idle" && (
-              <>
-                <div className="grid grid-cols-2 gap-3">
-                  <button onClick={() => cameraInputRef.current?.click()} className="flex flex-col items-center gap-3 p-5 rounded-2xl border-2 border-dashed border-cyclon-periwinkle/30 hover:border-cyclon-periwinkle/60 hover:bg-cyclon-periwinkle/5">
-                    <Camera className="h-7 w-7 text-cyclon-periwinkle" /><span className="text-xs font-bold text-cyclon-periwinkle">{tr("Tomar foto")}</span>
-                  </button>
-                  <button onClick={() => fileInputRef.current?.click()} className="flex flex-col items-center gap-3 p-5 rounded-2xl border-2 border-dashed border-muted hover:border-muted-foreground/30">
-                    <Upload className="h-7 w-7 text-muted-foreground" /><span className="text-xs font-bold text-muted-foreground">{tr("Subir imagen")}</span>
-                  </button>
-                </div>
-                <p className="text-[10px] text-muted-foreground text-center">{tr("Consejo: recibo completo, plano y con buena luz.")}</p>
-                <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onArchivo} />
-                <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={onArchivo} />
-              </>
-            )}
-            {scanState === "scanning" && (
-              <div className="flex flex-col items-center gap-4 py-4">
-                {scanPreview && <img src={scanPreview} alt="" className="w-full max-h-40 object-cover rounded-2xl opacity-50" />}
-                <Loader2 className="h-10 w-10 text-cyclon-periwinkle animate-spin" />
-                <p className="text-sm font-bold">{tr("Leyendo el recibo…")}</p>
+        <DialogContent className="max-h-[92dvh] overflow-y-auto [&>*]:min-w-0 sm:max-w-md">
+          {scanState === "done" ? (
+            <>
+              <DialogTitle className="sr-only">{tr("¡Recibo registrado!")}</DialogTitle>
+              <Celebracion cantidad={savedCount} titulo={tr("¡Recibo registrado!")} subtitulo={tr("Sin escribir nada. Tu árbol lo nota.")} />
+              <div className="flex gap-2">
+                <Button variant="outline" onClick={resetScan} className="h-11 flex-1 gap-1.5 rounded-2xl font-bold"><ScanLine className="h-4 w-4" />{tr("Escanear otro")}</Button>
+                <Button onClick={() => { setScanOpen(false); resetScan() }} className="h-11 flex-1 rounded-2xl bg-kiri-emerald font-bold text-white hover:bg-kiri-sage">{tr("Listo")}</Button>
               </div>
-            )}
-            {scanState === "error" && (
-              <div className="flex flex-col items-center gap-3 py-4">
-                <AlertTriangle className="h-10 w-10 text-destructive" />
-                <p className="text-sm font-bold text-destructive text-center">{scanError}</p>
-                <Button size="sm" variant="outline" onClick={resetScan} className="rounded-xl">{tr("Intentar con otra foto")}</Button>
-              </div>
-            )}
-            {scanState === "done" && (
-              <div className="py-4 text-center">
-                <div className="h-16 w-16 rounded-full bg-kiri-emerald/15 flex items-center justify-center mx-auto"><CheckCircle2 className="h-8 w-8 text-kiri-emerald" /></div>
-                <p className="text-base font-bold mt-4">{tr("¡Recibo registrado!")}</p>
-                <p className="text-sm text-muted-foreground mt-1">{savedCount}{" "}{tr("movimiento")}{savedCount !== 1 ? "s" : ""}{" "}{tr("guardado")}{savedCount !== 1 ? "s" : ""}.</p>
-                <div className="flex gap-2 mt-5">
-                  <Button variant="outline" size="sm" onClick={resetScan} className="flex-1 rounded-xl h-9 text-xs font-bold">{tr("Escanear otro")}</Button>
-                  <Button size="sm" onClick={() => { setScanOpen(false); resetScan() }} className="flex-1 rounded-xl h-9 bg-kiri-emerald hover:bg-kiri-sage text-white font-bold text-xs">{tr("Listo")}</Button>
-                </div>
-              </div>
-            )}
-            {scanState === "result" && scanResult && (
-              <>
-                <div className="flex gap-3 rounded-2xl bg-muted/30 p-3">
-                  {scanPreview && <img src={scanPreview} alt="" className="h-16 w-16 rounded-xl object-cover shrink-0" />}
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold truncate">{scanResult.establecimiento || tr("Comercio no legible")}</p>
-                    <p className="text-[11px] text-muted-foreground">{scanResult.fecha ?? tr("Sin fecha")} · {scanResult.items.length}{" "}{tr("producto")}{scanResult.items.length !== 1 ? "s" : ""}</p>
-                    <p className="text-lg font-black text-cyclon-periwinkle">{formatAmount(scanResult.total)}</p>
-                  </div>
-                  <span className={cn("self-start text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0",
-                    scanResult.confianza === "alta" ? "bg-kiri-emerald/15 text-kiri-emerald" : scanResult.confianza === "media" ? "bg-yellow-100 text-yellow-700 dark:bg-yellow-500/15 dark:text-yellow-400" : "bg-red-100 text-red-600 dark:bg-red-500/15 dark:text-red-400")}>
-                    {scanResult.confianza === "alta" ? tr("Se lee bien") : scanResult.confianza === "media" ? tr("Revisa") : tr("Borroso")}
-                  </span>
-                </div>
-                {scanResult.items.length > 1 && (
-                  <div className="flex bg-muted/40 rounded-xl p-1 text-[11px] font-bold">
-                    <button onClick={() => cambiarModoItems(false)} className={cn("flex-1 py-1.5 rounded-lg", !porItems ? "bg-background shadow-sm" : "text-muted-foreground")}>{tr("Todo en uno")}</button>
-                    <button onClick={() => cambiarModoItems(true)} className={cn("flex-1 py-1.5 rounded-lg flex items-center justify-center gap-1", porItems ? "bg-background shadow-sm" : "text-muted-foreground")}>{hasFeature("receiptItems") ? <ListChecks className="h-3.5 w-3.5" /> : <Lock className="h-3 w-3" />}{" "}{tr("Separar por productos")}{!hasFeature("receiptItems") && <span className="text-[9px] font-black text-amber-600 ml-0.5">{tr("PRO")}</span>}</button>
+            </>
+          ) : (
+            <>
+              <DialogHeader>
+                <DialogTitle>{scanState === "result" ? tr("Esto dice tu recibo") : tr("Escanear recibo")}</DialogTitle>
+                <DialogDescription>{scanState === "result" ? tr("Revisa y confirma. Nada se guarda sin tu confirmación.") : tr("Kiri lee el total, el comercio y los productos por ti.")}</DialogDescription>
+                {scanState !== "result" && <CuotaIA uso={usoIA?.escaneo} que="escaneos" />}
+              </DialogHeader>
+              <div className="space-y-4">
+                {avisoIA}
+                {scanState === "idle" && (
+                  <>
+                    <div className="rounded-[28px] bg-gradient-to-b from-kiri-forest to-kiri-emerald px-4 py-7">
+                      <ReciboAnimado />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <motion.button whileTap={{ scale: 0.95 }} onClick={() => cameraInputRef.current?.click()}
+                        className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-kiri-emerald text-sm font-extrabold text-white shadow-lg shadow-kiri-emerald/25">
+                        <Camera className="h-5 w-5" />{tr("Tomar foto")}
+                      </motion.button>
+                      <motion.button whileTap={{ scale: 0.95 }} onClick={() => fileInputRef.current?.click()}
+                        className="flex h-14 items-center justify-center gap-2 rounded-2xl border-2 border-kiri-emerald/30 text-sm font-extrabold text-kiri-emerald">
+                        <Upload className="h-5 w-5" />{tr("Subir imagen")}
+                      </motion.button>
+                    </div>
+                    <div className="flex justify-center gap-2 text-[10px] font-bold text-muted-foreground">
+                      {[tr("Completo"), tr("Plano"), tr("Con buena luz")].map(c => (
+                        <span key={c} className="flex items-center gap-1 rounded-full bg-muted/50 px-2.5 py-1"><CheckCircle2 className="h-3 w-3 text-kiri-emerald" />{c}</span>
+                      ))}
+                    </div>
+                    <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onArchivo} />
+                    <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={onArchivo} />
+                  </>
+                )}
+                {scanState === "scanning" && (
+                  <div className="space-y-4 py-1">
+                    <FotoEscaneando src={scanPreview} />
+                    <FrasesCiclo className="text-sm font-bold text-kiri-emerald" ms={1300}
+                      frases={[tr("Buscando el total…"), tr("Leyendo el comercio…"), tr("Separando los productos…"), tr("Eligiendo la categoría…")]} />
                   </div>
                 )}
-                <AccionesReview acciones={scanAcciones} destinos={destinos} errores={scanErrores} compacto={porItems}
-                  onChange={(id, patch) => { setScanAcciones(p => p.map(a => a.id === id ? { ...a, ...patch } : a)); setScanErrores(e => ({ ...e, [id]: "" })) }}
-                  onRemove={id => setScanAcciones(p => p.filter(a => a.id !== id))} />
-                {porItems && scanAcciones.length > 0 && (
-                  <p className="text-[10px] text-muted-foreground text-right">{tr("Suma:")}{" "}{formatAmount(scanAcciones.reduce((s, a) => s + a.monto, 0))}{" "}{tr("de")}{" "}{formatAmount(scanResult.total)}</p>
+                {scanState === "error" && (
+                  <div className="flex flex-col items-center gap-3 py-2 text-center">
+                    <motion.div animate={{ rotate: [0, -8, 8, -4, 0] }} transition={{ duration: 0.6 }} className="rounded-full bg-muted/50 p-2"><MascotaKiri estado="piensa" className="h-20 w-20" /></motion.div>
+                    <p className="text-sm font-bold">{scanError}</p>
+                    <Button onClick={resetScan} className="h-11 gap-1.5 rounded-2xl bg-kiri-emerald px-6 font-bold text-white hover:bg-kiri-sage"><Camera className="h-4 w-4" />{tr("Intentar con otra foto")}</Button>
+                  </div>
                 )}
-              </>
-            )}
-          </div>
-          {scanState === "result" && (
-            <DialogFooter className="gap-2 pt-3 border-t border-border">
-              <Button variant="ghost" onClick={resetScan} disabled={guardando}>{tr("Otra foto")}</Button>
-              <Button onClick={confirmarScan} disabled={guardando || scanAcciones.length === 0} className="bg-cyclon-periwinkle hover:bg-cyclon-periwinkle/90 text-white font-bold rounded-xl px-6 gap-2">
-                {guardando ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                {guardando ? "Guardando..." : tr("Confirmar ({0})", [scanAcciones.length])}
-              </Button>
-            </DialogFooter>
+                {scanState === "result" && scanResult && (
+                  <>
+                    <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}
+                      className="relative flex gap-3 overflow-hidden rounded-3xl bg-gradient-to-br from-kiri-forest to-kiri-emerald p-3.5 text-white shadow-lg">
+                      {scanPreview && <img src={scanPreview} alt="" className="h-20 w-16 shrink-0 rounded-xl object-cover ring-2 ring-white/20" />}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-extrabold">{scanResult.establecimiento || tr("Comercio no legible")}</p>
+                        <p className="text-[11px] text-white/70">{scanResult.fecha ?? tr("Sin fecha")} · {scanResult.items.length}{" "}{scanResult.items.length !== 1 ? tr("productos") : tr("producto")}</p>
+                        <OdometerAmount value={scanResult.total} formatAmount={formatAmount} className="mt-0.5 text-2xl font-black" />
+                      </div>
+                      <span className={cn("self-start shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold",
+                        scanResult.confianza === "alta" ? "bg-kiri-mint text-kiri-forest" : scanResult.confianza === "media" ? "bg-yellow-200 text-yellow-800" : "bg-red-200 text-red-700")}>
+                        {scanResult.confianza === "alta" ? tr("Se lee bien") : scanResult.confianza === "media" ? tr("Revisa") : tr("Borroso")}
+                      </span>
+                    </motion.div>
+                    {scanResult.items.length > 1 && (
+                      <div className="relative grid grid-cols-2 rounded-2xl bg-muted/50 p-1 text-[11px] font-bold">
+                        {([false, true] as const).map(v => (
+                          <button key={String(v)} onClick={() => cambiarModoItems(v)}
+                            className={cn("relative z-10 flex h-9 items-center justify-center gap-1 rounded-xl transition-colors", porItems === v ? "text-foreground" : "text-muted-foreground")}>
+                            {porItems === v && <motion.span layoutId="modoRecibo" className="absolute inset-0 -z-10 rounded-xl bg-card shadow-sm" transition={{ type: "spring", stiffness: 420, damping: 32 }} />}
+                            {v ? <>{hasFeature("receiptItems") ? <ListChecks className="h-3.5 w-3.5" /> : <Lock className="h-3 w-3" />}{tr("Por productos")}{!hasFeature("receiptItems") && <span className="ml-0.5 text-[9px] font-black text-amber-600">{tr("PRO")}</span>}</> : tr("Todo en uno")}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
+                      <AccionesReview acciones={scanAcciones} destinos={destinos} errores={scanErrores} compacto={porItems}
+                        onChange={(id, patch) => { setScanAcciones(p => p.map(a => a.id === id ? { ...a, ...patch } : a)); setScanErrores(e => ({ ...e, [id]: "" })) }}
+                        onRemove={id => setScanAcciones(p => p.filter(a => a.id !== id))} />
+                    </motion.div>
+                    {porItems && scanAcciones.length > 0 && (
+                      <p className="text-right text-[10px] text-muted-foreground">{tr("Suma:")}{" "}{formatAmount(scanAcciones.reduce((s, a) => s + a.monto, 0))}{" "}{tr("de")}{" "}{formatAmount(scanResult.total)}</p>
+                    )}
+                  </>
+                )}
+              </div>
+              {scanState === "result" && (
+                <DialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
+                  <Button onClick={confirmarScan} disabled={guardando || scanAcciones.length === 0} className="h-12 w-full gap-2 rounded-2xl bg-kiri-emerald text-sm font-extrabold text-white shadow-lg shadow-kiri-emerald/25 hover:bg-kiri-sage">
+                    {guardando ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                    {guardando ? tr("Guardando...") : scanAcciones.length === 1 ? tr("Guardar") : tr("Guardar los {0}", [scanAcciones.length])}
+                  </Button>
+                  <Button variant="ghost" onClick={resetScan} disabled={guardando} className="h-10 w-full rounded-xl text-xs font-bold">{tr("Usar otra foto")}</Button>
+                </DialogFooter>
+              )}
+            </>
           )}
         </DialogContent>
       </Dialog>

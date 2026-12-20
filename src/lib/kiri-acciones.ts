@@ -248,7 +248,7 @@ export interface SimulacionIA {
   recortarHormiga?: boolean | null
 }
 export interface RespuestaCoach { respuesta: string; acciones: Accion[]; sugerencias: string[]; ir: { ruta: string; etiqueta: string } | null; simulacion?: SimulacionIA | null; uso?: UsoIA }
-export interface RespuestaDictado { resumen: string; acciones: Accion[]; confianza: "alta" | "media" | "baja"; uso?: UsoIA }
+export interface RespuestaDictado { transcripcion?: string; resumen: string; acciones: Accion[]; confianza: "alta" | "media" | "baja"; uso?: UsoIA }
 export interface RespuestaRecibo {
   esRecibo: boolean; establecimiento: string; fecha: string | null; total: number
   items: { descripcion: string; monto: number }[]; nombreClaro: boolean; confianza: "alta" | "media" | "baja"; acciones: Accion[]
@@ -264,7 +264,10 @@ export const iaApi = {
   uso: () => api<UsoIAMes>("/ai/uso"),
   coach: (mensaje: string, historial: { rol: "usuario" | "coach"; texto: string }[], pantalla?: string) =>
     api<RespuestaCoach>("/ai/coach", { method: "POST", body: { mensaje, historial, ...(pantalla ? { pantalla } : {}) } }),
-  dictado: (transcripcion: string) => api<RespuestaDictado>("/ai/dictado", { method: "POST", body: { transcripcion } }),
+  /** Lo que dijo: el texto del reconocimiento de voz, o el audio grabado (la IA lo escucha) */
+  dictado: (entrada: string | { data: string; mimeType: string }) => api<RespuestaDictado>("/ai/dictado", {
+    method: "POST", body: typeof entrada === "string" ? { transcripcion: entrada } : { audio: entrada },
+  }),
   recibo: (imageBase64: string, mimeType: string) => api<RespuestaRecibo>("/ai/recibo", { method: "POST", body: { imageBase64, mimeType } }),
 }
 

@@ -320,3 +320,34 @@
 @media (prefers-reduced-motion: reduce) {
   .kiri-pata, .kiri-pata-b, .kiri-antena, .kiri-paso { animation: none !important; }
 }
+
+/* ═══ Formularios y diálogos: hoja que sube con rebote y contenido escalonado ═══ */
+@keyframes kiriHojaSube {
+  0%   { transform: translateY(100%); }
+  70%  { transform: translateY(-1.5%); }
+  100% { transform: translateY(0); }
+}
+@keyframes kiriHojaBaja {
+  from { transform: translateY(0); opacity: 1; }
+  to   { transform: translateY(100%); opacity: .6; }
+}
+@keyframes kiriEntra {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: none; }
+}
+.kiri-hoja[data-state=open] > *:not(.kiri-agarradera) { animation: kiriEntra .42s cubic-bezier(.2,.8,.2,1) both; }
+.kiri-hoja[data-state=open] > *:nth-child(2) { animation-delay: .05s; }
+.kiri-hoja[data-state=open] > *:nth-child(3) { animation-delay: .1s; }
+.kiri-hoja[data-state=open] > *:nth-child(4) { animation-delay: .15s; }
+.kiri-hoja[data-state=open] > *:nth-child(5) { animation-delay: .2s; }
+.kiri-hoja[data-state=open] > *:nth-child(n+6) { animation-delay: .25s; }
+/* Los botones de cerrar no se animan (si no, aparecen tarde) */
+.kiri-hoja[data-state=open] > button:last-child { animation: none; }
+@media (max-width: 639px) {
+  .kiri-hoja[data-state=open] { animation: kiriHojaSube .5s cubic-bezier(.22,1,.36,1) both !important; }
+  .kiri-hoja[data-state=closed] { animation: kiriHojaBaja .24s ease-in both !important; }
+}
+.kiri-hoja[data-arrastrando] { animation: none !important; transform: translateY(var(--arrastre, 0)) !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .kiri-hoja, .kiri-hoja > * { animation: none !important; }
+}

@@ -33,6 +33,8 @@ import { debtsApi, budgetCategoriesApi } from "@/lib/api-client"
 import { DebtRegistrationForm } from "@/components/obligaciones/DebtRegistrationForm"
 import { MeDebenTab } from "@/components/obligaciones/MeDebenTab"
 import { BudgetCategorySelector } from "@/components/obligaciones/BudgetCategorySelector"
+import { Atajos, DiasPago, MasOpciones, MontoGrande, Paso, Segmentado, type Atajo } from "@/components/formularios/Campos"
+import { Home as IcoCasa, Lightbulb, Droplets, Wifi, Smartphone, Flame, Tv, Dumbbell, ShieldCheck } from "lucide-react"
 import { DueQuestion, DueQuestionKind, useDueQuestion } from "@/components/obligaciones/DueQuestion"
 import type { UndoAlcance } from "@/lib/api-client"
 import { getObligationIcon, calculateDebtStrategy } from "@/lib/obligation-icons"
@@ -2839,72 +2841,30 @@ function FixedFormFields({
   const set = (patch: Partial<FixedForm>) => onChange({ ...form, ...patch })
 
   return (
-    <div className="space-y-4">
-      {/* Nombre */}
-      <div className="space-y-1.5">
-        <Label className="text-xs font-bold">{tr("Nombre")}</Label>
+    <div className="space-y-5">
+      {/* Qué es: un toque en los más comunes o escribirlo */}
+      <Paso n={1} titulo={tr("¿Qué pagas cada mes?")}>
+        {!isEdit && <Atajos items={ATAJOS_FIJO} activo={form.nombre} onPick={a => set({ nombre: a.t })} />}
         <Input placeholder={tr("Ej: Netflix, Arriendo, Luz")} value={form.nombre} onChange={e => set({ nombre: e.target.value })} className="h-11 rounded-xl" />
-      </div>
+      </Paso>
 
-      {/* Monto */}
-      <div className="space-y-1.5">
-        <Label className="text-xs font-bold">{tr("Monto")}</Label>
-        <MoneyInput value={form.monto} onChange={v => set({ monto: v })} className="h-12 text-xl font-bold rounded-xl" placeholder="0" />
-      </div>
+      {/* Cuánto */}
+      <MontoGrande valor={form.monto} onChange={v => set({ monto: v })} etiqueta={tr("¿Cuánto es?")} color="text-cyclon-periwinkle" />
 
-      {/* Frecuencia de pago */}
-      <div className="space-y-1.5">
-        <Label className="text-xs font-bold">{tr("Frecuencia de pago")}</Label>
-        <div className="grid grid-cols-2 gap-2">
-          {(["mensual", "quincenal"] as const).map(f => (
-            <button key={f} type="button" onClick={() => {
-              // Al cambiar de frecuencia, precargar un día por defecto — si no,
-              // el campo queda vacío detrás de un placeholder que parece valor
-              // real ("15"), y "Guardar" no hacía nada sin avisar.
-              if (f === "quincenal" && !form.diasPago.includes(',')) set({ frecuencia: f, diasPago: "15,30" })
-              else if (f === "mensual") set({ frecuencia: f, diasPago: form.diasPago.split(',')[0] || "1" })
-              else set({ frecuencia: f })
-            }} className={cn(
-              "h-10 rounded-xl text-sm font-bold border-2 transition-colors capitalize",
-              form.frecuencia === f ? "bg-cyclon-periwinkle text-white border-cyclon-periwinkle" : "border-muted text-muted-foreground hover:border-cyclon-periwinkle/40"
-            )}>{f}</button>
-          ))}
-        </div>
-      </div>
-
-      {/* Días de pago */}
-      <div className="space-y-1.5">
-        <Label className="text-xs font-bold">
-          {form.frecuencia === "quincenal" ? tr("Días de pago (quincenal)") : tr("Día de pago")}
-        </Label>
-        {form.frecuencia === "quincenal" ? (
-          <div className="flex items-center gap-2">
-            <Input type="number" min={1} max={15} placeholder="15"
-              value={form.diasPago.split(',')[0] || ''}
-              onChange={e => {
-                const d2 = form.diasPago.split(',')[1] || '30'
-                set({ diasPago: `${e.target.value},${d2}` })
-              }}
-              className="h-11 rounded-xl w-20 text-center font-bold" />
-            <span className="text-muted-foreground font-bold">y</span>
-            <Input type="number" min={16} max={31} placeholder="30"
-              value={form.diasPago.split(',')[1] || ''}
-              onChange={e => {
-                const d1 = form.diasPago.split(',')[0] || '15'
-                set({ diasPago: `${d1},${e.target.value}` })
-              }}
-              className="h-11 rounded-xl w-20 text-center font-bold" />
-          </div>
-        ) : (
-          <Input type="number" min={1} max={31} placeholder={tr("Ej: 15")}
-            value={form.diasPago}
-            onChange={e => set({ diasPago: e.target.value })}
-            className="h-11 rounded-xl w-24 text-center font-bold text-lg" />
-        )}
-        <p className="text-[9px] text-muted-foreground">
-          {form.frecuencia === "quincenal" ? tr("Ej: 1 y 15 ó 15 y 30") : tr("Día del mes en que se cobra")}
-        </p>
-      </div>
+      {/* Cada cuánto y qué día */}
+      <Paso n={2} titulo={tr("¿Cada cuánto se paga?")}>
+        <Segmentado color="bg-cyclon-periwinkle" valor={form.frecuencia}
+          opciones={[{ v: "mensual", t: tr("Mensual"), d: tr("Una vez al mes") }, { v: "quincenal", t: tr("Quincenal"), d: tr("Dos veces al mes") }]}
+          onChange={f => {
+            // Al cambiar de frecuencia se precarga un día: sin eso "Guardar" no hacía nada sin avisar
+            if (f === "quincenal" && !form.diasPago.includes(',')) set({ frecuencia: f, diasPago: "15,30" })
+            else if (f === "mensual") set({ frecuencia: f, diasPago: form.diasPago.split(',')[0] || "1" })
+            else set({ frecuencia: f })
+          }} />
+      </Paso>
+      <Paso n={3} titulo={form.frecuencia === "quincenal" ? tr("¿Qué días se cobra?") : tr("¿Qué día del mes se cobra?")}>
+        <DiasPago frecuencia={form.frecuencia} valor={form.diasPago} onChange={v => set({ diasPago: v })} color="bg-cyclon-periwinkle" />
+      </Paso>
 
       {dueQuestion && (
         <DueQuestion
@@ -2916,14 +2876,27 @@ function FixedFormFields({
         />
       )}
 
-      {/* La tarjeta vinculada para pago automático ya no se elige aquí: se
-          configura desde el botón ⚡ de la lista, junto con activar/cambiar
-          el pago automático (ver modal "Configurar pago automático"). */}
+      {/* La tarjeta vinculada para pago automático se configura desde el botón
+          del rayo de la lista ("Configurar pago automático"). */}
 
-      <BudgetCategorySelector value={form.budgetCategoryId} onChange={v => set({ budgetCategoryId: v })} />
+      <MasOpciones titulo={tr("Categoría de presupuesto")} resumen={form.budgetCategoryId ? tr("Ya tiene categoría") : tr("Opcional")}>
+        <BudgetCategorySelector value={form.budgetCategoryId} onChange={v => set({ budgetCategoryId: v })} />
+      </MasOpciones>
     </div>
   )
 }
+
+const ATAJOS_FIJO: Atajo[] = [
+  { t: tr("Arriendo"), icono: IcoCasa, color: "#8b5cf6" },
+  { t: tr("Luz"), icono: Lightbulb, color: "#f59e0b" },
+  { t: tr("Agua"), icono: Droplets, color: "#0ea5e9" },
+  { t: tr("Internet"), icono: Wifi, color: "#6366f1" },
+  { t: tr("Celular"), icono: Smartphone, color: "#10b981" },
+  { t: tr("Gas"), icono: Flame, color: "#ef4444" },
+  { t: tr("Netflix"), icono: Tv, color: "#e11d48" },
+  { t: tr("Gimnasio"), icono: Dumbbell, color: "#14b8a6" },
+  { t: tr("Seguro"), icono: ShieldCheck, color: "#64748b" },
+]
 
 // ─── Filtro "Este periodo" y su resumen ─────────────────────────────────────
 

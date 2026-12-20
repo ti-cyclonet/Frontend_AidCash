@@ -7,13 +7,12 @@ import { Button } from "@/components/ui/button"
 import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts"
 import {
   Wallet, ChevronRight,
-  TrendingUp, Sparkles, Eye,
+  TrendingUp, Sparkles,
 } from "lucide-react"
 import Link from "next/link"
 import { cn } from "@/lib/utils"
 import { OdometerAmount } from "@/components/ui/odometer-amount"
 import { useAppContext } from "@/lib/app-context"
-import { usePlan } from "@/lib/plan-context"
 import { useFinanceData } from "@/hooks/use-finance-data"
 import { SemanaHero, ArbolMini, MisionesMini } from "@/components/inicio/InicioVivo"
 import { ResumenCoachCard } from "@/components/inicio/ResumenCoachCard"
@@ -30,10 +29,10 @@ import { CategoryDistributionCard } from "@/components/gestion/CategoryDistribut
 import { tr } from "@/lib/i18n"
 import { AvisoMovimientos } from "@/components/movimientos/AvisoMovimientos"
 import { IconoEmoji } from "@/components/iconos/IconoKiri"
+import { EncabezadoInicio } from "@/components/inicio/EncabezadoInicio"
 
 export default function DashboardPage() {
   const { formatAmount, incomeFrequency, diasCobro, onboardingDone, user } = useAppContext()
-  const { plan } = usePlan()
   const { debts, loading: cargandoFinanzas } = useFinanceData()
   const router = useRouter()
 
@@ -108,29 +107,8 @@ export default function DashboardPage() {
         <WelcomeOnboarding onComplete={handleWelcomeComplete} />
       )}
 
-      {/* ═══ HEADER ═══ */}
-      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-foreground">{tr("¡Hola, {0}!", [user.nombre?.split(" ")[0] || tr("Usuario")])}</h1>
-          <div className="flex items-center gap-2 mt-1">
-            <p className="text-muted-foreground text-sm">{tr("Estás construyendo tu mejor futuro financiero.")}</p>
-            <Link href="/mi-plan" className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-kiri-emerald/10 text-kiri-emerald hover:bg-kiri-emerald/20 transition-colors">
-              {plan?.planName || "FREE"}
-            </Link>
-          </div>
-        </div>
-        {/* Saldo total pill */}
-        <Card className="border-none bg-card shadow-sm rounded-2xl shrink-0">
-          <CardContent className="px-5 py-3 flex items-center gap-3">
-            <div className="flex flex-col items-end">
-              <span className="text-[10px] font-bold text-muted-foreground flex items-center gap-1">{tr("Saldo total")}{" "}<Eye className="h-3 w-3" />
-              </span>
-              <OdometerAmount value={saldoTotal} formatAmount={formatAmount} className="text-xl sm:text-2xl font-black text-foreground" />
-              <span className="text-[9px] text-muted-foreground">{tr("Actualizado hoy")}</span>
-            </div>
-          </CardContent>
-        </Card>
-      </header>
+      {/* ═══ HEADER: saludo, plan y saldo total ═══ */}
+      <EncabezadoInicio nombre={user.nombre?.split(" ")[0] || tr("Usuario")} saldo={saldoTotal} formatAmount={formatAmount} />
 
       {/* Movimientos del banco que llegaron por correo y esperan confirmación */}
       <AvisoMovimientos />

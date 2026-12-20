@@ -36,6 +36,8 @@ import type { SharedPocket } from "@/lib/types"
 import { tr } from "@/lib/i18n"
 import { celebrarLogro } from "@/components/referidos/CompartirLogro"
 import { IconoEmoji } from "@/components/iconos/IconoKiri"
+import { Atajos, MasOpciones, MontoGrande, type Atajo } from "@/components/formularios/Campos"
+import { ShieldCheck as IcoEscudo, Gift as IcoRegalo, Smartphone as IcoCelular } from "lucide-react"
 
 // ─── Tipos de bolsillos ───────────────────────────────────────────────────────
 type PocketIcon = "piggybank" | "plane" | "home" | "education" | "car" | "health" | "star" | "wallet"
@@ -66,6 +68,18 @@ const POCKET_ICONS: { value: PocketIcon; icon: React.ReactNode; label: string }[
   { value: "health",     icon: <Heart className="h-5 w-5" />,           label: tr("Salud") },
   { value: "star",       icon: <Star className="h-5 w-5" />,            label: tr("Meta") },
   { value: "wallet",     icon: <Wallet className="h-5 w-5" />,          label: tr("General") },
+]
+
+/** Metas comunes: un toque pone nombre, ícono y color */
+const ATAJOS_BOLSILLO: { atajo: Atajo; icono: PocketIcon; color: PocketColor }[] = [
+  { atajo: { t: tr("Viaje"), icono: Plane, color: "#0ea5e9" }, icono: "plane", color: "sky" },
+  { atajo: { t: tr("Emergencias"), icono: IcoEscudo, color: "#f43f5e" }, icono: "health", color: "rose" },
+  { atajo: { t: tr("Casa"), icono: Home, color: "#8b5cf6" }, icono: "home", color: "lavender" },
+  { atajo: { t: tr("Estudio"), icono: GraduationCap, color: "#6366f1" }, icono: "education", color: "periwinkle" },
+  { atajo: { t: tr("Vehículo"), icono: Car, color: "#f59e0b" }, icono: "car", color: "amber" },
+  { atajo: { t: tr("Regalos"), icono: IcoRegalo, color: "#f97316" }, icono: "star", color: "orange" },
+  { atajo: { t: tr("Tecnología"), icono: IcoCelular, color: "#14b8a6" }, icono: "wallet", color: "teal" },
+  { atajo: { t: tr("Salud"), icono: Heart, color: "#ec4899" }, icono: "health", color: "pink" },
 ]
 
 const POCKET_COLORS: { value: PocketColor; bg: string; text: string; bar: string; ring: string }[] = [
@@ -835,16 +849,15 @@ function AhorroContent() {
             <DialogDescription>{tr("Define tu meta y personaliza tu bolsillo.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-bold">{tr("Nombre del bolsillo")}</Label>
+            <div className="space-y-2">
+              <Label className="text-xs font-bold">{tr("¿Para qué vas a ahorrar?")}</Label>
+              <Atajos items={ATAJOS_BOLSILLO.map(x => x.atajo)} activo={pocketForm.nombre}
+                onPick={at => { const x = ATAJOS_BOLSILLO.find(y => y.atajo.t === at.t); if (x) setPocketForm(f => ({ ...f, nombre: at.t, icono: x.icono, color: x.color })) }} />
               <Input placeholder={tr("Ej: Viaje a Cartagena")} value={pocketForm.nombre}
-                onChange={e => setPocketForm(f => ({ ...f, nombre: e.target.value }))} className="h-11 rounded-xl" autoFocus />
+                onChange={e => setPocketForm(f => ({ ...f, nombre: e.target.value }))} className="h-11 rounded-xl" />
             </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-bold">{tr("Meta")}{" "}<span className="font-normal text-muted-foreground">{tr("(opcional)")}</span></Label>
-              <MoneyInput value={pocketForm.meta} onChange={v => setPocketForm(f => ({ ...f, meta: v }))}
-                className="h-12 text-xl font-bold rounded-xl" placeholder="0" />
-            </div>
+            <MontoGrande valor={pocketForm.meta} onChange={v => setPocketForm(f => ({ ...f, meta: v }))}
+              etiqueta={tr("Meta (opcional)")} montos={[500000, 1000000, 2000000, 5000000, 10000000]} color="text-emerald-600 dark:text-emerald-400" />
 
             {/* ═══ SELECTOR: Tipo de meta (libre vs con fecha) ═══ */}
             {Number(pocketForm.meta) > 0 && (
@@ -952,6 +965,7 @@ function AhorroContent() {
               </div>
             )}
 
+            <MasOpciones titulo={tr("Personalizar")} resumen={tr("Lo que ya llevas, descripción, ícono y color")}>
             <div className="space-y-1.5">
               <Label className="text-xs font-bold">{tr("¿Ya llevas algo ahorrado?")}{" "}<span className="font-normal text-muted-foreground">{tr("(opcional)")}</span></Label>
               <MoneyInput value={pocketForm.acumuladoInicial} onChange={v => setPocketForm(f => ({ ...f, acumuladoInicial: v }))}
@@ -986,6 +1000,7 @@ function AhorroContent() {
                 ))}
               </div>
             </div>
+            </MasOpciones>
           </div>
           <DialogFooter className="gap-2 pt-2">
             <Button variant="ghost" onClick={() => setNewPocketOpen(false)}>{tr("Cancelar")}</Button>
