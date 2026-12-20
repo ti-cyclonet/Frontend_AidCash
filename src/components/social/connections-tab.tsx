@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils"
 import { connectionsApi } from "@/lib/api-client"
 import { useSocket, SOCKET_EVENTS } from "@/lib/socket-context"
 import { useToast } from "@/hooks/use-toast"
-import { GamificationLeaderboard, LeaderboardEntry } from "@/components/social/GamificationLeaderboard"
+import { RachaGlobal } from "@/components/social/RachaGlobal"
 import { HogarPresupuesto } from "@/components/social/HogarPresupuesto"
 import { ConnectionProfileCard } from "@/components/social/ConnectionProfileCard"
 import { AddConnectionModal } from "@/components/social/AddConnectionModal"
@@ -333,33 +333,15 @@ export function ConnectionsTab({ myId, showInviteModal = false, onCloseInviteMod
         return partnerConn ? <ParejaChallenge connection={partnerConn} myId={myId} /> : null
       })()}
 
-      {/* ── Racha entre amigos + Jardines vecinos (solo conexiones tipo amigo) ── */}
-      {friends.length > 0 && myGarden && (
-        <section className="space-y-4">
-          <GamificationLeaderboard
-            entries={[
-              ...friends.map(f => ({
-                id: f.connectionId,
-                nombre: f.peer.nombre,
-                avatarUrl: f.peer.avatarUrl,
-                streakActual: f.streak,
-                streakMejor: f.streakMejor,
-                badgesCount: f.badgesCount,
-                health: f.health,
-              })),
-              {
-                id: myId,
-                nombre: tr("Tú"),
-                streakActual: myGarden.streak,
-                streakMejor: myGarden.streakMejor,
-                badgesCount: myGarden.badgesCount,
-                health: myGarden.health,
-                isCurrentUser: true,
-              },
-            ] as LeaderboardEntry[]}
-          />
-          <NeighborGardens friends={friends} friendsWhoWateredYouToday={friendsWhoWateredYouToday} onWater={water} />
-        </section>
+      {/* ── Racha: Toda Kiri / Mis conexiones (debajo de las conexiones) ── */}
+      <RachaGlobal conexiones={myGarden ? [
+        ...friends.map(f => ({ id: f.connectionId, nombre: f.peer.nombre, avatarUrl: f.peer.avatarUrl, racha: f.streak, mejor: f.streakMejor, insignias: f.badgesCount })),
+        { id: myId, nombre: tr("Tú"), racha: myGarden.streak, mejor: myGarden.streakMejor, insignias: myGarden.badgesCount, esYo: true },
+      ] : []} />
+
+      {/* ── Jardines vecinos (cuando hay conexiones) ── */}
+      {friends.length > 0 && (
+        <NeighborGardens friends={friends} friendsWhoWateredYouToday={friendsWhoWateredYouToday} onWater={water} />
       )}
 
       {/* Tarjeta de perfil de conexión */}

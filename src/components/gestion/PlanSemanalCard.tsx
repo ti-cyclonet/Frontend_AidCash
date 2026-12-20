@@ -14,10 +14,10 @@
  * (lib/plan-semanal.ts); aquí solo se pide y se anima.
  */
 import { useCallback, useEffect, useRef, useState } from "react"
-import { motion } from "framer-motion"
+import { AnimatePresence, motion } from "framer-motion"
 import {
   CalendarRange, PiggyBank, ShoppingBag, Sparkles, TrendingUp, Gauge, Landmark,
-  Bug, ArrowRightLeft, AlertTriangle, Wallet, Hourglass, Coins, Flame, CalendarX, Trophy,
+  Bug, ArrowRightLeft, AlertTriangle, Wallet, Hourglass, Coins, Flame, CalendarX, Trophy, ChevronDown,
 } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
@@ -151,14 +151,9 @@ export function PlanSemanalCard({ obligaciones, saldo, formatAmount, listo = tru
           </p>
         )}
 
-        {/* Consejos */}
+        {/* Consejos: plegados para que la tarjeta no quede tan larga */}
         {plan.consejos.length > 0 && !sinSaldo && (
-          <div className="space-y-2 pt-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Sparkles className="h-3 w-3" />{quincenal ? tr("Consejos para esta quincena") : tr("Consejos para este mes")}
-            </p>
-            {plan.consejos.map((c, i) => <Consejo key={i} c={c} formatAmount={formatAmount} i={i} />)}
-          </div>
+          <ConsejosPlegables titulo={quincenal ? tr("Consejos para esta quincena") : tr("Consejos para este mes")} consejos={plan.consejos} formatAmount={formatAmount} />
         )}
       </CardContent>
     </Card>
@@ -336,10 +331,47 @@ function SemanaActual({ s, plan, formatAmount }: { s: SemanaPlan; plan: PlanSema
 
 // ─── Consejos ─────────────────────────────────────────────────────────────────
 
+/** Una línea con los íconos de los consejos; al tocarla se despliegan */
+function ConsejosPlegables({ titulo, consejos, formatAmount }: { titulo: string; consejos: ConsejoPlan[]; formatAmount: Fmt }) {
+  const [abierto, setAbierto] = useState(false)
+  return (
+    <div className="pt-1">
+      <button type="button" onClick={() => setAbierto(v => !v)} aria-expanded={abierto}
+        className="w-full flex items-center gap-2.5 rounded-xl bg-muted/40 px-3 py-2.5 text-left transition-colors hover:bg-muted/60 active:scale-[0.99]">
+        <Sparkles className="h-3.5 w-3.5 text-kiri-emerald dark:text-kiri-spring shrink-0" />
+        <span className="flex-1 min-w-0">
+          <span className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{titulo}</span>
+          <span className="block text-[11px] text-foreground/70">{abierto ? tr("Toca para ocultarlos") : consejos.length === 1 ? tr("1 consejo para ti") : tr("{0} consejos para ti", [consejos.length])}</span>
+        </span>
+        {!abierto && (
+          <span className="flex -space-x-1.5">
+            {consejos.slice(0, 3).map((c, i) => {
+              const { Icono, tono } = textoConsejo(c, formatAmount)
+              return <span key={i} className={cn("h-6 w-6 rounded-full flex items-center justify-center ring-2 ring-card", tono)}><Icono className="h-3 w-3" /></span>
+            })}
+          </span>
+        )}
+        <motion.span animate={{ rotate: abierto ? 180 : 0 }} className="text-muted-foreground"><ChevronDown className="h-4 w-4" /></motion.span>
+      </button>
+      <AnimatePresence initial={false}>
+        {abierto && (
+          <motion.div key="consejos" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.25 }} className="overflow-hidden">
+            <div className="space-y-2 pt-2">
+              {consejos.map((c, i) => <Consejo key={i} c={c} formatAmount={formatAmount} i={i} />)}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+
 function Consejo({ c, formatAmount, i }: { c: ConsejoPlan; formatAmount: Fmt; i: number }) {
   const { Icono, texto, tono } = textoConsejo(c, formatAmount)
   return (
-    <motion.div initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.15 + i * 0.08 }}
+    <motion.div initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.05 + i * 0.06 }}
       className="flex items-start gap-2.5 rounded-xl bg-muted/40 p-2.5">
       <div className={cn("h-7 w-7 rounded-lg flex items-center justify-center shrink-0", tono)}>
         <Icono className="h-3.5 w-3.5" />
