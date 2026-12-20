@@ -176,7 +176,9 @@ export default function PerfilPage() {
   return (
     <div className="space-y-5 pb-4">
       {/* Tarjeta de la persona: foto, nombre, plan y lo que lleva su árbol */}
-      <motion.section {...aparece(0)} className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-kiri-forest via-[#1f5a40] to-[#0f2b20] text-white shadow-xl shadow-kiri-forest/20">
+      <motion.section {...aparece(0)} className="relative overflow-hidden rounded-[28px] text-white shadow-xl shadow-kiri-forest/20"
+        /* el degradado va en línea: no depende de clases generadas (con CSS viejo en caché se veía casi blanco) */
+        style={{ background: "linear-gradient(135deg, #1B4332 0%, #1f5a40 55%, #0f2b20 100%)" }}>
         <span aria-hidden className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-emerald-300/15 blur-2xl" />
         <span aria-hidden className="pointer-events-none absolute -left-8 bottom-0 h-28 w-28 rounded-full bg-amber-200/10 blur-2xl" />
         <motion.span aria-hidden className="pointer-events-none absolute right-6 top-16 text-emerald-200/20"
@@ -196,7 +198,7 @@ export default function PerfilPage() {
               </span>
             </button>
             <div className="min-w-0 flex-1 pt-1">
-              <h1 className="text-xl font-black leading-tight truncate">{user.nombre || tr("Perfil")}</h1>
+              <h1 className="text-lg font-black leading-tight line-clamp-2 break-words">{user.nombre || tr("Perfil")}</h1>
               {user.username && <p className="text-[13px] font-semibold text-emerald-100/80 truncate">@{user.username}</p>}
               <p className="text-[11px] text-white/55 truncate">{displayEmail}</p>
               <span className={cn("mt-2 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-black tracking-wide", estiloPlan.pastilla)}>
