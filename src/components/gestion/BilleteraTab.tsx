@@ -421,6 +421,9 @@ export function BilleteraTab() {
         }}
       />
 
+      {/* ═══ PRÓXIMO PERIODO: una línea; al tocarla, la lista de lo que toca pagar y si alcanza ═══ */}
+      <ProximoPeriodo formatAmount={formatAmount} />
+
       {/* ═══ PLAN SEMANAL: lo primero, cuánto gastar cada semana hasta el próximo cobro ═══ */}
       <PlanSemanalCard listo={!cargandoFinanzas} obligaciones={displayObligationsTotal} saldo={total} formatAmount={formatAmount} />
 
@@ -478,9 +481,6 @@ export function BilleteraTab() {
         </CardContent>
       </Card>
 
-
-      {/* ═══ PRÓXIMO PERIODO: una línea; al tocarla, la lista de lo que toca pagar y si alcanza ═══ */}
-      <ProximoPeriodo formatAmount={formatAmount} />
 
       {/* ═══ MODAL REGISTRAR INGRESO ═══ */}
       <Dialog open={incomeOpen} onOpenChange={v => { setIncomeOpen(v); if (!v) resetAvance() }}>
