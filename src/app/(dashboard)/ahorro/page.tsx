@@ -488,7 +488,7 @@ function AhorroContent() {
           <h1 className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{tr("Ahorro")}</h1>
           <p className="text-muted-foreground text-sm">{tr("Cada peso que guardas riega tu árbol.")}</p>
         </div>
-        <AnimatedBalance value={wallet.cashBalance} formatAmount={formatAmount} label={tr("Saldo disponible")} />
+        <AnimatedBalance value={wallet.cashBalance} formatAmount={formatAmount} />
       </header>
 
       {/* ── Ahorro / Emergencia ── */}

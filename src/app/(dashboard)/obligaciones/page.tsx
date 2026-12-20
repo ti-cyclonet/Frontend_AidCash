@@ -869,7 +869,7 @@ export default function ObligacionesPage() {
             </Button>
           )}
           {/* Saldo al extremo derecho: primero las acciones (registrar), luego el saldo. */}
-          <AnimatedBalance value={wallet.cashBalance} formatAmount={formatAmount} label={tr("Saldo total")} showToggle={false} className="scale-90 sm:scale-100 origin-right" />
+          <AnimatedBalance value={wallet.cashBalance} formatAmount={formatAmount} />
         </div>
       </header>
 

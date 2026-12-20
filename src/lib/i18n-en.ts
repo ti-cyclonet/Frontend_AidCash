@@ -4618,4 +4618,5 @@ export const EN: Record<string, string> = {
   "{0} conexiones": "{0} connections",
   "Ver a todos ({0})": "See everyone ({0})",
   "Registra algo cada día para subir: cada día de racha le da XP a tu árbol.": "Record something every day to climb: each streak day gives your tree XP.",
+  "{0}: ver mi Billetera": "{0}: see my Wallet",
 }
