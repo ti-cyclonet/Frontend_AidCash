@@ -2,19 +2,20 @@
 
 /**
  * Movimientos automáticos (KIRI PRO): el usuario reenvía las alertas de su
- * banco a su dirección de Kiri y aquí le llegan por confirmar. Con un toque
- * quedan como gasto (con la categoría que Kiri aprendió) o como ingreso.
+ * banco a su dirección de Kiri y aquí le llegan por confirmar, ya con nombre,
+ * categoría y si es hormiga. Los puede corregir y con un toque quedan como
+ * gasto o como ingreso.
  *
  * Arriba un encabezado animado que muestra la idea (banco → correo → Kiri),
  * luego lo que espera una acción y la guía en pasos cortos, que se hace una
  * sola vez; ya funcionando, la guía queda plegada.
  */
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import {
-  ArrowDownLeft, BellRing, Check, ChevronDown, CreditCard, Landmark, Loader2, Lock, Mail,
-  RefreshCw, ShieldCheck, ShoppingBag, Sparkles, Sprout, Timer, Wallet, X,
+  BellRing, Check, ChevronDown, Landmark, Loader2, Lock, Mail,
+  RefreshCw, ShieldCheck, Sparkles, Sprout, Timer,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { usePlan } from "@/lib/plan-context"
@@ -27,6 +28,7 @@ import { vibrar } from "@/lib/nativo"
 import { localeFecha, tr } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { GuiaReenvio } from "@/components/movimientos/GuiaReenvio"
+import { TarjetaMovimiento, borradorInicial, type Borrador } from "@/components/movimientos/TarjetaMovimiento"
 
 /** Ejemplos que pasan por el encabezado y por el filtro de muestra */
 const EJEMPLOS = [
@@ -48,6 +50,9 @@ export default function MovimientosPage() {
   const [categorias, setCategorias] = useState<BudgetCategory[]>([])
   const [verGuia, setVerGuia] = useState(false)
   const [registrandoTodos, setRegistrandoTodos] = useState(false)
+  // Lo que el usuario ha corregido de cada movimiento antes de registrarlo
+  const [cambios, setCambios] = useState<Record<string, Partial<Borrador>>>({})
+  const creadas = useRef<Record<string, string>>({})
 
   const cargar = useCallback(async () => {
     const [e, l, c] = await Promise.all([movimientosBancoApi.estado(), movimientosBancoApi.lista(), budgetCategoriesApi.list("gasto")])
@@ -87,14 +92,34 @@ export default function MovimientosPage() {
 
   const quitar = (id: string) => setMovs(l => (l ?? []).filter(m => m.id !== id))
 
+  const borrador = (m: MovimientoBanco): Borrador => ({ ...borradorInicial(m, tarjetas), ...cambios[m.id] })
+
+  /** La categoría elegida; si es una que Kiri propuso y no existe, la crea (una sola vez) */
+  const categoriaDe = async (m: MovimientoBanco, b: Borrador): Promise<string | null> => {
+    const nueva = m.categoriaNueva
+    if (!b.crearCategoria || !nueva) return b.categoriaId
+    const ya = creadas.current[nueva.nombre] ?? categorias.find(c => c.nombre.toLowerCase() === nueva.nombre.toLowerCase())?.id
+    if (ya) return ya
+    const { data } = await budgetCategoriesApi.create({ ...nueva, tipo: "gasto" })
+    if (!data) return null
+    creadas.current[nueva.nombre] = data.category.id
+    setCategorias(l => [...l, data.category])
+    return data.category.id
+  }
+
   /** Crea el gasto o el ingreso y lo marca como registrado. true si quedó. */
-  const registrar = async (m: MovimientoBanco, opc: { categoriaId: string | null; tarjetaId: string | null; tipoIngreso: "salario" | "extra" }): Promise<boolean> => {
+  const registrar = async (m: MovimientoBanco): Promise<boolean> => {
+    const b = borrador(m)
+    const nombre = b.nombre.trim()
     if (m.tipo === "gasto") {
-      const gasto = await addImpulseExpense({ nombre: m.comercio, monto: m.monto, categoria: "otro", budgetCategoryId: opc.categoriaId, tarjetaId: opc.tarjetaId ?? undefined, cuotas: opc.tarjetaId ? 1 : undefined })
+      const gasto = await addImpulseExpense({
+        nombre, monto: m.monto, categoria: "otro", esHormiga: b.esHormiga, budgetCategoryId: await categoriaDe(m, b),
+        tarjetaId: b.tarjetaId ?? undefined, cuotas: b.tarjetaId ? 1 : undefined,
+      })
       if (!gasto) return false
       await movimientosBancoApi.registrado(m.id, { gastoId: gasto.id })
     } else {
-      const { data, error } = await userApi.walletIncome(m.monto, opc.tipoIngreso, m.comercio)
+      const { data, error } = await userApi.walletIncome(m.monto, b.tipoIngreso, nombre || tr("Ingreso"))
       const id = data?.record?.id
       if (error || typeof id !== "string") { toast({ title: tr("No se pudo registrar el ingreso"), variant: "destructive" }); return false }
       await movimientosBancoApi.registrado(m.id, { ingresoId: id })
@@ -109,17 +134,20 @@ export default function MovimientosPage() {
     quitar(m.id)
   }
 
-  // Todos con lo que Kiri sugiere (categoría aprendida; tarjeta si hay una sola)
+  // Todos como están en pantalla; los gastos sin nombre se quedan para que diga qué fueron
   const registrarTodos = async () => {
     if (!movs?.length) return
+    const listos = movs.filter(m => m.tipo === "ingreso" || borrador(m).nombre.trim())
+    const sinNombre = movs.length - listos.length
     setRegistrandoTodos(true)
     let n = 0
-    for (const m of movs) {
-      const tarjeta = m.medio === "tarjeta_credito" && tarjetas.length === 1 ? tarjetas[0].id : null
-      if (await registrar(m, { categoriaId: m.budgetCategoryId, tarjetaId: tarjeta, tipoIngreso: "extra" })) n++
-    }
+    for (const m of listos) if (await registrar(m)) n++
     setRegistrandoTodos(false)
-    if (n) { vibrar("logro"); toast({ title: tr("Listo: {0} movimientos registrados", [n]) }) }
+    if (n) vibrar("logro")
+    if (n || sinNombre) toast({
+      title: n ? tr("Listo: {0} movimientos registrados", [n]) : tr("Falta decir qué fueron"),
+      description: sinNombre ? tr("Ponles nombre a los que faltan ({0}) y regístralos.", [sinNombre]) : undefined,
+    })
   }
 
   if (!cargandoPlan && !esPro) {
@@ -187,8 +215,8 @@ export default function MovimientosPage() {
               <ul className="space-y-2.5">
                 <AnimatePresence initial={false}>
                   {movs.map(m => (
-                    <TarjetaMovimiento key={m.id} m={m} categorias={categorias} tarjetas={tarjetas} formatAmount={formatAmount}
-                      onRegistrar={registrar} onDescartar={descartar} />
+                    <TarjetaMovimiento key={m.id} m={m} b={borrador(m)} onCambio={c => setCambios(x => ({ ...x, [m.id]: { ...x[m.id], ...c } }))}
+                      categorias={categorias} tarjetas={tarjetas} formatAmount={formatAmount} onRegistrar={registrar} onDescartar={descartar} />
                   ))}
                 </AnimatePresence>
               </ul>
@@ -336,79 +364,5 @@ function BancosQueLee({ bancos }: { bancos: string[] }) {
         </motion.div>
       </div>
     </div>
-  )
-}
-
-function TarjetaMovimiento({ m, categorias, tarjetas, formatAmount, onRegistrar, onDescartar }: {
-  m: MovimientoBanco
-  categorias: BudgetCategory[]
-  tarjetas: { id: string; nombre: string }[]
-  formatAmount: (n: number) => string
-  onRegistrar: (m: MovimientoBanco, opc: { categoriaId: string | null; tarjetaId: string | null; tipoIngreso: "salario" | "extra" }) => Promise<boolean>
-  onDescartar: (m: MovimientoBanco) => Promise<void>
-}) {
-  const [categoriaId, setCategoriaId] = useState<string | null>(m.budgetCategoryId)
-  const conTarjeta = m.tipo === "gasto" && m.medio === "tarjeta_credito" && tarjetas.length > 0
-  const [tarjetaId, setTarjetaId] = useState<string | null>(conTarjeta && tarjetas.length === 1 ? tarjetas[0].id : null)
-  const [tipoIngreso, setTipoIngreso] = useState<"salario" | "extra">("extra")
-  const [ocupado, setOcupado] = useState<"si" | "no" | null>(null)
-  const esGasto = m.tipo === "gasto"
-  const fecha = new Date(m.fecha).toLocaleDateString(localeFecha(), { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
-
-  const chip = (activo: boolean) => cn("shrink-0 rounded-full border px-3 py-1 text-[12px] font-medium transition-colors",
-    activo ? "border-kiri-emerald bg-kiri-emerald text-white" : "border-border hover:bg-muted")
-
-  return (
-    <motion.li layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 40, height: 0, marginTop: 0 }}
-      transition={{ type: "spring", stiffness: 380, damping: 32 }}
-      className="rounded-3xl border border-border bg-card p-4 space-y-3 overflow-hidden">
-      <div className="flex items-center gap-3">
-        <div className={cn("h-10 w-10 rounded-2xl flex items-center justify-center shrink-0",
-          esGasto ? "bg-rose-500/10 text-rose-600 dark:text-rose-400" : "bg-kiri-emerald/10 text-kiri-emerald")}>
-          {esGasto ? <ShoppingBag className="h-4 w-4" /> : <ArrowDownLeft className="h-4 w-4" />}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-bold truncate">{m.comercio}</p>
-          <p className="text-[11px] text-muted-foreground truncate">{m.banco} · {fecha}{m.ultimos4 ? ` · *${m.ultimos4}` : ""}</p>
-        </div>
-        <p className={cn("text-base font-black tabular-nums shrink-0", !esGasto && "text-kiri-emerald")}>{esGasto ? "-" : "+"}{formatAmount(m.monto)}</p>
-      </div>
-
-      {esGasto && categorias.length > 0 && (
-        <div className="flex gap-1.5 overflow-x-auto -mx-1 px-1 pb-0.5 [scrollbar-width:none]">
-          {categorias.map(c => (
-            <button key={c.id} type="button" onClick={() => setCategoriaId(id => id === c.id ? null : c.id)} className={chip(categoriaId === c.id)}>{c.nombre}</button>
-          ))}
-        </div>
-      )}
-
-      {conTarjeta && (
-        <div className="flex gap-1.5 overflow-x-auto -mx-1 px-1 [scrollbar-width:none]">
-          {tarjetas.map(t => (
-            <button key={t.id} type="button" onClick={() => setTarjetaId(t.id)} className={cn(chip(tarjetaId === t.id), "flex items-center gap-1")}><CreditCard className="h-3 w-3" />{t.nombre}</button>
-          ))}
-          <button type="button" onClick={() => setTarjetaId(null)} className={cn(chip(tarjetaId === null), "flex items-center gap-1")}><Wallet className="h-3 w-3" />{tr("De mi plata")}</button>
-        </div>
-      )}
-
-      {!esGasto && (
-        <div className="flex gap-1.5">
-          <button type="button" onClick={() => setTipoIngreso("salario")} className={chip(tipoIngreso === "salario")}>{tr("Sueldo")}</button>
-          <button type="button" onClick={() => setTipoIngreso("extra")} className={chip(tipoIngreso === "extra")}>{tr("Ingreso extra")}</button>
-        </div>
-      )}
-
-      <div className="flex gap-2">
-        <button type="button" disabled={!!ocupado} onClick={async () => { setOcupado("no"); await onDescartar(m); setOcupado(null) }}
-          className="h-10 px-3 rounded-xl border border-border text-[13px] font-medium whitespace-nowrap flex items-center gap-1.5 disabled:opacity-50">
-          {ocupado === "no" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <X className="h-3.5 w-3.5" />}{tr("No lo anotes")}
-        </button>
-        <button type="button" disabled={!!ocupado}
-          onClick={async () => { setOcupado("si"); vibrar("toque"); const ok = await onRegistrar(m, { categoriaId, tarjetaId, tipoIngreso }); if (!ok) setOcupado(null) }}
-          className="flex-1 min-w-0 h-10 rounded-xl bg-kiri-emerald text-white text-[13px] font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 disabled:opacity-60">
-          {ocupado === "si" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}{tr("Registrar")}
-        </button>
-      </div>
-    </motion.li>
   )
 }

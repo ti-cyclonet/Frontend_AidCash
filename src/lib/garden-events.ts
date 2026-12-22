@@ -14,16 +14,18 @@
  */
 
 const LLUVIA_KEY = "kiri_garden_pending_rain"
-const TORMENTA_KEY = "kiri_garden_pending_storm"
+const HORMIGAS_KEY = "kiri_garden_pending_storm"
 const INGRESO_KEY = "kiri_garden_pending_income"
 const PAGO_KEY = "kiri_garden_pending_payment"
 const VIGENCIA_MS = 24 * 60 * 60 * 1000
 
 export const GARDEN_EVENT_RAIN = "kiri:saving-registered"
-export const GARDEN_EVENT_STORM = "kiri:impulse-registered"
+export const GARDEN_EVENT_HORMIGA = "kiri:impulse-registered"
 export const GARDEN_EVENT_INCOME = "kiri:income-registered"
 /** Se pagó una obligación o se saldó una deuda: el Jardín vuelve a pedir sus monedas y cofres. */
 export const GARDEN_EVENT_MONEDAS = "kiri:garden-coins"
+/** El Jardín vio un cofre que antes no estaba: sale el aviso de cofre nuevo (CofreRegaloBienvenida). */
+export const GARDEN_EVENT_COFRE = "kiri:garden-chest"
 
 // Por cuenta: si en el mismo navegador entra otra persona, no hereda la
 // lluvia / el rayo / el sol pendientes de la anterior.
@@ -46,14 +48,14 @@ export function marcarLluviaDeAhorro(monto: number) {
  * Se registró un gasto hormiga. A diferencia de la lluvia y el sol, aquí se
  * guarda una lista: cada gasto sale como una hormiga cuando entras al Jardín.
  */
-export function marcarTormentaHormiga(nombre: string, monto = 0) {
+export function marcarGastoHormiga(nombre: string, monto = 0) {
   if (typeof window === "undefined") return
   const detalle = { nombre, monto }
   try {
-    const previos = leerLista<{ nombre: string; monto: number }>(TORMENTA_KEY)
-    localStorage.setItem(porUsuario(TORMENTA_KEY), JSON.stringify([...previos, { ...detalle, at: Date.now() }].slice(-20)))
+    const previos = leerLista<{ nombre: string; monto: number }>(HORMIGAS_KEY)
+    localStorage.setItem(porUsuario(HORMIGAS_KEY), JSON.stringify([...previos, { ...detalle, at: Date.now() }].slice(-20)))
   } catch { /* sin storage */ }
-  window.dispatchEvent(new CustomEvent(GARDEN_EVENT_STORM, { detail: detalle }))
+  window.dispatchEvent(new CustomEvent(GARDEN_EVENT_HORMIGA, { detail: detalle }))
 }
 
 /**
@@ -120,11 +122,11 @@ function leerLista<T>(key: string): T[] {
 export const consumirLluviaPendiente = () => consumir<{ monto: number }>(LLUVIA_KEY)
 export const consumirIngresoPendiente = () => consumir<{ monto: number }>(INGRESO_KEY)
 export const consumirPagoPendiente = () => consumir<{ deudaSaldada: boolean }>(PAGO_KEY)
-export function consumirTormentasPendientes(): { nombre: string; monto: number }[] {
+export function consumirHormigasPendientes(): { nombre: string; monto: number }[] {
   if (typeof window === "undefined") return []
   try {
-    const lista = leerLista<{ nombre: string; monto?: number }>(TORMENTA_KEY)
-    localStorage.removeItem(porUsuario(TORMENTA_KEY))
+    const lista = leerLista<{ nombre: string; monto?: number }>(HORMIGAS_KEY)
+    localStorage.removeItem(porUsuario(HORMIGAS_KEY))
     return lista.map(g => ({ nombre: g.nombre, monto: Number(g.monto) || 0 }))
   } catch {
     return []

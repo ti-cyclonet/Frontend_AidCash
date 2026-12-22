@@ -524,7 +524,7 @@ function AhorroContent() {
                 </span>
               )}
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-300/25 px-2.5 py-1 text-[11px] font-semibold text-amber-100">
-                <IconoEmoji e="🪙" className="h-3 w-3" sinColor />{tr("+10 monedas al ahorrar")}
+                <IconoEmoji e="🪙" className="h-3 w-3" sinColor />{tr("+15 monedas al ahorrar")}
               </span>
             </div>
             <div className="relative grid grid-cols-2 gap-2 px-4 pb-4">

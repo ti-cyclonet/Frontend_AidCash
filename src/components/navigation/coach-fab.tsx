@@ -222,7 +222,10 @@ export function CoachFab() {
   const [contento, setContento] = useState(false)
   // Mensajes que llegaron con el chat abierto: entran animados (los viejos no)
   const [vivos, setVivos] = useState<Set<string>>(() => new Set())
+  // Solo con mouse: en el celular el toque dejaba el "hover" pegado y la
+  // mascota seguía saltando después de cerrar el chat
   const [fabHover, setFabHover] = useState(false)
+  useEffect(() => { if (isOpen) { setFabHover(false); setShowSatellites(false) } }, [isOpen])
   const cerrarSimulador = () => {
     setSimDeuda(null); setSimAhorro(null)
     if (volverAlChat) { setVolverAlChat(false); setIsOpen(true) }
@@ -661,7 +664,8 @@ export function CoachFab() {
       {/* ══════════ FAB principal + satélites ══════════ */}
       {!isOpen && (
         <div className="fixed z-50 flex flex-col items-center gap-3 bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))] right-4 lg:bottom-8 lg:right-8"
-          onMouseEnter={() => { setFabHover(true); handleFabMouseEnter() }} onMouseLeave={() => { setFabHover(false); handleFabMouseLeave() }}>
+          onPointerEnter={e => { if (e.pointerType !== "mouse") return; setFabHover(true); handleFabMouseEnter() }}
+          onPointerLeave={() => { setFabHover(false); handleFabMouseLeave() }}>
           <div className={cn("flex-col items-center gap-3 transition-all duration-300 ease-out hidden lg:flex",
             showSatellites ? "opacity-100 translate-y-0 pointer-events-auto" : "opacity-0 translate-y-4 pointer-events-none")}>
             {[
@@ -818,7 +822,7 @@ export function CoachFab() {
                     ) : (
                       <div className="flex flex-col items-center gap-3 rounded-[28px] bg-gradient-to-b from-kiri-emerald/10 to-transparent py-5">
                         <MascotaKiri estado="quieto" />
-                        <motion.button onClick={abrirVoz} whileTap={{ scale: 0.9 }} animate={{ boxShadow: ["0 0 0 0 rgba(45,106,79,.45)", "0 0 0 18px rgba(45,106,79,0)"] }} transition={{ duration: 1.6, repeat: Infinity }}
+                        <motion.button onClick={abrirVoz} whileTap={{ scale: 0.9 }}
                           className="flex h-16 w-16 items-center justify-center rounded-full bg-kiri-emerald text-white">
                           <Mic className="h-7 w-7" />
                         </motion.button>
@@ -978,7 +982,6 @@ export function CoachFab() {
             {messages.length === 0 && (
               <div className="flex flex-col items-center justify-center min-h-full gap-4 text-center px-4">
                 <div className="relative">
-                  <motion.span aria-hidden className="absolute inset-0 rounded-full bg-kiri-emerald/30" animate={{ scale: [1, 1.25, 1], opacity: [0.6, 0.2, 0.6] }} transition={{ duration: 3, repeat: Infinity }} />
                   <div className="relative h-24 w-24 rounded-full flex items-end justify-center overflow-hidden shadow-lg shadow-kiri-emerald/30" style={{ background: FONDO_MASCOTA }}>
                     <MascotaKiri estado="feliz" className="h-28 w-28 -mb-2" />
                   </div>

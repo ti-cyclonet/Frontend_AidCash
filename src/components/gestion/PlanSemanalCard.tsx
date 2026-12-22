@@ -9,7 +9,7 @@
  * inteligente): al entrar plata lo primero es cuánto gastar por semana. De lo
  * que queda tras pagar las obligaciones (y apartar el ahorro sugerido) el
  * servidor arma 2 semanas (quincenal) o 4 (mensual). La semana en curso sale
- * más grande; las pasadas se apagan con su sello "Logrado" (+15 monedas) o
+ * más grande; las pasadas se apagan con su sello "Logrado" (+30 monedas) o
  * "Fallido" (con cuánto se pasó). Toda la lógica vive en el backend
  * (lib/plan-semanal.ts); aquí solo se pide y se anima.
  */
@@ -147,7 +147,7 @@ export function PlanSemanalCard({ obligaciones, saldo, formatAmount, listo = tru
 
         {actual && !sinSaldo && actual.meta > 0 && (
           <p className="text-[10px] text-muted-foreground text-center">
-            {tr("Lo que no gastes en una semana pasa a las siguientes. Al cerrar cada semana sin pasarte ganas 15 monedas.")}
+            {tr("Lo que no gastes en una semana pasa a las siguientes. Al cerrar cada semana sin pasarte ganas 30 monedas.")}
           </p>
         )}
 

@@ -8,6 +8,7 @@ import { ACCESORIOS, EQUIPADO_INICIAL, type Equipado } from "./especies"
 import { crearCamara } from "./camara"
 import { climaActual, crearLluvia, crearNubes, crearRayos, WX, type ClimaWX } from "./clima"
 import { crearEfectos } from "./efectos"
+import { crearPremio } from "./premio"
 import { crearEscena } from "./escena"
 import { crearPaisaje } from "./paisaje"
 import { crearMariposas } from "./fauna"
@@ -31,8 +32,6 @@ export interface EstadoArbol3D {
   /** Progreso dentro del nivel, 0–1 */
   progreso: number
   clima: ClimaArbol
-  /** Tormenta pasajera de un gasto hormiga */
-  tormentaHormiga: boolean
   /** Regadera visible y echando agua */
   regando: boolean
   /** Ingreso registrado: luz dorada que nutre el árbol */
@@ -70,6 +69,8 @@ export interface OpcionesMotor {
   textoProtegido: string
   /** Globito de Don Gnomo al tocarlo */
   textoHola?: string
+  /** Globito del gnomo Policía cuando hay un gasto hormiga */
+  textoAlto?: string
   alTocarArbol: () => void
   alTocarNubes: () => void
   alCosechar: (indice: number, dorado: boolean, x: number, y: number) => void
@@ -92,7 +93,8 @@ export interface MotorArbol3D {
   /** Toque normal (fuerte = false) o sacudida del combo, que tumba las manzanas */
   sacudir: (fuerte: boolean) => void
   gastoHormiga: (lista: GastoHormiga3D[]) => void
-  rayo: () => void
+  /** Premio de la sacudida: cae un fruto dorado y se abre; `alAbrir` da el punto de la escena (0–1) donde se abrió */
+  premio: (grande: boolean, alAbrir: (x: number, y: number) => void) => void
   subirNivel: () => void
   ponerFrutos: (frutos: FrutoArbol3D[] | null) => void
   /** Cambia la especie, el color de hojas o los accesorios al momento */
@@ -155,13 +157,14 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
   })
   const { sprouts, fallU, mist } = detalles.completar()
   const efectos = crearEfectos(scene, arbol.texturaHojas, arbol.flowerTex, leafU.uSeco, fruta)
+  const premio = crearPremio(scene, fruta, efectos, efectos.hojaGeo, arbol.texturaHojas, Hgt, () => golpe())
   efectos.setSuelo(hormigas.groundY)
   const cerca = crearCerca(world, isla.bd, efectos.chispas)
   cerca.ponerFondo(est.fondo); cerca.fijar()
   const cofre = crearCofre(world, efectos.estallido)
   const capullos = crearCapullos(scene, world, arbol, efectos.chispas)
   const habitantes = crearHabitantes({
-    world, chispas: efectos.chispas, alturaArbol: () => arbol.treeTop(Gd), fuente, textoHola: op.textoHola ?? "¡Hola!",
+    world, chispas: efectos.chispas, alturaArbol: () => arbol.treeTop(Gd), fuente, textoHola: op.textoHola ?? "¡Hola!", textoAlto: op.textoAlto ?? "¡Alto!", alRegar: () => op.sonidos.riego(),
     /* punto de la corteza a la altura y: se busca la altura relativa del tronco que cae ahí */
     troncoEn: (a, y, out) => {
       let u = 0.3
@@ -178,7 +181,7 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
   const flowerSp = detalles.flowerSp
 
   /* ---------- estado ---------- */
-  const climaWX = () => est.tormentaHormiga ? "storm" : WX_DE[est.clima]
+  const climaWX = () => WX_DE[est.clima]
   let weather: ClimaWX = climaWX()
   const cur = climaActual(weather)
   let windS = .35, wet = 0, flash = 0, nextBolt = 1.4, shakeAmp = 0, popV = 0, pop = 0
@@ -213,7 +216,7 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
       apples.forEach(a => { a.grow = est.manzanasArbol ? 1 : 0 })
       if (equipado && arrancado) { popV = 4; efectos.burstSparks(Math.max(treeS, .3)) }
     }
-    if (cambia("color") || cambia("especie")) { arbol.ponerColor(eq.color); efectos.ponerTexturaHojas(arbol.texturaHojas) }
+    if (cambia("color") || cambia("especie")) { arbol.ponerColor(eq.color); efectos.ponerTexturaHojas(arbol.texturaHojas); premio.ponerTexturaHojas(arbol.texturaHojas) }
     if (cambia("hormiguero")) hormigas.ponerAspecto(ACCESORIOS.hormiguero[eq.hormiguero] ?? ACCESORIOS.hormiguero.arena)
     if (cambia("cerca")) cerca.ponerAspecto(eq.cerca in ACCESORIOS.cerca ? eq.cerca : "blanca")
     if (cambia("regadera")) efectos.ponerRegadera(eq.regadera in ACCESORIOS.regadera ? eq.regadera : "azul")
@@ -222,11 +225,15 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
       fruta.fruitMat.color.set(arbol.especie.fruta.color)
       fruta.ponerModelo(eq.frutos in ACCESORIOS.frutos ? eq.frutos : "auto")
     }
+    if (cambia("aspectoGnomo")) habitantes.vestir("gnomo", eq.aspectoGnomo)
+    if (cambia("aspectoChanchito")) habitantes.vestir("chanchito", eq.aspectoChanchito)
+    if (cambia("aspectoPajaros")) habitantes.vestir("pajaros", eq.aspectoPajaros)
     equipado = true
   }
   let equipado = false
   equipar(op.equipado ?? {})
 
+  const emergido = () => sView >= 1
   const golpe = () => { if (t - ultimoGolpe > 0.07) { ultimoGolpe = t; op.sonidos.golpe() } }
 
   function strike() {
@@ -250,8 +257,10 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
     shakeAmp = Math.min(1.6, shakeAmp + strength)
     root.updateMatrixWorld(true)
     /* la semilla todavía no tiene hojas: ni hojas que caigan ni sonido de hojas */
-    if (sView < 1.2) return
+    if (sView < 1) return
     op.sonidos.hojas()
+    /* el brote suelta un par de hojitas de sus ramitas */
+    if (Gd < 1.6) { for (let i = 0; i < 2; i++) efectos.spawnLeaf((Math.random() - .5) * 1.1, 0.5 + Math.random() * .4, 0.2 + Math.random() * .3, false); return }
     sueltaHojas(Math.floor(4 + strength * 7 * Math.min(1, treeS * 1.5)), Gd > 8.4)
     /* la sacudida del día tumba todas las manzanas; vuelven al día siguiente */
     if (fuerte && Gd > 7.6) {
@@ -356,7 +365,7 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
     solVisible.disco.scale.setScalar(9 * (1 - 0.3 * noche)); solVisible.halo.scale.setScalar(34 * (1 - 0.45 * noche)); solVisible.nucleo.scale.setScalar(1 - 0.25 * noche)
     sunGlow.scale.setScalar(60 * (1 + 0.3 * ingresoK * (1 + 0.08 * Math.sin(t * 2.2))))
     /* de noche las nubes conservan su color (blancas, grises u oscuras): solo bajan un poco */
-    cloudMat.color.copy(cur.cloud).multiplyScalar(1 - 0.18 * noche); cloudMat.emissive.copy(cloudMat.color).multiplyScalar(0.42 + 0.18 * noche)
+    cloudMat.color.copy(cur.cloud).multiplyScalar(1 - 0.18 * noche); cloudMat.emissive.copy(cloudMat.color).multiplyScalar(lerp(0.62, 0.42, clamp(cur.cover * 2)) + 0.1 * noche)
 
     /* crecimiento suavizado */
     let sT = targetS(); if (intro) { if (t < 1.3) sT = 0.4; else if (Math.abs(sT - sView) < 0.01) intro = false }
@@ -364,14 +373,15 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
     if (Math.abs(sT - sView) < 0.0008) sView = sT
     const G = sView >= 1 ? piece(sView, [1, 2, 3, 4, 5, 6], GX) : 0
     Gd = G
-    /* el brote sale recién en el nivel 2 (antes asomaba con la semilla abierta en el nivel 1) */
-    const emerge = smooth((sView - 0.97) / 0.12)
+    /* el brote sale en cuanto la semilla desaparece bajo la tierra (mismo tramo que `gone`):
+       al empezar el nivel 2 sus dos ramitas ya están completas, nunca queda la tierra vacía */
+    const emerge = smooth((sView - 0.965) / 0.035)
     treeS = piece(G, [0, 1.9, 3.8, 6.2, 10], [.74, .72, .76, .88, 1])
     /* salud baja: hojas cafés y menos copa, sin quedar pelado; se recupera si la salud sube */
     const secoObj = est.salud < 65 ? clamp((65 - est.salud) / 40) : 0
     seco = lerp(seco, secoObj, 1 - Math.exp(-dt * 0.8))
     leafU.uSeco.value = seco
-    arbol.applyGrowth(G, seco)
+    arbol.applyGrowth(G, seco, clamp(sView - 1))
     popV += (-95 * pop - 9 * popV) * dt; pop += popV * dt
     shakeAmp *= Math.exp(-dt * 2.1); if (shakeAmp < 0.002) shakeAmp = 0
     root.visible = emerge > 0.01; root.scale.setScalar(Math.max(0.0001, treeS * emerge * (1 + pop * 0.14)))
@@ -408,6 +418,7 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
       if (L.s <= 0.002 || !L.branch.pivot.visible) { L.g.visible = false; L.g.scale.setScalar(0.0001); continue }
       L.g.visible = true; L.g.scale.setScalar(L.s * (1 + shakeAmp * 0.07 * Math.sin(t * 31 + L.seed)))
     }
+    arbol.brote.tick(t, windS * motion, shakeAmp)
     capullos.tick(dt, t, G, windS * motion)
     /* manzanas: crecen solas mientras hoy no se haya sacudido el árbol */
     for (const a of apples) { if (!est.manzanasArbol) a.grow = 0; else if (a.grow < 1) a.grow = Math.min(1, a.grow + dt / 22) }
@@ -442,19 +453,24 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
     /* nubes */
     const baseY = Math.max(3.2, arbol.treeTop(G) * Math.max(.55, Math.min(1, emerge + .4))) + 0.6
     clouds.forEach((c, i) => {
-      /* las 5 primeras viven ENCIMA del árbol (blancas sin pendientes, grises si algo
+      /* las 5 primeras viven repartidas alrededor de la copa (blancas sin pendientes, grises si algo
          vence pronto, oscuras en tormenta); el anillo solo aparece con mal tiempo */
-      const u = c.userData, cv = cur.cover, arriba = i < 5
-      c.position.x = lerp(arriba ? u.sobreX : u.clearX, u.stormX, cv) + Math.sin(t * u.sp + u.ph) * (0.5 + windS * 0.4)
+      const u = c.userData, arriba = i < 5
+      /* con cielo nublado cada una sigue en su lugar (solo se pone gris y crece un poco); solo
+         la tormenta de verdad las junta y trae el anillo que rodea la isla */
+      const cv = smooth((cur.cover - 0.45) / 0.5)
+      c.position.x = lerp(arriba ? u.sobreX : u.clearX, u.stormX, cv) + Math.sin(t * u.sp + u.ph) * (arriba ? 0.35 : 0.5 + windS * 0.4)
       c.position.z = lerp(arriba ? u.sobreZ : u.clearZ, u.stormZ, cv)
       c.position.y = baseY + lerp(arriba ? u.sobreY : u.clearY, u.stormY, cv) + Math.sin(t * 0.6 + u.ph) * 0.12
       u.bump = Math.max(0, u.bump - dt * 1.6)
-      c.scale.setScalar(lerp(0.75, 0.8, cv) * u.sc * (1 + u.bump * 0.18 * Math.sin(u.bump * 14)))
+      c.scale.setScalar((arriba ? lerp(u.sobreS * (1 + 0.35 * clamp(cur.cover / 0.42)), 0.8 * u.sc, cv) : lerp(0.75, 0.8, cv) * u.sc) * (1 + u.bump * 0.18 * Math.sin(u.bump * 14)))
       c.visible = cv > 0.03 || arriba
     })
 
     lluvia.tick(dt, cur.rain, windS, baseY + 0.4)
-    efectos.tick({ dt, t, windS, holding: est.regando, ingreso: est.ingreso, altura: arbol.treeTop(G) * 0.8 + 0.6, golpe, alRegar: () => op.sonidos.riego() })
+    efectos.tick({ dt, t, windS, holding: est.regando, ingreso: est.ingreso || premio.activo, altura: arbol.treeTop(G) * 0.8 + 0.6, golpe, alRegar: () => op.sonidos.riego() })
+
+    premio.tick(dt)
 
     sprouts.visible = Lv >= 3
     fallU.uTime.value = t; { const ms = 1 + 0.06 * Math.sin(t * 2.3); mist.scale.set(2.6 * ms, 1.2 * ms, 1) }
@@ -515,7 +531,14 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
     sacudir(fuerte) { animar(); shake(fuerte ? 1.6 : 1, fuerte) },
     /* cada hormiga camina un buen rato: se mantiene a 60 fps mientras dura el desfile */
     gastoHormiga(lista) { animar(14 + lista.length * 6); hormigas.gastoHormiga(lista); habitantes.evento("hormiga") },
-    rayo() { animar(4); strike() },
+    premio(grande, alAbrir) {
+      animar(7)
+      premio.lanzar(emergido() ? arbol.treeTop(Gd) : 0, grande, p => {
+        popV = grande ? 5 : 3.5; op.sonidos.pop(); habitantes.evento("celebrar")
+        vTmp.copy(p).project(camera)
+        alAbrir((vTmp.x + 1) / 2, (1 - vTmp.y) / 2)
+      })
+    },
     subirNivel() { animar(); popV = 4; efectos.burstSparks(Math.max(treeS, .3)); habitantes.evento("celebrar") },
     eventoIsla(e) { animar(4); habitantes.evento(e) },
     ponerFrutos(frutos) { efectos.ponerFrutos(frutos) },

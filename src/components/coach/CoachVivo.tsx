@@ -25,8 +25,8 @@ const FRASES_BOTON = () => [
 export const FONDO_MASCOTA = "radial-gradient(circle at 50% 28%, #74C69D 0%, #40916C 58%, #2D6A4F 100%)"
 
 /**
- * El botón flotante: la mascota sobre una burbuja verde con un halo que
- * respira. Pocas veces por sesión "piensa en voz alta" con una nube encima
+ * El botón flotante: la mascota sobre una burbuja verde, quieta (sin halo
+ * que palpite alrededor). Pocas veces por sesión "piensa en voz alta" con una nube encima
  * que no se puede tocar (no tapa nada) y se va apenas tocas, escribes o te
  * mueves por la pantalla. Si estabas usando la app hace un momento, se calla.
  */
@@ -81,11 +81,6 @@ export function BotonCoach({ onClick, hover, className }: { onClick: () => void;
         )}
       </AnimatePresence>
 
-      {/* Halo que respira */}
-      {!reducir && (
-        <motion.span aria-hidden className="pointer-events-none absolute inset-0 rounded-full bg-kiri-emerald/35"
-          animate={{ scale: [1, 1.35], opacity: [0.55, 0] }} transition={{ duration: 2.4, repeat: Infinity, ease: "easeOut" }} />
-      )}
       <motion.button type="button" onClick={onClick} aria-label={tr("Abrir Kiri Coach")}
         whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.9 }}
         className="relative h-14 w-14 lg:h-16 lg:w-16 rounded-full flex items-end justify-center overflow-hidden shadow-lg shadow-kiri-emerald/40 ring-2 ring-white/70 dark:ring-kiri-spring/50"

@@ -14,7 +14,7 @@
 import { obligacionesPendientesActuales } from "@/lib/obligaciones-actuales"
 import type { MissionsResponse, RewardResult, SocialUser, FriendsGardenResponse, ConnectionSharedResponse, SharedDebt, ConnectionRole, DebtType, AvisoCupo, ObligacionCompartida } from './types'
 import { LEGAL_VERSIONS } from "./legal/kiri-legal"
-import { marcarLluviaDeAhorro, marcarTormentaHormiga, marcarSolDeIngreso, marcarPagoRealizado } from './garden-events'
+import { marcarLluviaDeAhorro, marcarGastoHormiga, marcarSolDeIngreso, marcarPagoRealizado } from './garden-events'
 import { tr, idioma } from "@/lib/i18n"
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api'
@@ -662,7 +662,7 @@ export const impulseApi = {
       body: data,
     })
     // El árbol reacciona con tormenta (ver lib/garden-events.ts)
-    if (res.data?.expense?.esHormiga) marcarTormentaHormiga(String(res.data.expense.nombre ?? data.nombre), Number(res.data.expense.monto ?? data.monto) || 0)
+    if (res.data?.expense?.esHormiga) marcarGastoHormiga(String(res.data.expense.nombre ?? data.nombre), Number(res.data.expense.monto ?? data.monto) || 0)
     return res
   },
 
@@ -860,7 +860,7 @@ export interface EstadoJardin {
 }
 
 /** Tienda del árbol 3D: saldo, catálogo con precios, inventario, lo equipado y cofres por abrir. */
-export type TipoCosmetico = 'especie' | 'color' | 'hormiguero' | 'cerca' | 'regadera' | 'frutos' | 'habitante'
+export type TipoCosmetico = 'especie' | 'color' | 'hormiguero' | 'cerca' | 'regadera' | 'frutos' | 'habitante' | 'aspectoGnomo' | 'aspectoChanchito' | 'aspectoPajaros'
 /** Espacios de un solo artículo; los habitantes van en una lista (pueden estar varios en la isla). */
 export type RanuraCosmetico = Exclude<TipoCosmetico, 'habitante'>
 export type EquipadoTienda = Record<RanuraCosmetico, string> & { habitantes: string[] }
@@ -880,7 +880,10 @@ export interface EstadoTienda {
   paquetes: { id: string; producto: string; monedas: number; precioCop: number; bono: number; disponible: boolean }[]
   /** La primera compra de monedas trae el doble */
   primeraCompraDoble: boolean
-  abonos: { ahorro: { monedas: number; maxDia: number; hoy: number }; obligaciones: { monedas: number; ganadasEstePeriodo: boolean }; deuda: { monedas: number } }
+  abonos: { ahorro: { monedas: number; maxDia: number; hoy: number }; obligaciones: { monedas: number; ganadasEstePeriodo: boolean }; deuda: { monedas: number }
+    semana: { monedas: number }; amigo: { monedas: number }
+    /** Lo que dan las misiones al reclamarlas (diaria = [mínimo, máximo]) */
+    misiones: { diaria: [number, number]; diaCompleto: number; semanal: number; primerosPasos: number } }
 }
 export interface PremioCofre { tipo: string; monedas: number; articulo: { tipo: TipoCosmetico; clave: string } | null }
 
@@ -943,8 +946,8 @@ export const gamificationApi = {
     return api<{ equipado: EstadoTienda['equipado'] }>('/gamification/jardin/tienda/equipar', { method: 'POST', body: { tipo, clave } })
   },
   /** Cofres que le regalaron y aún no abre (aviso con animación al entrar a la app) */
-  async cofresRegalados() {
-    return api<{ cofres: { id: string; tipo: 'comun' | 'raro' | 'legendario'; createdAt: string; de: string | null }[] }>('/gamification/jardin/cofres/regalados')
+  async cofresRecibidos() {
+    return api<{ cofres: { id: string; tipo: 'comun' | 'raro' | 'legendario'; origen: string; createdAt: string; de: string | null }[] }>('/gamification/jardin/cofres/regalados')
   },
   async abrirCofre(id: string) {
     return api<{ premio: PremioCofre; tienda: EstadoTienda }>(`/gamification/jardin/cofres/${id}/abrir`, { method: 'POST' })
@@ -1829,6 +1832,14 @@ export interface MovimientoBanco {
   medio: 'tarjeta_credito' | 'debito' | 'cuenta' | null
   fecha: string
   budgetCategoryId: string | null
+  /** Qué cree Kiri que fue ("Gasolina EDS La 45"); null si no lo supo */
+  nombreSugerido: string | null
+  rubro: string | null
+  esHormiga: boolean | null
+  /** Categoría que propone crear cuando ninguna de las suyas encaja */
+  categoriaNueva: { nombre: string; icono: string; color: string } | null
+  /** El texto de la alerta del banco */
+  texto: string
   createdAt: string
 }
 

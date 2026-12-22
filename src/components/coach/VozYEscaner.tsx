@@ -164,12 +164,6 @@ export function EscenaVoz({ fase, nivel, texto, grabando }: {
       <div aria-hidden className="pointer-events-none absolute -bottom-20 -right-10 h-52 w-52 rounded-full bg-emerald-300/20 blur-3xl" />
       <HojasQueSuben activo={escucha && nivel > 0.15} />
       <div className="relative mx-auto flex h-[180px] w-[180px] items-center justify-center">
-        {/* Ondas */}
-        {[0, 1, 2].map(i => (
-          <motion.span key={i} aria-hidden className="absolute inset-6 rounded-full border-2 border-kiri-mint/40"
-            animate={escucha ? { scale: [1, 1.35 + nivel * 0.4], opacity: [0.6, 0] } : { scale: [1, 1.15], opacity: [0.35, 0] }}
-            transition={{ duration: escucha ? 1.6 : 2.4, repeat: Infinity, delay: i * (escucha ? 0.5 : 0.8), ease: "easeOut" }} />
-        ))}
         <AnilloVoz nivel={nivel} activo={escucha} />
         {/* En "piensa": chispas que orbitan */}
         {!escucha && (

@@ -1,7 +1,9 @@
 import * as THREE from "three"
 import { crearPiezasFruta } from "./arbol"
+import { crearModeloCofre, type TipoCofre3D } from "./cofreModelo"
 import { crearModeloRegadera, estiloCerca } from "./accesorios3d"
 import { ACCESORIOS, type AspectoHormiguero } from "./especies"
+import { retratoHabitante, type ClaveHabitante } from "./habitantes"
 import { construirMonticulo } from "./hormigas"
 
 /**
@@ -14,9 +16,12 @@ import { construirMonticulo } from "./hormigas"
  * pantalla, y guarda la imagen. Las imágenes se piden de a una para no trabar la
  * tienda, y quedan en memoria mientras la app está abierta.
  */
-export type TipoVista = "hormiguero" | "cerca" | "regadera" | "frutos"
+export type TipoVista = "hormiguero" | "cerca" | "regadera" | "frutos" | "aspectoGnomo" | "aspectoChanchito" | "aspectoPajaros" | "cofre"
+const HABITANTE_DE: Partial<Record<TipoVista, ClaveHabitante>> = { aspectoGnomo: "gnomo", aspectoChanchito: "chanchito", aspectoPajaros: "pajaros" }
 
 const LADO = 220
+/** Para las imágenes que se muestran grandes (premio del cofre, aviso de cofre nuevo): se ven nítidas en cualquier celular. */
+const LADO_GRANDE = 420
 const cache = new Map<string, string>()
 const pendientes = new Map<string, Promise<string | null>>()
 let cola: Promise<unknown> = Promise.resolve()
@@ -25,8 +30,6 @@ let renderer: THREE.WebGLRenderer | null = null
 function obtenerRenderer() {
   if (renderer) return renderer
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-  renderer.setSize(LADO, LADO, false)
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95
   renderer.setClearColor(0x000000, 0)
   return renderer
@@ -60,7 +63,21 @@ function encuadrar(obj: THREE.Object3D, dir: THREE.Vector3, margen = 1.25, centr
 function armar(tipo: TipoVista, clave: string) {
   const scene = escenaBase(), raiz = new THREE.Group(); scene.add(raiz)
   let cam: THREE.PerspectiveCamera
-  switch (tipo) {
+  const habitante = HABITANTE_DE[tipo]
+  if (habitante) {
+    const r = retratoHabitante(habitante, clave); raiz.add(r.world)
+    /* un poco de lado y desde arriba, para que se vea el volumen */
+    return { scene, cam: encuadrar(raiz, r.frente.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -0.4).setY(0.22), 1.15, r.centro, r.tam), exposicion: undefined }
+  }
+  switch (tipo as Exclude<TipoVista, "aspectoGnomo" | "aspectoChanchito" | "aspectoPajaros">) {
+    case "cofre": {
+      /* "raro" cerrado; "raro:abierto" con la tapa levantada y el oro a la vista */
+      const [k, abierto] = clave.split(":"), m = crearModeloCofre(k as TipoCofre3D), real = k === "legendario" /* la corona lo hace más alto */
+      if (abierto) m.tapa.rotation.x = -1.15
+      m.g.rotation.y = -0.42; raiz.add(m.g)
+      cam = encuadrar(raiz, new THREE.Vector3(0, 0.42, 1), 0.98, new THREE.Vector3(0, abierto ? (real ? 0.47 : 0.41) : real ? 0.38 : 0.29, 0), abierto ? (real ? 0.66 : 0.56) : real ? 0.56 : 0.47)
+      break
+    }
     case "hormiguero": {
       const g = new THREE.Group(); raiz.add(g)
       const m = construirMonticulo(g)
@@ -98,26 +115,29 @@ function armar(tipo: TipoVista, clave: string) {
       break
     }
   }
-  return { scene, cam }
+  return { scene, cam, exposicion: tipo === "cofre" ? 0.76 : undefined }
 }
 
 /** Imagen (data URL) del accesorio; null si el dispositivo no tiene WebGL. */
-export function vistaPrevia(tipo: TipoVista, clave: string): Promise<string | null> {
-  const k = `${tipo}:${clave}`
+export function vistaPrevia(tipo: TipoVista, clave: string, grande = false): Promise<string | null> {
+  const k = `${tipo}:${clave}${grande ? ":g" : ""}`
   const hecho = cache.get(k); if (hecho) return Promise.resolve(hecho)
   const en = pendientes.get(k); if (en) return en
   const p = cola.then(() => new Promise<string | null>(res => {
     /* de a una y cuando el navegador está libre: la tienda no se traba */
     const hacer = () => {
       try {
-        const r = obtenerRenderer(), { scene, cam } = armar(tipo, clave)
+        const r = obtenerRenderer(), { scene, cam, exposicion = 0.95 } = armar(tipo, clave)
+        const lado = grande ? LADO_GRANDE : LADO
+        r.setPixelRatio(grande ? 2 : Math.min(window.devicePixelRatio || 1, 2)); r.setSize(lado, lado, false)
+        r.toneMappingExposure = exposicion
         r.render(scene, cam)
         const url = r.domElement.toDataURL("image/png")
         cache.set(k, url); res(url)
       } catch { res(null) }
     }
-    const ric = (window as unknown as { requestIdleCallback?: (f: () => void) => void }).requestIdleCallback
-    if (ric) ric(hacer); else window.setTimeout(hacer, 16)
+    const ric = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback
+    if (ric) ric(hacer, { timeout: 300 }); else window.setTimeout(hacer, 16)
   }))
   cola = p; pendientes.set(k, p)
   return p

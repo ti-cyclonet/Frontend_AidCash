@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
-import { Check, Gift, ChevronLeft, ChevronRight, Sparkles, Sprout, CalendarDays, Sun, Loader2 } from "lucide-react"
+import { Check, Gift, ChevronLeft, ChevronRight, Sparkles, Sprout, CalendarDays, Sun, Loader2, Coins } from "lucide-react"
 import Link from "next/link"
 import { cn } from "@/lib/utils"
 import { useAppContext } from "@/lib/app-context"
@@ -52,7 +52,7 @@ export default function MisionesPage() {
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-2xl font-black text-foreground">{tr("Misiones")}</h1>
-            <p className="text-muted-foreground text-xs">{tr("Cumple, reclama tu cofre y haz crecer tu árbol.")}</p>
+            <p className="text-muted-foreground text-xs">{tr("Cumple, gana monedas y haz crecer tu árbol.")}</p>
           </div>
           <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
             <RachaChip dias={streakActual} />
@@ -83,7 +83,7 @@ export default function MisionesPage() {
                   <div className="min-w-0">
                     <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-200 flex items-center gap-1"><Sprout className="h-3.5 w-3.5" />{tr("Primeros pasos")}</p>
                     <p className="text-lg font-black leading-tight">{tr("Arranca con todo")}</p>
-                    <p className="text-xs text-white/70">{tr("Cada paso te da +25 XP. Se hacen una sola vez.")}</p>
+                    <p className="text-xs text-white/70">{tr("Cada paso te da +25 XP y monedas. Se hacen una sola vez.")}</p>
                   </div>
                 </div>
                 <div className="mt-4 space-y-2">
@@ -102,7 +102,7 @@ export default function MisionesPage() {
                 <p className="text-base font-black flex items-center gap-2"><Sun className="h-4 w-4 text-amber-500" />{tr("Misiones de hoy")}</p>
                 <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{tr("{0} de {1}", [hechasHoy, daily.length])}</span>
               </div>
-              <p className="text-[11px] text-muted-foreground mb-3">{tr("Cambian cada día a medianoche. Cada cofre trae una sorpresa.")}</p>
+              <p className="text-[11px] text-muted-foreground mb-3">{tr("Cambian cada día a medianoche. Reclámalas todas y gana monedas extra.")}</p>
               <div className="flex gap-1 mb-4">
                 {daily.map((m, i) => (
                   <motion.span key={m.key} className="h-1.5 flex-1 rounded-full bg-muted overflow-hidden">
@@ -145,7 +145,13 @@ export default function MisionesPage() {
                 className="mb-3 flex justify-center"><PremioKiri icono={reward.result.icon} className="h-24 w-24 drop-shadow-lg" /></motion.div>
               <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
                 <p className="text-lg font-black">{reward.result.label}</p>
-                <p className="text-xs text-muted-foreground mb-5">{tr("¡Misión completada!")}</p>
+                {!!reward.result.monedas && (
+                  <motion.p initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.35, type: "spring", stiffness: 320, damping: 14 }}
+                    className="mx-auto my-2 flex w-fit items-center gap-1.5 rounded-full bg-amber-400/20 px-3.5 py-1.5 text-base font-black text-amber-700 dark:text-amber-300">
+                    <Coins className="h-5 w-5" />{tr("+{0} monedas", [reward.result.monedas])}
+                  </motion.p>
+                )}
+                <p className="text-xs text-muted-foreground mb-5">{reward.result.bonoDia ? tr("¡Hiciste todas las de hoy! Van +{0} de extra.", [reward.result.bonoDia]) : tr("¡Misión completada!")}</p>
                 <button onClick={() => setReward(null)} className="w-full h-11 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-xl">{tr("Genial")}</button>
               </motion.div>
             </>
@@ -198,6 +204,11 @@ function FilaMision({ m, i, oscuro, tono = "verde", xp, unidad, claiming, onClai
       <div className="flex-1 min-w-0">
         <p className={cn("text-sm font-bold leading-tight", m.claimed && "line-through opacity-60")}>{m.title}</p>
         <p className={cn("text-[11px] leading-snug", oscuro ? "text-white/65" : "text-muted-foreground")}>{m.desc}</p>
+        {!!m.monedas && !m.claimed && (
+          <p className={cn("mt-1 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold", oscuro ? "bg-amber-300/20 text-amber-200" : "bg-amber-400/20 text-amber-700 dark:text-amber-300")}>
+            <Coins className="h-3 w-3" />+{m.monedas}{xp ? ` · +${xp} XP` : ""}
+          </p>
+        )}
         {m.target > 1 && !m.claimed && (
           <div className="mt-1.5 flex items-center gap-2">
             <div className={cn("h-1.5 flex-1 rounded-full overflow-hidden", oscuro ? "bg-white/15" : "bg-background")}>
@@ -222,7 +233,7 @@ function FilaMision({ m, i, oscuro, tono = "verde", xp, unidad, claiming, onClai
           ) : m.href ? (
             <Link href={m.href} className={cn("h-8 px-2.5 rounded-xl text-[11px] font-bold flex items-center gap-0.5 whitespace-nowrap",
               oscuro ? "bg-white text-kiri-forest" : "bg-background border border-border hover:border-emerald-500")}>
-              {xp ? `+${xp} XP` : tr("Ir")}<ChevronRight className="h-3.5 w-3.5" />
+              {tr("Ir")}<ChevronRight className="h-3.5 w-3.5" />
             </Link>
           ) : (
             <span className="text-[11px] text-muted-foreground">{m.progress}/{m.target}</span>

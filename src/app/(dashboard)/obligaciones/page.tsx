@@ -2971,7 +2971,7 @@ function HeroCielo({ cielo, formatAmount, rango, onPagarUrgente }: {
           </div>
         )}
         <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold", todoPagado ? "bg-emerald-300/30 text-emerald-50" : "bg-amber-300/25 text-amber-100")}>
-          <IconoEmoji e="🪙" className="h-3 w-3" sinColor />{todoPagado ? tr("Ganaste +20 monedas este periodo") : tr("+20 monedas al dejar todo al día")}
+          <IconoEmoji e="🪙" className="h-3 w-3" sinColor />{todoPagado ? tr("Ganaste +50 monedas este periodo") : tr("+50 monedas al dejar todo al día")}
         </span>
       </div>
       <div className="relative grid grid-cols-2 gap-2 p-4 pt-3">

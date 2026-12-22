@@ -3,6 +3,7 @@ import { TEX } from "./isla"
 import { COLORES_HOJA, ESPECIES, type ClaveColor, type ClaveEspecie, type ColorElegido, type Especie } from "./especies"
 import { backOut, clamp, hash3, lerp, lienzo, piece, rng, smooth, type Rng } from "./utilidades"
 import { modeloFruto, type ModeloFruto } from "./accesorios3d"
+import { crearBrote } from "./brote"
 
 /** Contorno de la hoja en corazón (0,0 = base, 0,1 = punta). */
 const HN = 13
@@ -243,6 +244,9 @@ export function crearArbol(world: THREE.Group, R: Rng, fruta: PiezasFruta) {
     const holder = new THREE.Group(); holder.rotation.y = a; holder.add(m); m.rotation.set(0, 0, -(1.95 + R() * .2)); m.position.set(0.12, 0.42, 0); roots.add(holder)
   }
 
+  /* las dos ramitas y las primeras hojas con las que nace el árbol (nivel 2) */
+  const brote = crearBrote(root, makeBranchGeo)
+
   let S: Especie = ESPECIES.kiri, clave: ClaveEspecie = "kiri", TR: Rng = rng(S.semilla), clSeed = S.semilla, flareY = 1
   let colorElegido: ColorElegido = "auto"
 
@@ -331,6 +335,7 @@ export function crearArbol(world: THREE.Group, R: Rng, fruta: PiezasFruta) {
     /* el brote mira de frente: sus dos ramitas se ven a los lados */
     const hijas = branches[0].kids
     if (hijas.length >= 2) root.rotation.y = 0.28 + Math.PI / 2 - hijas[hijas.length - 2].pivot.rotation.y
+    brote.orientar()
     /* una rama más hacia la derecha de la vista, para equilibrar la copa */
     if (S.ramaExtra) { const b0 = branches[0], yaw = Math.PI / 2 + 0.28 - root.rotation.y + 0.15; b0.kids.push(addBranch(b0.pivot, b0, 1, 0.98, yaw, 0.74, false)) }
     /* racimo a media rama en las ramas principales: en los niveles 3 y 4 ya no se ven
@@ -357,6 +362,7 @@ export function crearArbol(world: THREE.Group, R: Rng, fruta: PiezasFruta) {
   function aplicarColor() {
     const k: ClaveColor = colorElegido === "auto" ? S.paleta : colorElegido, P = COLORES_HOJA[k]
     leafMat.map = texturaHoja(k); leafMat.color.set(0xffffff); leafMat.emissive.set(P.c[2]).multiplyScalar(P.em)
+    brote.ponerColor(P.c[0], P.c[1])
   }
 
   /* ---------- semilla: dos mitades que se abren (nivel 1 a 2) ---------- */
@@ -389,26 +395,32 @@ export function crearArbol(world: THREE.Group, R: Rng, fruta: PiezasFruta) {
 
   let thick = 0.25
 
-  /** Crecimiento continuo: G va de 0 (semilla) a 10 (jardín próspero). `seco` quita hojas sin dejar el árbol pelado. */
-  function applyGrowth(G: number, seco: number) {
+  /** Crecimiento continuo: G va de 0 (semilla) a 10 (jardín próspero). `seco` quita hojas sin dejar el árbol pelado.
+   *  `nace` (0–1) es el avance dentro del nivel 2: el brote crece parejo con cada XP (G casi no se mueve al comienzo). */
+  function applyGrowth(G: number, seco: number, nace: number) {
     thick = piece(G, GX, [.13, .3, .58, .82, .95, 1.05])
     barkMat.color.copy(barkTint).lerp(barkWhite, smooth(G / 1.8))
     /* densidad de cada racimo: antes en los niveles 2–4 se dibujaba menos de la mitad y la copa se veía deshilachada */
     const D = piece(G, GX, [.6, .68, .76, .88, 1, 1]) * (1 - 0.45 * seco)
     for (const b of branches) {
-      b.vis = b.depth === 0 ? (0.3 + 0.7 * smooth(G / 4.6)) : (b.early ? Math.max(0.95 * smooth((G + 0.3) / 1.1), smooth((G - BSTART[1]) / 1.8)) : smooth((G - BSTART[b.depth]) / 1.8))
+      /* recién nacido solo asoma el cogollo entre las dos ramitas del piso (brote.ts); el
+         tallo sube durante el nivel 2 y sus primeras ramas salen al final */
+      b.vis = b.depth === 0 ? lerp(0.07, 0.3 + 0.7 * smooth(G / 4.6), Math.pow(nace, 0.7)) : (b.early ? Math.max(0.95 * smooth((nace - 0.45) / 0.55), smooth((G - BSTART[1]) / 1.8)) : smooth((G - BSTART[b.depth]) / 1.8))
       b.pivot.scale.setScalar(Math.max(b.vis, 0.0001)); b.pivot.visible = b.vis > 0.002; b.mesh.scale.set(thick, 1, thick); if (b.knob) b.knob.scale.setScalar(b.knob.userData.r * thick)
       if (b.depth > 0) b.pivot.position.x = b.attX * thick
     }
     flare.scale.set(thick, flareY, thick)
     for (const L of leaves) {
       const b = L.branch; let s = backOut((G - (LSTART[b.depth] + (L.mid ? 0.5 : 0))) / 1.4)
-      if (b.early && !L.mid) s = Math.max(s, backOut((G + 0.1) / 1.0) * lerp(1.35, 1, smooth((G - 1.5) / 2.5)))
+      /* árbol joven: pocas ramas pero con copetes llenos (también a media rama), no varas peladas */
+      if (b.early) s = Math.max(s, backOut((nace - (L.mid ? 0.65 : 0.45)) / 0.4) * lerp(L.mid ? 1.5 : 1.95, 1, smooth((G - 1.7) / 3)))
       /* cuando le salen ramas hijas, el racimo de la punta se achica pero no desaparece: así
          quedan hojas en las bifurcaciones y las ramas no se ven peladas (niveles 3 y 4) */
       if (!L.mid && b.kids.length) s *= 1 - (b.depth === 0 ? 0.97 : 0.55) * b.kids[0].vis
       L.s = s; const n = Math.max(1, Math.round(L.N * D)); if (n !== L.n) { L.n = n; L.mesh.geometry.setDrawRange(0, n * UNIT) }
     }
+    const tronco = branches[0]
+    brote.aplicar(G, nace, seco, tronco.pivot.position.y + tronco.len * tronco.vis, tronco.bend * thick * tronco.vis)
     /* en el Kiri el florecido completo llega justo al empezar el nivel 6 (G 8.4) */
     const fs = smooth((G - 7.4) / 0.9), bs = S.floresG >= 8.4 ? smooth((G - (S.floresG - 0.25)) / 0.25) : smooth((G - S.floresG) / 0.8)
     for (const a of apples) { const s = fs * a.grow * 1.25 * S.fruta.s; a.mesh.scale.setScalar(Math.max(s, 0.0001)); a.mesh.visible = s > 0.01 }
@@ -431,7 +443,7 @@ export function crearArbol(world: THREE.Group, R: Rng, fruta: PiezasFruta) {
   construir("kiri")
 
   return {
-    barkMat, flowerTex, leafU, root, roots, branches, leaves, apples, blossoms, hitMeshes, seedG, halfR, halfL, toqueFacil,
+    barkMat, flowerTex, leafU, root, roots, branches, leaves, apples, blossoms, hitMeshes, brote, seedG, halfR, halfL, toqueFacil,
     construir, applyGrowth, trunkPoint, treeTop,
     ponerColor(c: ColorElegido) { colorElegido = c; aplicarColor() },
     get texturaHojas() { return leafMat.map as THREE.Texture },

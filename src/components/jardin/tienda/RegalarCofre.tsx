@@ -8,8 +8,8 @@
  */
 import { useEffect, useState } from "react"
 import { motion } from "framer-motion"
-import { Check, Coins, Crown, Gem, Gift, Loader2, Lock, Users } from "lucide-react"
-import type { LucideIcon } from "lucide-react"
+import { Check, Coins, Gift, Loader2, Lock, Users } from "lucide-react"
+import { VistaCofre } from "@/components/jardin/VistaCofre"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { connectionsApi, gamificationApi, type EstadoTienda } from "@/lib/api-client"
 import { useToast } from "@/hooks/use-toast"
@@ -19,10 +19,10 @@ import { cn } from "@/lib/utils"
 type TipoCofre = "comun" | "raro" | "legendario"
 interface Amigo { id: string; nombre: string }
 
-const COFRES: Record<TipoCofre, { nombre: string; icono: LucideIcon; tono: string }> = {
-  comun: { nombre: "Cofre común", icono: Gift, tono: "text-amber-700 bg-amber-100 dark:text-amber-300 dark:bg-amber-500/15" },
-  raro: { nombre: "Cofre raro", icono: Gem, tono: "text-blue-700 bg-blue-100 dark:text-blue-300 dark:bg-blue-500/15" },
-  legendario: { nombre: "Cofre legendario", icono: Crown, tono: "text-yellow-700 bg-yellow-100 dark:text-yellow-300 dark:bg-yellow-500/15" },
+const COFRES: Record<TipoCofre, { nombre: string; tono: string }> = {
+  comun: { nombre: "Cofre común", tono: "text-amber-700 bg-amber-100 dark:text-amber-300 dark:bg-amber-500/15" },
+  raro: { nombre: "Cofre raro", tono: "text-blue-700 bg-blue-100 dark:text-blue-300 dark:bg-blue-500/15" },
+  legendario: { nombre: "Cofre legendario", tono: "text-violet-700 bg-violet-100 dark:text-violet-300 dark:bg-violet-500/15" },
 }
 const fmt = (n: number) => n.toLocaleString("es-CO")
 
@@ -109,12 +109,12 @@ export function RegalarCofre({ abierto, onAbierto, amigo: amigoFijo, tipoInicial
           <p className="text-xs font-bold text-muted-foreground">{tr("¿Qué cofre?")}</p>
           <div className="grid grid-cols-3 gap-2">
             {(Object.keys(COFRES) as TipoCofre[]).map((t, i) => {
-              const C = COFRES[t], Icono = C.icono, elegido = tipo === t, falta = precio(t) > monedas
+              const C = COFRES[t], elegido = tipo === t, falta = precio(t) > monedas
               return (
                 <motion.button key={t} type="button" onClick={() => setTipo(t)}
                   initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0, scale: elegido ? 1.03 : 1 }} transition={{ delay: i * 0.05 }}
                   className={cn("flex flex-col items-center gap-1 rounded-xl border-2 p-2.5 text-center", elegido ? "border-rose-500 bg-rose-500/5" : "border-border")}>
-                  <span className={cn("flex h-10 w-10 items-center justify-center rounded-xl", C.tono)}><Icono className="h-5 w-5" /></span>
+                  <span className={cn("flex h-16 w-full items-center justify-center rounded-xl", C.tono)}><VistaCofre tipo={t} className="h-[60px] w-[60px]" /></span>
                   <span className="text-[11px] font-bold leading-tight">{tr(C.nombre)}</span>
                   <span className={cn("flex items-center gap-0.5 text-[11px] font-extrabold", falta ? "text-muted-foreground" : "text-amber-600")}>
                     {falta ? <Lock className="h-3 w-3" /> : <Coins className="h-3 w-3" />}{fmt(precio(t))}
