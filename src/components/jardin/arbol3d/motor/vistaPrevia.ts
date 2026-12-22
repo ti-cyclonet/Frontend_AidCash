@@ -2,6 +2,7 @@ import * as THREE from "three"
 import { crearPiezasFruta } from "./arbol"
 import { crearModeloRegadera, estiloCerca } from "./accesorios3d"
 import { ACCESORIOS, type AspectoHormiguero } from "./especies"
+import { retratoHabitante, type ClaveHabitante } from "./habitantes"
 import { construirMonticulo } from "./hormigas"
 
 /**
@@ -14,7 +15,8 @@ import { construirMonticulo } from "./hormigas"
  * pantalla, y guarda la imagen. Las imágenes se piden de a una para no trabar la
  * tienda, y quedan en memoria mientras la app está abierta.
  */
-export type TipoVista = "hormiguero" | "cerca" | "regadera" | "frutos"
+export type TipoVista = "hormiguero" | "cerca" | "regadera" | "frutos" | "aspectoGnomo" | "aspectoChanchito" | "aspectoPajaros"
+const HABITANTE_DE: Partial<Record<TipoVista, ClaveHabitante>> = { aspectoGnomo: "gnomo", aspectoChanchito: "chanchito", aspectoPajaros: "pajaros" }
 
 const LADO = 220
 const cache = new Map<string, string>()
@@ -60,7 +62,13 @@ function encuadrar(obj: THREE.Object3D, dir: THREE.Vector3, margen = 1.25, centr
 function armar(tipo: TipoVista, clave: string) {
   const scene = escenaBase(), raiz = new THREE.Group(); scene.add(raiz)
   let cam: THREE.PerspectiveCamera
-  switch (tipo) {
+  const habitante = HABITANTE_DE[tipo]
+  if (habitante) {
+    const r = retratoHabitante(habitante, clave); raiz.add(r.world)
+    /* un poco de lado y desde arriba, para que se vea el volumen */
+    return { scene, cam: encuadrar(raiz, r.frente.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -0.4).setY(0.22), 1.15, r.centro, r.tam) }
+  }
+  switch (tipo as Exclude<TipoVista, "aspectoGnomo" | "aspectoChanchito" | "aspectoPajaros">) {
     case "hormiguero": {
       const g = new THREE.Group(); raiz.add(g)
       const m = construirMonticulo(g)

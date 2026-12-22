@@ -1,4 +1,5 @@
 import * as THREE from "three"
+import { crearCasitas, crearRoperoChanchito, crearRoperoGnomo } from "./aspectos"
 import { Hgt } from "./terreno"
 import { clamp, glowTex, lerp, lienzo, smooth } from "./utilidades"
 
@@ -18,6 +19,9 @@ import { clamp, glowTex, lerp, lienzo, smooth } from "./utilidades"
  *    alrededor del árbol (y si está Don Gnomo, se lo llevan a dar una vuelta).
  *    De día visitan la copa, el gorro del gnomo o el lomo del chanchito; de noche
  *    o con lluvia se quedan en su casita.
+ * Cada uno se puede vestir con los aspectos de la tienda (aspectos.ts). Dos traen
+ * algo propio: con un gasto hormiga el gnomo Policía corre al hormiguero y grita
+ * "¡Alto!", y el Banquero lanza monedas al aire cuando ahorras o te entra plata.
  * Solo anima: nada de esto da XP ni monedas.
  */
 export type ClaveHabitante = "chanchito" | "gnomo" | "pajaros"
@@ -52,6 +56,9 @@ interface ContextoBase {
   troncoEn: (a: number, y: number, out: V3) => V3
   fuente: string
   textoHola: string
+  textoAlto: string
+  /** Don Gnomo empezó a echar agua */
+  alRegar: () => void
 }
 interface Contexto extends ContextoBase { reg: Registro }
 
@@ -66,6 +73,10 @@ interface Habitante {
   activo?: () => boolean
   chanchito?: ApiChanchito
   gnomo?: ApiGnomo
+  /** Le pone un aspecto de la tienda */
+  vestir: (clave: string) => void
+  /** Para la vista previa: qué se mira (en la isla), de qué tamaño y qué sobra en la foto */
+  retrato: () => { centro: V3; tam: number; ocultar: THREE.Object3D[] }
 }
 
 /* ---------- piezas comunes ---------- */
@@ -140,6 +151,7 @@ function chanchito(cx: Contexto): Habitante {
   const monedas = Array.from({ length: 6 }, (_, i) => { const m = malla(moneda, oro, (i % 2) * 0.014, 0.012 + i * 0.024, 0, pila); m.visible = false; return m })
   const cae = malla(moneda, oro, 0, 2.2, 0, g); cae.visible = false; cae.rotation.x = Math.PI / 2
   const zeta = spriteTexto("z", "#5b6ea8", cx.fuente, 0.18); zeta.visible = false; zeta.material.depthTest = false; zeta.renderOrder = 20; g.add(zeta)
+  const vestir = crearRoperoChanchito({ cuerpo, piel: rosa, pielOsc: rosaO, corona })
   let gordura = 0.9, salto = 0, caida = -1, altoCaida = 2.2, susto = 0, sueno = 0, gozo = 0, ingresoAntes = false
   const aux = new THREE.Vector3()
   const enIsla = (local: V3, out: V3) => { cuerpo.localToWorld(out.copy(local)); return cx.world.worldToLocal(out) }
@@ -150,7 +162,8 @@ function chanchito(cx: Contexto): Habitante {
     saltar() { salto = 1 },
   }
   return {
-    g, hit: [panza, hocico], extra: [zeta], chanchito: api,
+    g, hit: [panza, hocico], extra: [zeta], chanchito: api, vestir,
+    retrato: () => ({ centro: g.position.clone().setY(g.position.y + 0.3), tam: 0.36, ocultar: [pila] }),
     tocar() { salto = 1 },
     evento(e) {
       /* sin Don Gnomo la moneda le cae del cielo; con él, se la trae */
@@ -196,8 +209,8 @@ function chanchito(cx: Contexto): Habitante {
 /* =================================================================== */
 /* Don Gnomo: la racha en su cartel, y un ayudante que camina la isla   */
 /* =================================================================== */
-type TareaGnomo = "moneda" | "regar" | "barrer" | "pasear" | "celebrar" | "volar"
-const DURACION: Record<TareaGnomo, number> = { moneda: 1.6, regar: 3.4, barrer: 3.6, pasear: 3.4, celebrar: 1.7, volar: 6.6 }
+type TareaGnomo = "alto" | "moneda" | "regar" | "barrer" | "pasear" | "celebrar" | "volar"
+const DURACION: Record<TareaGnomo, number> = { moneda: 1.6, regar: 5.5, alto: 2.6, barrer: 3.6, pasear: 3.4, celebrar: 1.7, volar: 6.6 }
 const VEL = 1.4, RADIO_CAMINO = 1.95, RADIO_CERCA = 1.72
 
 /* Estilo tierno (cabeza grande, ojos con brillo, cachetes y barba de algodón). Su
@@ -210,11 +223,12 @@ function gnomo(cx: Contexto): Habitante {
   const piel = M(0xffd8bf, { roughness: 0.65 }), crema = M(0xfff6e8, { roughness: 0.95 }), cafe = M(0x8a5a34)
   const blanco = M(0xffffff, { roughness: 0.25 }), negro = M(0x2b1d17, { roughness: 0.25 }), rubor = M(0xff9fb0, { roughness: 0.8 })
   const oro = M(0xf5c542, { metalness: 0.4, roughness: 0.4 })
+  const barbaM = M(0xfff6e8, { roughness: 0.95 })
   const cuerpo = new THREE.Group(); gn.add(cuerpo)
   /* cuerpo redondito con cinturón y botas */
   malla(esfera(0.14, 20, 16), azul, 0, 0.15, 0, cuerpo).scale.set(1, 0.95, 0.92)
   const cinturon = malla(new THREE.TorusGeometry(0.126, 0.017, 8, 28), cafe, 0, 0.13, 0, cuerpo); cinturon.rotation.x = Math.PI / 2
-  malla(new THREE.BoxGeometry(0.05, 0.04, 0.02), oro, 0, 0.13, 0.128, cuerpo)
+  const hebilla = malla(new THREE.BoxGeometry(0.05, 0.04, 0.02), oro, 0, 0.13, 0.128, cuerpo)
   const botas: THREE.Mesh[] = []
   for (const s of [-1, 1]) { const bota = malla(esfera(0.055, 12, 10), cafe, s * 0.065, 0.028, 0.045, cuerpo); bota.scale.set(1, 0.65, 1.3); botas.push(bota) }
   /* brazos con hombro: saluda, barre, riega y sube los brazos al celebrar */
@@ -226,11 +240,11 @@ function gnomo(cx: Contexto): Habitante {
     return { b, mano }
   })
   const [brazoI, brazoD] = brazos
-  /* herramientas en la mano derecha */
+  /* la regadera va en la mano izquierda, que al regar queda del lado de la cámara; lo demás en la derecha */
   const monedaMano = malla(new THREE.CylinderGeometry(0.045, 0.045, 0.014, 16), M(0xf2b71f, { metalness: 0.6, roughness: 0.3, emissive: 0x4a3200 }), 0, 0.01, 0.045, brazoD.mano)
   monedaMano.rotation.x = Math.PI / 2; monedaMano.visible = false
-  const regadera = new THREE.Group(); regadera.visible = false; regadera.scale.setScalar(1.6); brazoD.mano.add(regadera)
-  const lata = M(0x4fb3a5, { metalness: 0.3, roughness: 0.45 })
+  const regadera = new THREE.Group(); regadera.visible = false; regadera.scale.setScalar(2.1); brazoI.mano.add(regadera)
+  const lata = M(0xffbe2e, { metalness: 0.3, roughness: 0.45 })
   malla(new THREE.CylinderGeometry(0.05, 0.056, 0.09, 14), lata, 0, -0.02, 0.07, regadera)
   const pico = malla(new THREE.CylinderGeometry(0.008, 0.012, 0.13, 8), lata, 0, 0.01, 0.15, regadera); pico.rotation.x = 1.05
   const puntaPico = new THREE.Object3D(); puntaPico.position.set(0, 0.065, 0); pico.add(puntaPico)
@@ -251,7 +265,7 @@ function gnomo(cx: Contexto): Habitante {
   const cabezaG = new THREE.Group(); cabezaG.position.y = 0.35; cuerpo.add(cabezaG)
   const cabeza = malla(esfera(0.135, 22, 18), piel, 0, 0, 0, cabezaG)
   const barba: THREE.Mesh[] = []
-  for (const [x, y, z, r] of [[0, -0.075, 0.085, 0.072], [-0.065, -0.05, 0.07, 0.058], [0.065, -0.05, 0.07, 0.058], [0, -0.125, 0.06, 0.06], [-0.04, -0.115, 0.055, 0.05], [0.04, -0.115, 0.055, 0.05]]) barba.push(malla(esfera(r, 14, 10), crema, x, y, z, cabezaG))
+  for (const [x, y, z, r] of [[0, -0.075, 0.085, 0.072], [-0.065, -0.05, 0.07, 0.058], [0.065, -0.05, 0.07, 0.058], [0, -0.125, 0.06, 0.06], [-0.04, -0.115, 0.055, 0.05], [0.04, -0.115, 0.055, 0.05]]) barba.push(malla(esfera(r, 14, 10), barbaM, x, y, z, cabezaG))
   malla(esfera(0.03, 14, 10), M(0xffaf96), 0, -0.005, 0.135, cabezaG)
   const ojos = [-1, 1].map(s => {
     const o = new THREE.Group(); o.position.set(s * 0.052, 0.035, 0.115); cabezaG.add(o)
@@ -265,6 +279,8 @@ function gnomo(cx: Contexto): Habitante {
   const ala = malla(new THREE.TorusGeometry(0.13, 0.024, 10, 28), rojoOsc, 0, 0.07, 0, cabezaG); ala.rotation.x = Math.PI / 2
   const gorro = malla(new THREE.ConeGeometry(0.138, 0.27, 22), rojo, 0.012, 0.2, -0.012, cabezaG); gorro.rotation.set(-0.14, 0, -0.16)
   const pompon = malla(esfera(0.036, 12, 10), crema, 0.05, 0.33, -0.045, cabezaG)
+  const ponerRopa = crearRoperoGnomo({ cuerpo, cabeza: cabezaG, ropa: azul, gorroM: rojo, alaM: rojoOsc, barbaM, gorro: [ala, gorro, pompon], barba, cinturon: [cinturon, hebilla], tope: pompon })
+  let aspecto = "clasico"
   /* hoja grande que usa de cobija cuando duerme en el pasto */
   const manta = new THREE.Group(); manta.visible = false; gn.add(manta)
   const hojaM = M(0x5fae4e, { roughness: 0.7, side: THREE.DoubleSide })
@@ -277,6 +293,7 @@ function gnomo(cx: Contexto): Habitante {
     z.material.depthTest = false; z.renderOrder = 20; gn.add(z); return z
   })
   const hola = burbuja(cx.textoHola, cx.fuente); hola.visible = false; gn.add(hola)
+  const alto = burbuja(cx.textoAlto, cx.fuente); alto.visible = false; gn.add(alto)
 
   /* ---------- la casa: cartel con la racha, hongo y farol ---------- */
   const cartel = new THREE.Group(); cartel.position.set(0.56, 0, 0.05); g.add(cartel)
@@ -366,7 +383,8 @@ function gnomo(cx: Contexto): Habitante {
   /* ---------- lugares ---------- */
   const enCasa = (local: V3) => { g.updateMatrix(); return local.clone().applyMatrix4(g.matrix).setY(0) }
   const CASA = enCasa(new THREE.Vector3(0, 0, 0)), SILLA = enCasa(HONGO), CAMA = new THREE.Vector3(-2.42, 0, 0.12)
-  const REGAR = new THREE.Vector3(Math.cos(2.35) * 1.2, 0, Math.sin(2.35) * 1.2), ARBOL = new THREE.Vector3(0, 0, 0)
+  /* riega de perfil, al frente y a la izquierda del tronco: así la regadera y el agua se ven completas */
+  const REGAR = new THREE.Vector3(-1.25, 0, 0.78), RIEGA_A = new THREE.Vector3(-0.1, 0, 0.95), ARBOL = new THREE.Vector3(0, 0, 0)
   const MONTON = new THREE.Vector3(Math.cos(1.5) * 1.5, 0, Math.sin(1.5) * 1.5), BARRER = new THREE.Vector3(Math.cos(1.05) * 1.6, 0, Math.sin(1.05) * 1.6)
   const PASEOS: { p: V3; mirar: V3; quien?: "chanchito" | "pajaros" }[] = [
     { p: new THREE.Vector3(0.91, 0, 1.62), mirar: new THREE.Vector3(1.55, 0, 2.75) },
@@ -392,9 +410,17 @@ function gnomo(cx: Contexto): Habitante {
     return { m, x: 0, z: 0, y: 0, dir: new THREE.Vector3(), rot: 0, cae: 0 }
   })
   let hojasVivas = false
-  const gotaM = new THREE.MeshStandardMaterial({ color: 0x7cc8ff, roughness: 0.1, transparent: true, opacity: 0.85 })
-  const gotas = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(esfera(0.028, 6, 4), gotaM); m.visible = false; cx.world.add(m); return { m, v: new THREE.Vector3(), viva: false } })
-  let gotaT = 0
+  const gotaM = new THREE.MeshStandardMaterial({ color: 0x8fd4ff, emissive: 0x2a7fc0, emissiveIntensity: 0.5, roughness: 0.1, transparent: true, opacity: 0.92 })
+  const gotas = Array.from({ length: 34 }, () => { const m = new THREE.Mesh(esfera(0.042, 8, 6), gotaM); m.visible = false; cx.world.add(m); return { m, v: new THREE.Vector3(), viva: false } })
+  let gotaT = 0, sonoAgua = false
+  /* monedas que lanza el Banquero */
+  const platas = Array.from({ length: 12 }, () => { const m = malla(monedaMano.geometry, monedaMano.material as THREE.Material); m.visible = false; cx.world.add(m); return { m, v: new THREE.Vector3(), viva: false } })
+  function lanzarMonedas() {
+    for (const p of platas) {
+      const a = Math.random() * Math.PI * 2, f = 0.35 + Math.random() * 0.5
+      p.m.position.set(pos.x, Hgt(pos.x, pos.z) + 0.55, pos.z); p.v.set(Math.cos(a) * f, 2.3 + Math.random() * 1.1, Math.sin(a) * f); p.viva = p.m.visible = true
+    }
+  }
 
   /* ---------- estado ---------- */
   const pos = CASA.clone(); let yaw = haciaCamara(pos.x, pos.z)
@@ -424,13 +450,14 @@ function gnomo(cx: Contexto): Habitante {
   }
   function empezar(t: TareaGnomo) {
     tarea = t; tT = 0; monedaEntregada = false; mirar = null
-    if (t === "celebrar" || t === "volar") { modo = "hacer"; volarDesde.copy(pos); return }
+    if (t === "celebrar" || t === "volar") { modo = "hacer"; volarDesde.copy(pos); if (aspecto === "banquero") lanzarMonedas(); return }
     if (t === "moneda") {
       const ch = cx.reg.chanchito()
       if (!ch) { tarea = null; encolar("celebrar", true); return }
       ch.ranura(tmp).setY(0); mirar = tmp.clone()
       destino = tmp.clone().add(tmp2.copy(tmp).multiplyScalar(-1).setY(0).normalize().multiplyScalar(0.42))
-    } else if (t === "regar") { destino = REGAR; mirar = ARBOL }
+    } else if (t === "regar") { destino = REGAR; mirar = RIEGA_A; sonoAgua = false }
+    else if (t === "alto") { destino = PASEOS[1].p; mirar = PASEOS[1].mirar }
     else if (t === "barrer") {
       destino = BARRER; mirar = MONTON
       /* caen unas hojas secas del árbol y quedan en un montón */
@@ -447,14 +474,18 @@ function gnomo(cx: Contexto): Habitante {
 
   return {
     g, hit: [cabeza, gorro, tabla, sombreroH, ...barba],
-    extra: [gn, hamaca, poste, ...hojas.map(h => h.m), ...gotas.map(d => d.m)],
+    extra: [gn, hamaca, poste, ...hojas.map(h => h.m), ...gotas.map(d => d.m), ...platas.map(p => p.m)],
     gnomo: api,
+    vestir(clave) { aspecto = clave; ponerRopa(clave) },
+    retrato: () => ({ centro: gn.position.clone().setY(gn.position.y + 0.34 * ESC), tam: 0.36 * ESC, ocultar: [g] }),
     tocar() { saludo = 2 },
     evento(e) {
       if (e === "ahorro") encolar(cx.reg.chanchito() ? "moneda" : "celebrar")
       else if (e === "riegoAmigo") encolar("regar")
       else if (e === "pago") encolar("barrer")
       else if (e === "celebrar") encolar("celebrar")
+      /* el Policía sale a detener a la hormiga */
+      else if (e === "hormiga" && aspecto === "policia") encolar("alto", true)
     },
     activo: () => modo !== "quieto" || cola.length > 0 || saludo > 0 || (wSent > 0.01 && wSent < 0.99) || (wAcost > 0.01 && wAcost < 0.99),
     tick(dt, t, s) {
@@ -491,7 +522,7 @@ function gnomo(cx: Contexto): Habitante {
         const obj = ruta[0], dx = obj.x - pos.x, dz = obj.z - pos.z, d = Math.hypot(dx, dz), paso = VEL * dt
         if (d <= paso) {
           pos.x = obj.x; pos.z = obj.z; ruta.shift()
-          if (!ruta.length) { if (tarea) { modo = "hacer"; tT = 0 } else modo = "quieto" }
+          if (!ruta.length) { if (tarea) { modo = "hacer"; tT = 0; if (tarea === "moneda" && aspecto === "banquero") lanzarMonedas() } else modo = "quieto" }
         } else { pos.x += dx / d * paso; pos.z += dz / d * paso; yawObj = Math.atan2(dx, dz) }
       }
       if (modo === "hacer" && tarea) {
@@ -537,18 +568,24 @@ function gnomo(cx: Contexto): Habitante {
           brazoD.b.rotation.x = -1.5 * sube
           if (!monedaEntregada && k > 0.45) { monedaEntregada = true; cx.reg.chanchito()?.recibirMoneda() }
         } else if (tarea === "regar") {
-          brazoD.b.rotation.x = -1.05; regadera.rotation.x = 0.55 + Math.sin(t * 3) * 0.08
-          if (k > 0.1 && k < 0.9 && (gotaT -= dt) <= 0) {
-            gotaT = 0.07; const gt = gotas.find(d => !d.viva)
+          /* levanta la regadera y la inclina: sale un chorro continuo hacia la raíz */
+          const vierte = smooth(clamp(tT / 0.5)) * smooth(clamp((DURACION.regar - tT) / 0.5))
+          brazoI.b.rotation.x = -2 * vierte; brazoI.b.rotation.z = -0.3 * vierte
+          regadera.rotation.x = 2.4 * vierte + Math.sin(t * 3) * 0.08
+          if (vierte > 0.9 && !sonoAgua) { sonoAgua = true; cx.alRegar() }
+          for (gotaT -= dt; vierte > 0.9 && gotaT <= 0; gotaT += 0.022) {
+            const gt = gotas.find(d => !d.viva)
             if (gt) {
               puntaPico.getWorldPosition(gt.m.position); cx.world.worldToLocal(gt.m.position)
-              gt.v.set(-gt.m.position.x, 0, -gt.m.position.z).normalize().multiplyScalar(0.9 + Math.random() * 0.4); gt.v.y = 0.3
+              gt.v.set(RIEGA_A.x - gt.m.position.x, 0, RIEGA_A.z - gt.m.position.z).normalize().multiplyScalar(0.55 + Math.random() * 0.45); gt.v.x += (Math.random() - 0.5) * 0.12; gt.v.z += (Math.random() - 0.5) * 0.12; gt.v.y = 0.25
               gt.viva = true; gt.m.visible = true
             }
           }
         } else if (tarea === "barrer") {
           brazoD.b.rotation.x = -0.75; brazoI.b.rotation.x = -0.75; brazoI.b.rotation.z = -0.35
           escoba.rotation.set(-0.9, 0, Math.sin(tT * 8) * 0.5)
+        } else if (tarea === "alto") {
+          brazoD.b.rotation.x = -1.75 + Math.sin(tT * 9) * 0.06; cabezaG.rotation.x = 0.12
         } else if (tarea === "pasear") {
           cabezaG.rotation.y = Math.sin(tT * 2.2) * 0.45
           if (paseo.quien === "chanchito") { brazoD.b.rotation.x = tT < 1.3 ? -1.1 + Math.sin(tT * 12) * 0.18 : 0; if (tT - dt < 0.4 && tT >= 0.4) cx.reg.chanchito()?.saltar() }
@@ -577,6 +614,11 @@ function gnomo(cx: Contexto): Habitante {
         d.v.y -= 5 * dt; d.m.position.addScaledVector(d.v, dt)
         if (d.m.position.y < Hgt(d.m.position.x, d.m.position.z)) { d.viva = false; d.m.visible = false }
       }
+      for (const p of platas) {
+        if (!p.viva) { p.m.visible = false; continue }
+        p.v.y -= 5.5 * dt; p.m.position.addScaledVector(p.v, dt); p.m.rotation.x += dt * 9; p.m.rotation.z += dt * 6
+        if (p.v.y < 0 && p.m.position.y < Hgt(p.m.position.x, p.m.position.z)) { p.viva = false; p.m.visible = false }
+      }
       /* hojas secas: caen, esperan en el montón y la escoba las saca (desaparecen) */
       if (!hojasVivas) for (const h of hojas) h.m.visible = false
       else {
@@ -603,6 +645,11 @@ function gnomo(cx: Contexto): Habitante {
         hola.visible = true; hola.position.set(cabezaW.x + 0.12, cabezaW.y + 0.3, cabezaW.z + 0.05)
         const pop = smooth(Math.min(1, (2 - saludo) / 0.2)) * smooth(Math.min(1, saludo / 0.25)); hola.scale.set(0.36 * pop + 0.001, 0.18 * pop + 0.001, 1)
       } else hola.visible = false
+      alto.visible = tarea === "alto" && modo === "hacer"
+      if (alto.visible) {
+        cabezaG.getWorldPosition(cabezaW); gn.worldToLocal(cabezaW); alto.position.set(cabezaW.x, cabezaW.y + 0.34, cabezaW.z + 0.05)
+        const pop = smooth(Math.min(1, tT / 0.2)) * smooth(Math.min(1, (DURACION.alto - tT) / 0.25)); alto.scale.set(0.42 * pop + 0.001, 0.21 * pop + 0.001, 1)
+      }
 
       /* ---- ojos: parpadea; triste en el hongo; dormido cerrados ---- */
       parpadeo -= dt; if (parpadeo < 0) parpadeo = 2.5 + Math.random() * 3
@@ -621,7 +668,7 @@ function gnomo(cx: Contexto): Habitante {
 
       /* ---- paraguas: se abre al empezar a llover y se guarda cuando escampa ---- */
       if (s.lluvia > 0.3) quiereParaguas = true; else if (s.lluvia < 0.12) quiereParaguas = false
-      const puedeParaguas = wa < 0.3 && tarea !== "volar" && tarea !== "barrer" && tarea !== "celebrar"
+      const puedeParaguas = wa < 0.3 && tarea !== "volar" && tarea !== "regar" && tarea !== "barrer" && tarea !== "celebrar"
       abierto = clamp(abierto + (quiereParaguas && puedeParaguas ? dt : -dt) / 0.9)
       paraguas.visible = abierto > 0.01
       if (paraguas.visible) {
@@ -652,9 +699,11 @@ function pajaros(cx: Contexto): Habitante {
   const madera = M(0xd9a86c), techoM = M(0xc8513e), oscuro = M(0x2a1c12)
   malla(new THREE.CylinderGeometry(0.022, 0.03, 0.9, 8), M(0x7a5532), 0, 0.45, 0, g)
   const casa = malla(new THREE.BoxGeometry(0.24, 0.22, 0.22), madera, 0, 1.0, 0, g)
-  for (const s of [-1, 1]) { const r = malla(new THREE.BoxGeometry(0.18, 0.022, 0.28), techoM, s * 0.075, 1.15, 0, g); r.rotation.z = -s * 0.62 }
+  const tejas = [-1, 1].map(s => { const r = malla(new THREE.BoxGeometry(0.18, 0.022, 0.28), techoM, s * 0.075, 1.15, 0, g); r.rotation.z = -s * 0.62; return r })
   const hueco = new THREE.Mesh(new THREE.CircleGeometry(0.045, 18), oscuro); hueco.position.set(0, 1.02, 0.111); g.add(hueco)
-  const percha = malla(new THREE.CylinderGeometry(0.008, 0.008, 0.07, 6), madera, 0, 0.95, 0.14, g); percha.rotation.x = Math.PI / 2
+  const percha = malla(new THREE.CylinderGeometry(0.008, 0.008, 0.07, 6), M(0xd9a86c), 0, 0.95, 0.14, g); percha.rotation.x = Math.PI / 2
+  const parada = { x: 0.06, y: 1.2, z: 0.02 }
+  const vestir = crearCasitas({ g, clasica: [casa, ...tejas], pared: madera, techo: techoM, hueco }, parada)
   /* dos pajaritos que viven en el techo y salen a volar */
   const colores: [number, number][] = [[0x4da3e0, 0xdcefff], [0xf5c542, 0xfff4cf]]
   const aves = colores.map(([c1, c2], i) => {
@@ -685,7 +734,8 @@ function pajaros(cx: Contexto): Habitante {
     return { ave: Math.floor(Math.random() * aves.length), t: 0, destino: opciones[Math.floor(Math.random() * opciones.length)] }
   }
   return {
-    g, hit: [casa, hueco], extra: [...aves.map(v => v.a), ...notas.map(n => n.n)],
+    g, hit: [casa, hueco], extra: [...aves.map(v => v.a), ...notas.map(n => n.n)], vestir,
+    retrato: () => ({ centro: g.position.clone().setY(g.position.y + 1.06), tam: 0.29, ocultar: [] }),
     tocar() { vuelo = Math.max(vuelo, 3.5) },
     evento(e) { if (e === "celebrar") vuelo = Math.max(vuelo, 3.5) },
     activo: () => vuelo > 0 || visita !== null,
@@ -702,7 +752,7 @@ function pajaros(cx: Contexto): Habitante {
       const alto = Math.max(1.6, cx.alturaArbol() * 0.75 + 0.4)
       g.localToWorld(huecoP.set(0, 1.02, 0.08)); cx.world.worldToLocal(huecoP)
       aves.forEach((v, i) => {
-        g.localToWorld(percheP.set(v.lado * 0.06, 1.2, 0.02)); cx.world.worldToLocal(percheP)
+        g.localToWorld(percheP.set(v.lado * parada.x, parada.y, parada.z)); cx.world.worldToLocal(percheP)
         let aleteo = 0
         if (vuelo > 0 || wv > 0) {
           const a = t * 1.25 + v.fase, R = 1.45 + 0.25 * Math.sin(t * 0.7 + v.fase)
@@ -765,6 +815,7 @@ export function crearHabitantes(base: ContextoBase) {
     pajaros: () => !!activo("pajaros"),
   }
   const cx: Contexto = { ...base, reg }
+  const aspectos: Partial<Record<ClaveHabitante, string>> = {}
   /* los extras (pájaros, notas, zetas, hamaca) los vuelve a esconder su propio tick si no tocan */
   function mostrar(h: Habitante, v: boolean) { h.g.visible = v; for (const e of h.extra ?? []) e.visible = v }
   return {
@@ -775,10 +826,13 @@ export function crearHabitantes(base: ContextoBase) {
         const h = FABRICAS[k](cx)
         if (!h.g.parent) cx.world.add(h.g)
         vivos.set(k, h)
+        if (aspectos[k]) h.vestir(aspectos[k])
         for (const o of h.hit) { hit.push(o); dueno.set(o, k) }
       }
       for (const [k, h] of vivos) mostrar(h, visibles.has(k))
     },
+    /** Aspecto de la tienda; si el habitante aún no está en la isla, se lo pone al llegar */
+    vestir(k: ClaveHabitante, aspecto: string) { if (aspectos[k] === aspecto) return; aspectos[k] = aspecto; vivos.get(k)?.vestir(aspecto) },
     /** Clave del habitante tocado (o null). */
     tocar(ray: THREE.Raycaster): ClaveHabitante | null {
       const golpes = ray.intersectObjects(hit.filter(o => visibles.has(dueno.get(o)!)), false)
@@ -794,4 +848,18 @@ export function crearHabitantes(base: ContextoBase) {
       for (const [k, h] of vivos) if (visibles.has(k)) h.tick(dt, t, s)
     },
   }
+}
+
+/** Un habitante solo, vestido y quieto, para la foto de la tienda (vistaPrevia.ts). */
+export function retratoHabitante(clave: ClaveHabitante, aspecto: string) {
+  const world = new THREE.Group(), nadie: Registro = { chanchito: () => null, gnomo: () => null, pajaros: () => false }
+  const h = FABRICAS[clave]({
+    world, reg: nadie, chispas: () => {}, alturaArbol: () => 3, troncoEn: (_a, y, out) => out.set(0, y, 0),
+    fuente: "sans-serif", textoHola: "", textoAlto: "", alRegar: () => {},
+  })
+  if (!h.g.parent) world.add(h.g)
+  h.vestir(aspecto)
+  h.tick(0.016, 1, { fin: { ahorroPct: 0.6, racha: 1 }, ingreso: false, regando: false, lluvia: 0, noche: 0, nivel: 3 })
+  const r = h.retrato(); r.ocultar.forEach(o => { o.visible = false })
+  return { world, centro: r.centro, tam: r.tam, frente: new THREE.Vector3(CAM[0] - r.centro.x, 0, CAM[1] - r.centro.z).normalize() }
 }

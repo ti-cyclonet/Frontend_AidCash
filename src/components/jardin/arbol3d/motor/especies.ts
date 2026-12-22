@@ -162,6 +162,28 @@ export const ACCESORIOS = {
     moneda: { nombre: "Monedas de oro", c: 0xe8b82e },
     billete: { nombre: "Billetes", c: 0x86c98a },
   },
+  /* aspectos de los habitantes (los modelos están en aspectos.ts) */
+  aspectoGnomo: {
+    clasico: { nombre: "Clásico", c: 0xe8574a },
+    granjero: { nombre: "Granjero", c: 0xe9c768 },
+    gnoma: { nombre: "Gnoma", c: 0xef6fa8 },
+    policia: { nombre: "Policía", c: 0x2d4f93 },
+    banquero: { nombre: "Banquero", c: 0x343b4b },
+  },
+  aspectoChanchito: {
+    rosa: { nombre: "Clásico", c: 0xf3a1b4 },
+    mono: { nombre: "Con moño", c: 0xe23d78 },
+    heroe: { nombre: "Superhéroe", c: 0xd8302f },
+    ejecutivo: { nombre: "Ejecutivo", c: 0x343b4b },
+    oro: { nombre: "Alcancía de oro", c: 0xf0b429 },
+  },
+  aspectoPajaros: {
+    clasica: { nombre: "Casita de madera", c: 0xd9a86c },
+    flores: { nombre: "Casita con flores", c: 0xfde3ec },
+    faro: { nombre: "Faro", c: 0xd8402f },
+    castillo: { nombre: "Castillo", c: 0xcfc8bb },
+    banco: { nombre: "Banco", c: 0xf4f1ea },
+  },
 }
 export type GrupoAccesorio = keyof typeof ACCESORIOS
 export interface AspectoHormiguero { a: number; b: number; lip: number; peb?: number; estilo?: "hongo" | "banco" }
@@ -174,5 +196,8 @@ export interface Equipado {
   cerca: keyof typeof ACCESORIOS.cerca
   regadera: keyof typeof ACCESORIOS.regadera
   frutos: keyof typeof ACCESORIOS.frutos
+  aspectoGnomo: string
+  aspectoChanchito: string
+  aspectoPajaros: string
 }
-export const EQUIPADO_INICIAL: Equipado = { especie: "kiri", color: "auto", hormiguero: "arena", cerca: "blanca", regadera: "azul", frutos: "auto" }
+export const EQUIPADO_INICIAL: Equipado = { especie: "kiri", color: "auto", hormiguero: "arena", cerca: "blanca", regadera: "azul", frutos: "auto", aspectoGnomo: "clasico", aspectoChanchito: "rosa", aspectoPajaros: "clasica" }

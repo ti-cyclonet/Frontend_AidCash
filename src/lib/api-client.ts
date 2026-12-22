@@ -860,7 +860,7 @@ export interface EstadoJardin {
 }
 
 /** Tienda del árbol 3D: saldo, catálogo con precios, inventario, lo equipado y cofres por abrir. */
-export type TipoCosmetico = 'especie' | 'color' | 'hormiguero' | 'cerca' | 'regadera' | 'frutos' | 'habitante'
+export type TipoCosmetico = 'especie' | 'color' | 'hormiguero' | 'cerca' | 'regadera' | 'frutos' | 'habitante' | 'aspectoGnomo' | 'aspectoChanchito' | 'aspectoPajaros'
 /** Espacios de un solo artículo; los habitantes van en una lista (pueden estar varios en la isla). */
 export type RanuraCosmetico = Exclude<TipoCosmetico, 'habitante'>
 export type EquipadoTienda = Record<RanuraCosmetico, string> & { habitantes: string[] }
@@ -880,7 +880,10 @@ export interface EstadoTienda {
   paquetes: { id: string; producto: string; monedas: number; precioCop: number; bono: number; disponible: boolean }[]
   /** La primera compra de monedas trae el doble */
   primeraCompraDoble: boolean
-  abonos: { ahorro: { monedas: number; maxDia: number; hoy: number }; obligaciones: { monedas: number; ganadasEstePeriodo: boolean }; deuda: { monedas: number } }
+  abonos: { ahorro: { monedas: number; maxDia: number; hoy: number }; obligaciones: { monedas: number; ganadasEstePeriodo: boolean }; deuda: { monedas: number }
+    semana: { monedas: number }; amigo: { monedas: number }
+    /** Lo que dan las misiones al reclamarlas (diaria = [mínimo, máximo]) */
+    misiones: { diaria: [number, number]; diaCompleto: number; semanal: number; primerosPasos: number } }
 }
 export interface PremioCofre { tipo: string; monedas: number; articulo: { tipo: TipoCosmetico; clave: string } | null }
 
@@ -1829,6 +1832,14 @@ export interface MovimientoBanco {
   medio: 'tarjeta_credito' | 'debito' | 'cuenta' | null
   fecha: string
   budgetCategoryId: string | null
+  /** Qué cree Kiri que fue ("Gasolina EDS La 45"); null si no lo supo */
+  nombreSugerido: string | null
+  rubro: string | null
+  esHormiga: boolean | null
+  /** Categoría que propone crear cuando ninguna de las suyas encaja */
+  categoriaNueva: { nombre: string; icono: string; color: string } | null
+  /** El texto de la alerta del banco */
+  texto: string
   createdAt: string
 }
 

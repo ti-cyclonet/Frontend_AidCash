@@ -225,7 +225,7 @@ function SimSemana({ formatAmount }: { formatAmount: (n: number) => string }) {
           {logro ? (
             <motion.span key="logro" initial={{ scale: 0, rotate: -30 }} animate={{ scale: 1, rotate: 0 }} exit={{ scale: 0 }}
               className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-3 py-1.5 text-xs font-black text-amber-950 shadow-md">
-              <Coins className="h-3.5 w-3.5" />{tr("¡Semana cumplida! +5 monedas")}
+              <Coins className="h-3.5 w-3.5" />{tr("¡Semana cumplida! +30 monedas")}
             </motion.span>
           ) : k > 0 && (
             <motion.span key={k} initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ opacity: 0 }}

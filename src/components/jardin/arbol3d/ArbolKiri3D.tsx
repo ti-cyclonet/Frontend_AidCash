@@ -153,6 +153,7 @@ export function ArbolKiri3D(props: Props) {
           formatearMonto: n => propsRef.current.formatAmount(n),
           textoProtegido: tr("Protegido"),
           textoHola: tr("¡Hola!"),
+          textoAlto: tr("¡Alto!"),
           alTocarArbol: () => propsRef.current.onTap(),
           alTocarNubes: () => propsRef.current.onNubes(),
           alCosechar: (i, dorado, x, y) => propsRef.current.onCosechar(i, dorado, x, y),

@@ -70,6 +70,8 @@ export interface OpcionesMotor {
   textoProtegido: string
   /** Globito de Don Gnomo al tocarlo */
   textoHola?: string
+  /** Globito del gnomo Policía cuando hay un gasto hormiga */
+  textoAlto?: string
   alTocarArbol: () => void
   alTocarNubes: () => void
   alCosechar: (indice: number, dorado: boolean, x: number, y: number) => void
@@ -161,7 +163,7 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
   const cofre = crearCofre(world, efectos.estallido)
   const capullos = crearCapullos(scene, world, arbol, efectos.chispas)
   const habitantes = crearHabitantes({
-    world, chispas: efectos.chispas, alturaArbol: () => arbol.treeTop(Gd), fuente, textoHola: op.textoHola ?? "¡Hola!",
+    world, chispas: efectos.chispas, alturaArbol: () => arbol.treeTop(Gd), fuente, textoHola: op.textoHola ?? "¡Hola!", textoAlto: op.textoAlto ?? "¡Alto!", alRegar: () => op.sonidos.riego(),
     /* punto de la corteza a la altura y: se busca la altura relativa del tronco que cae ahí */
     troncoEn: (a, y, out) => {
       let u = 0.3
@@ -222,6 +224,9 @@ export async function crearMotorArbol(canvas: HTMLCanvasElement, op: OpcionesMot
       fruta.fruitMat.color.set(arbol.especie.fruta.color)
       fruta.ponerModelo(eq.frutos in ACCESORIOS.frutos ? eq.frutos : "auto")
     }
+    if (cambia("aspectoGnomo")) habitantes.vestir("gnomo", eq.aspectoGnomo)
+    if (cambia("aspectoChanchito")) habitantes.vestir("chanchito", eq.aspectoChanchito)
+    if (cambia("aspectoPajaros")) habitantes.vestir("pajaros", eq.aspectoPajaros)
     equipado = true
   }
   let equipado = false

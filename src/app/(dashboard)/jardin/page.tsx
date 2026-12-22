@@ -632,16 +632,29 @@ export default function JardinPage() {
   const { socket } = useSocket()
 
   const celebrateWatered = (message: string) => {
-    // La lluvia empieza de una vez (antes esperaba a que se fuera el mensaje
-    // y casi nadie la alcanzaba a ver); el mensaje sale debajo del árbol.
+    // El riego empieza de una vez, con el mensaje debajo del árbol
     setWateredMessage(message)
-    avisarIsla("riegoAmigo")
-    sacarRegadera()
-    setShowRainCelebration(true)
-    if (rainTimer.current) window.clearTimeout(rainTimer.current)
-    rainTimer.current = window.setTimeout(() => setShowRainCelebration(false), 8000)
+    setRiegosAmigo(n => n + 1)
     setTimeout(() => setWateredMessage(null), 4000)
   }
+
+  // Si tienes a Don Gnomo riega él solo, con su regadera (la normal es para
+  // cuando ahorras o riegas tú). Sin gnomo sale la regadera de siempre con la
+  // lluvia. Se espera a saber quién vive en la isla.
+  const [riegosAmigo, setRiegosAmigo] = useState(0)
+  const islaLista = !!tienda.estado
+  const conGnomo = habitantes.includes("gnomo") && !fallo3D
+  useEffect(() => {
+    if (!riegosAmigo || !islaLista) return
+    if (conGnomo) avisarIsla("riegoAmigo")
+    else {
+      sacarRegadera()
+      setShowRainCelebration(true)
+      if (rainTimer.current) window.clearTimeout(rainTimer.current)
+      rainTimer.current = window.setTimeout(() => setShowRainCelebration(false), 8000)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [riegosAmigo, islaLista])
 
   useEffect(() => {
     if (!socket) return

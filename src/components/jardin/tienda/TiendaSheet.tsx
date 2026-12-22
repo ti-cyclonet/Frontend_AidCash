@@ -35,13 +35,18 @@ const fmt = (n: number) => n.toLocaleString("es-CO")
 /** Los habitantes de la isla: qué hacen y con qué parte de tus finanzas reaccionan. */
 export const HABITANTES: Record<string, { nombre: string; icono: LucideIcon; color: string; hace: string }> = {
   chanchito: { nombre: "Chanchito", icono: PiggyBank, color: "#f3a1b4", hace: "Engorda con tu ahorro del mes y le cae una moneda cada vez que ahorras. Duerme de noche, salta feliz con la lluvia, se asusta con un gasto hormiga y se pone corona al cumplir la meta del mes." },
-  gnomo: { nombre: "Don Gnomo", icono: Flame, color: "#d8463a", hace: "Carga tu racha y camina por la isla: barre las hojas secas cuando pagas, le lleva la moneda al chanchito cuando ahorras, riega tu árbol cuando un amigo te riega, celebra y saluda. Con la racha en cero se sienta con el farol apagado; de noche duerme en su hamaca." },
+  gnomo: { nombre: "Don Gnomo", icono: Flame, color: "#d8463a", hace: "Carga tu racha y camina por la isla: barre las hojas secas cuando pagas, le lleva la moneda al chanchito cuando ahorras, riega tu árbol con su regadera cuando un amigo te riega, celebra y saluda. Con la racha en cero se sienta con el farol apagado; de noche duerme en su hamaca." },
   pajaros: { nombre: "Casita de pájaros", icono: Bird, color: "#4da3e0", hace: "Con cada ingreso vuelan cantando alrededor del árbol (y si está Don Gnomo, se lo llevan a dar una vuelta). De día visitan la copa, el gorro del gnomo y al chanchito; de noche o con lluvia se guardan en su casita." },
 }
 
 const ICONO_ESPECIE: Record<ClaveEspecie, LucideIcon> = { kiri: TreeDeciduous, palmera: TreePalm, cerezo: Flower2, pino: TreePine, bonsai: Sprout }
-type Grupo = "hormiguero" | "cerca" | "regadera" | "frutos"
-const ICONO_GRUPO: Record<Grupo, LucideIcon> = { hormiguero: Bug, cerca: Fence, regadera: Droplets, frutos: Apple }
+type AspectoHabitante = "aspectoGnomo" | "aspectoChanchito" | "aspectoPajaros"
+type Grupo = "hormiguero" | "cerca" | "regadera" | "frutos" | AspectoHabitante
+/** Los aspectos de un habitante solo sirven si ya está en tu isla */
+const HABITANTE_DE: Record<AspectoHabitante, string> = { aspectoGnomo: "gnomo", aspectoChanchito: "chanchito", aspectoPajaros: "pajaros" }
+const habitanteDe = (t: TipoCosmetico): string | null => HABITANTE_DE[t as AspectoHabitante] ?? null
+const GRUPO_DE: Record<string, AspectoHabitante> = { gnomo: "aspectoGnomo", chanchito: "aspectoChanchito", pajaros: "aspectoPajaros" }
+const ICONO_GRUPO: Record<Grupo, LucideIcon> = { hormiguero: Bug, cerca: Fence, regadera: Droplets, frutos: Apple, aspectoGnomo: Flame, aspectoChanchito: PiggyBank, aspectoPajaros: Bird }
 export const COFRE_INFO: Record<TipoCofre, { nombre: string; icono: LucideIcon; tono: string; como: string }> = {
   comun: { nombre: "Cofre común", icono: Gift, tono: "text-amber-700 bg-amber-100 dark:text-amber-300 dark:bg-amber-500/15", como: "Se gana al saldar una deuda o cada 4 semanas del plan, o se compra" },
   raro: { nombre: "Cofre raro", icono: Gem, tono: "text-blue-700 bg-blue-100 dark:text-blue-300 dark:bg-blue-500/15", como: "Se gana al subir de nivel, llega cada mes con KIRI PLUS o se compra" },
@@ -49,14 +54,23 @@ export const COFRE_INFO: Record<TipoCofre, { nombre: string; icono: LucideIcon; 
 }
 const TITULO_GRUPO: Record<Grupo, string> = {
   hormiguero: "Hormiguero", cerca: "Cerca", regadera: "Regadera", frutos: "Frutos",
+  aspectoGnomo: "Don Gnomo", aspectoChanchito: "Chanchito", aspectoPajaros: "Casita de pájaros",
 }
 const QUE_HACE_GRUPO: Record<Grupo, string> = {
   hormiguero: "La casa de tus gastos hormiga.",
   cerca: "Protege tu árbol según tu fondo de emergencia.",
   regadera: "Sale cuando ahorras o riegas tu árbol.",
   frutos: "Cuelgan de tu árbol cuando está frondoso.",
+  aspectoGnomo: "Cámbiale la ropa a tu gnomo.",
+  aspectoChanchito: "Viste a tu alcancía.",
+  aspectoPajaros: "Una casa nueva para tus pájaros.",
 }
-export const esGrupo = (t: TipoCosmetico): t is Grupo => t === "hormiguero" || t === "cerca" || t === "regadera" || t === "frutos"
+/** Los que además hacen algo propio en la isla */
+const EXTRA_ASPECTO: Record<string, string> = {
+  "aspectoGnomo:policia": "Detiene a las hormigas de tus gastos hormiga",
+  "aspectoGnomo:banquero": "Lanza monedas cuando ahorras o te entra plata",
+}
+export const esGrupo = (t: TipoCosmetico): t is Grupo => t in TITULO_GRUPO
 
 /** Imagen del accesorio armado con los mismos modelos 3D de la isla (se genera una vez y queda guardada). */
 export function VistaAccesorio({ tipo, clave, className }: { tipo: TipoVista; clave: string; className?: string }) {
@@ -102,6 +116,9 @@ function iconoDe(tipo: TipoCosmetico, clave: string): LucideIcon | null {
   if (tipo === "color") return null
   return ICONO_GRUPO[tipo]
 }
+
+/** Al abrir un accesorio, sus productos quedan debajo de todos los botones: se baja hasta ellos. */
+const mostrarGrupo = (el: HTMLElement | null) => { if (el) window.setTimeout(() => el.scrollIntoView({ behavior: "smooth", block: "start" }), 60) }
 
 /** Lo que falta para la medianoche, cuando cambia la oferta ("5 h 20 min"). */
 function hastaMedianoche(): string {
@@ -184,7 +201,7 @@ export function TiendaSheet({ abierta, onAbierta, pestana, onPestana, estado, on
     return (
       <button
         type="button" disabled={!!ocupado} onClick={onClick}
-        className={cn("flex h-8 items-center justify-center gap-1 rounded-lg text-xs font-extrabold disabled:opacity-60",
+        className={cn("flex h-8 w-full items-center justify-center gap-1 rounded-lg px-1.5 text-xs font-extrabold disabled:opacity-60",
           confirmando ? "bg-emerald-600 text-white" : "bg-amber-400 text-amber-950 hover:bg-amber-300")}
       >
         {cargando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : confirmando ? null : <Coins className="h-3.5 w-3.5" />}
@@ -213,6 +230,13 @@ export function TiendaSheet({ abierta, onAbierta, pestana, onPestana, estado, on
       }}
         className={cn("flex h-8 items-center justify-center gap-1 rounded-lg text-xs font-extrabold text-white", a.exclusivo === "PRO" ? "bg-amber-500 hover:bg-amber-400" : "bg-kiri-emerald hover:bg-kiri-emerald/90")}>
         <Crown className="h-3.5 w-3.5" />{tr("Con KIRI {0}", [a.exclusivo])}
+      </button>
+    )
+    /* Aspecto de un habitante que todavía no tiene: primero el habitante */
+    const dueno = habitanteDe(tipo)
+    if (dueno && !estado?.catalogo.habitante.find(h => h.clave === dueno)?.tiene) return (
+      <button type="button" onClick={() => onPestana("habitantes")} className="flex min-h-8 items-center justify-center gap-1 rounded-lg bg-muted px-1.5 py-1 text-[11px] font-semibold leading-tight text-muted-foreground hover:bg-muted/70">
+        <Lock className="h-3 w-3 shrink-0" />{tr("Primero ten: {0}", [nombreArticulo("habitante", dueno)])}
       </button>
     )
     if (a.tiene || a.incluido) return (
@@ -260,7 +284,7 @@ export function TiendaSheet({ abierta, onAbierta, pestana, onPestana, estado, on
               <Coins className="h-4 w-4" />{fmt(monedas)}
             </span>
           </SheetTitle>
-          <SheetDescription className="text-xs">{tr("Personaliza tu isla con las monedas que ganas al ahorrar y pagar a tiempo.")}</SheetDescription>
+          <SheetDescription className="text-xs">{tr("Personaliza tu isla con las monedas que ganas al cumplir misiones, ahorrar y pagar a tiempo.")}</SheetDescription>
         </SheetHeader>
 
         {!estado ? (
@@ -306,9 +330,11 @@ export function TiendaSheet({ abierta, onAbierta, pestana, onPestana, estado, on
                     return (
                       <div key={a.clave} className={cn("relative flex gap-3 rounded-xl border bg-card p-3", puesto ? "border-emerald-500/60 ring-1 ring-emerald-500/30" : "border-border")}>
                         {enOferta && !a.tiene && <span className="absolute right-2 top-2 rounded-full bg-rose-500 px-1.5 text-[10px] font-black leading-4 text-white">-30%</span>}
-                        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl" style={{ background: muestra("habitante", a.clave, especie) }}>
-                          <Icono className="h-7 w-7 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]" />
-                        </div>
+                        {GRUPO_DE[a.clave]
+                          ? <VistaAccesorio tipo={GRUPO_DE[a.clave]} clave={estado.equipado[GRUPO_DE[a.clave]]} className="h-20 w-20 shrink-0 rounded-2xl" />
+                          : <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl" style={{ background: muestra("habitante", a.clave, especie) }}>
+                              <Icono className="h-7 w-7 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]" />
+                            </div>}
                         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                           <div>
                             <p className="text-[13px] font-bold leading-tight">{nombreArticulo("habitante", a.clave)}{a.incluido && <span className="ml-1.5 text-[10px] font-semibold text-emerald-600">{tr("Incluido")}</span>}</p>
@@ -355,18 +381,18 @@ export function TiendaSheet({ abierta, onAbierta, pestana, onPestana, estado, on
                 </div>
                 <AnimatePresence mode="wait">
                   {grupoAbierto && (
-                    <motion.section key={grupoAbierto} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }}>
+                    <motion.section key={grupoAbierto} ref={mostrarGrupo} className="scroll-mt-2" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }}>
                       <div className="mb-2 flex items-baseline justify-between gap-2">
                         <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{tr(TITULO_GRUPO[grupoAbierto])}</h3>
                         <p className="text-[11px] text-muted-foreground">{tr(QUE_HACE_GRUPO[grupoAbierto])}</p>
                       </div>
                       <Rejilla>
-                        {estado.catalogo[grupoAbierto].map(a => <Tarjeta key={a.clave} tipo={grupoAbierto} a={a} descripcion={a.incluido ? tr("Incluido") : a.precio >= 2000 ? tr("Edición de lujo") : tr("Nuevo aspecto")} />)}
+                        {estado.catalogo[grupoAbierto].map(a => <Tarjeta key={a.clave} tipo={grupoAbierto} a={a} descripcion={EXTRA_ASPECTO[`${grupoAbierto}:${a.clave}`] ? tr(EXTRA_ASPECTO[`${grupoAbierto}:${a.clave}`]) : a.incluido ? tr("Incluido") : a.precio >= 1200 ? tr("Edición de lujo") : tr("Nuevo aspecto")} />)}
                       </Rejilla>
                     </motion.section>
                   )}
                 </AnimatePresence>
-                {!grupoAbierto && <Nota>{tr("Cada accesorio cambia la forma de tu isla: el hormiguero, la cerca del fondo de emergencia, la regadera y los frutos de tu árbol.")}</Nota>}
+                {!grupoAbierto && <Nota>{tr("Cada accesorio cambia la forma de tu isla: el hormiguero, la cerca del fondo de emergencia, la regadera, los frutos de tu árbol y la ropa de tus habitantes.")}</Nota>}
               </TabsContent>
 
               <TabsContent value="cofres" className="mt-0">
@@ -413,7 +439,7 @@ export function TiendaSheet({ abierta, onAbierta, pestana, onPestana, estado, on
                   <p className="mt-0.5 text-muted-foreground">{tr("Con KIRI BÁSICO recibes {0} monedas; con KIRI PLUS, {1} monedas y un aspecto para tu árbol; con KIRI PRO, {2} monedas y a Don Gnomo. Una sola vez por plan, además de todo lo que desbloquean.", [fmt(bonoPlan.FREE ?? 150), fmt(bonoPlan.PLUS ?? 300), fmt(bonoPlan.PRO ?? 400)])}</p>
                   {estado.plan.bono === 0 && <Link href="/mi-plan" onClick={() => onAbierta(false)} className="mt-2 inline-flex h-8 items-center rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-500">{tr("Ver planes")}</Link>}
                 </div>
-                <GanarMonedas abonos={estado.abonos} />
+                <GanarMonedas abonos={estado.abonos} onIr={() => onAbierta(false)} />
               </TabsContent>
             </div>
           </Tabs>

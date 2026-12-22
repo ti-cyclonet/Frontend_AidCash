@@ -439,6 +439,8 @@ export interface Mission {
   target: number;
   progress: number;
   claimed: boolean;
+  /** Monedas que da al reclamarla */
+  monedas?: number;
   /** A dónde ir para hacerla */
   href?: string;
 }
@@ -456,4 +458,8 @@ export interface RewardResult {
   amount: number;
   label: string;
   icon: string;
+  /** Monedas ganadas, con el extra del día incluido */
+  monedas?: number;
+  /** Extra por reclamar todas las del día (0 si no fue la última) */
+  bonoDia?: number;
 }

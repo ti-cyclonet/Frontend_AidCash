@@ -2,13 +2,15 @@
 
 /**
  * "Cómo ganar monedas" de la tienda del jardín. Las monedas no se compran: solo
- * se ganan con buenos hábitos (ahorrar, estar al día, no gastarse la semana).
+ * se ganan con buenos hábitos (misiones, ahorrar, estar al día, no gastarse la
+ * semana) y trayendo amigos. Las que tienen pantalla propia llevan a ella.
  * Cada forma de ganar es una tarjetita animada con su progreso de hoy o del
  * periodo, para que se vea qué falta y no sea un texto plano.
  */
+import Link from "next/link"
 import { motion } from "framer-motion"
 import type { LucideIcon } from "lucide-react"
-import { CalendarCheck, CalendarDays, Check, Coins, Gem, HeartHandshake, PartyPopper, PiggyBank } from "lucide-react"
+import { CalendarCheck, CalendarDays, Check, ChevronRight, Coins, Gem, HeartHandshake, ListChecks, PartyPopper, PiggyBank, UserPlus } from "lucide-react"
 import type { EstadoTienda } from "@/lib/api-client"
 import { tr } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -22,10 +24,24 @@ interface Forma {
   /** null = sin progreso que mostrar */
   progreso?: { hechos: number; total: number } | null
   hecho?: boolean
+  /** Pantalla donde se hace */
+  href?: string
 }
 
-export function GanarMonedas({ abonos }: { abonos: EstadoTienda["abonos"] }) {
+export function GanarMonedas({ abonos, onIr }: { abonos: EstadoTienda["abonos"]; onIr: () => void }) {
+  const { misiones } = abonos
   const formas: Forma[] = [
+    {
+      icono: ListChecks, tono: "from-lime-400 to-emerald-600", href: "/misiones",
+      titulo: tr("Cumple misiones"),
+      detalle: tr("Cada misión de hoy da de {0} a {1}, y hacerlas todas +{2} más. Las de la semana dan +{3} y los primeros pasos +{4}", [misiones.diaria[0], misiones.diaria[1], misiones.diaCompleto, misiones.semanal, misiones.primerosPasos]),
+      premio: `+${misiones.diaria[0]}–${misiones.semanal}`,
+    },
+    {
+      icono: UserPlus, tono: "from-fuchsia-400 to-purple-600", href: "/mi-plan#invita",
+      titulo: tr("Invita a un amigo"), detalle: tr("Cuando empiece a usar Kiri ganas monedas y un cofre raro"),
+      premio: `+${abonos.amigo.monedas}`,
+    },
     {
       icono: PiggyBank, tono: "from-emerald-400 to-emerald-600",
       titulo: tr("Ahorra"), detalle: tr("Cada ahorro que registras, hasta {0} al día", [abonos.ahorro.maxDia]),
@@ -39,7 +55,7 @@ export function GanarMonedas({ abonos }: { abonos: EstadoTienda["abonos"] }) {
     {
       icono: CalendarDays, tono: "from-amber-400 to-orange-500",
       titulo: tr("Cumple tu semana"), detalle: tr("No te pases de lo que puedes gastar en la semana"),
-      premio: "+15",
+      premio: `+${abonos.semana.monedas}`,
     },
     {
       icono: PartyPopper, tono: "from-rose-400 to-pink-600",
@@ -94,6 +110,7 @@ export function GanarMonedas({ abonos }: { abonos: EstadoTienda["abonos"] }) {
                   {listo && <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 px-1.5 text-[9px] font-extrabold text-emerald-700 dark:text-emerald-300"><Check className="h-2.5 w-2.5" />{f.hecho ? tr("Este periodo") : tr("Hoy")}</span>}
                 </p>
                 <p className="text-[10.5px] leading-snug text-muted-foreground">{f.detalle}</p>
+                {f.href && <Link href={f.href} onClick={onIr} className="mt-0.5 inline-flex items-center text-[11px] font-bold text-emerald-700 dark:text-emerald-300">{tr("Ir")}<ChevronRight className="h-3 w-3" /></Link>}
                 {f.progreso && (
                   <div className="mt-1 flex gap-1">
                     {Array.from({ length: f.progreso.total }, (_, k) => (
@@ -116,7 +133,7 @@ export function GanarMonedas({ abonos }: { abonos: EstadoTienda["abonos"] }) {
       <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5 }}
         className="mt-2.5 flex items-start gap-1.5 rounded-xl bg-emerald-500/10 p-2 text-[11px] leading-snug text-emerald-800 dark:text-emerald-200">
         <HeartHandshake className="mt-px h-3.5 w-3.5 shrink-0" />
-        {tr("Las monedas solo se ganan usando Kiri: premian tus buenos hábitos, como ahorrar, estar al día y evitar los gastos hormiga. Regar, sacudir y cosechar le dan XP a tu árbol.")}
+        {tr("Las monedas solo se ganan usando Kiri: premian tus buenos hábitos, como cumplir misiones, ahorrar, estar al día y evitar los gastos hormiga. Regar, sacudir y cosechar le dan XP a tu árbol.")}
       </motion.p>
     </div>
   )
