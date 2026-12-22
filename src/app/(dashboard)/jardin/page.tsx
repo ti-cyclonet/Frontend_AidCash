@@ -19,11 +19,12 @@ import { tocarTrueno, prepararAudio, tocarToque, tocarPremio } from "@/lib/thund
 import { usePlan } from "@/lib/plan-context"
 import { OfertaPlan, irAPlanes } from "@/components/plan/OfertaPlan"
 import {
-  useJardinJuego, useCombo, useToquesSeguidos, useCosechaFrutos, FrutosArbol, ComboBadge, PremioSacudida, BotonRegar, HoyEnTuJardin, VuelosXP,
+  useJardinJuego, useCombo, useToquesSeguidos, useCosechaFrutos, FrutosArbol, ComboBadge, PremioSacudida, type PremioDelArbol, BotonRegar, HoyEnTuJardin, VuelosXP,
   TOQUES_PARA_SACUDIR, ID_BARRA_XP,
 } from "@/components/jardin/juego"
 import { ArbolKiri3D, type ClimaArbol, type EventoIsla, type EventoIslaCola, type GastoHormigaCola } from "@/components/jardin/arbol3d/ArbolKiri3D"
 import { useTiendaJardin } from "@/components/jardin/tienda/useTiendaJardin"
+import { vistaPrevia } from "@/components/jardin/arbol3d/motor/vistaPrevia"
 import { PremioCofre, type PremioDeCofre } from "@/components/jardin/PremioCofre"
 import { IconoEmoji } from "@/components/iconos/IconoKiri"
 import { TiendaSheet, type PestanaTienda, type TipoCofre } from "@/components/jardin/tienda/TiendaSheet"
@@ -33,8 +34,8 @@ import { nombreBaseGasto } from "@/lib/hormiga"
 import { InvitaWidget } from "@/components/referidos/InvitaYGana"
 import { celebrarLogro } from "@/components/referidos/CompartirLogro"
 import {
-  GARDEN_EVENT_RAIN, GARDEN_EVENT_STORM, GARDEN_EVENT_INCOME, GARDEN_EVENT_SEMANA, GARDEN_EVENT_MONEDAS, consumirPagoPendiente,
-  consumirLluviaPendiente, consumirTormentasPendientes, consumirIngresoPendiente, consumirSemanaPendiente,
+  GARDEN_EVENT_RAIN, GARDEN_EVENT_HORMIGA, GARDEN_EVENT_INCOME, GARDEN_EVENT_SEMANA, GARDEN_EVENT_MONEDAS, consumirPagoPendiente,
+  consumirLluviaPendiente, consumirHormigasPendientes, consumirIngresoPendiente, consumirSemanaPendiente,
 } from "@/lib/garden-events"
 import Link from "next/link"
 import { cn } from "@/lib/utils"
@@ -265,7 +266,6 @@ export default function JardinPage() {
     window.addEventListener("kiri:wallet-updated", cargar)
     return () => window.removeEventListener("kiri:wallet-updated", cargar)
   }, [])
-  const planNublado = planArbol?.ritmo === "rapido" || planArbol?.ritmo === "pasado"
   const semanaFallida = planArbol?.ultima?.estado === "fallida"
 
   // ── Clima según obligaciones (vencidas → tormenta, próximas → nubes) ──────
@@ -300,7 +300,19 @@ export default function JardinPage() {
   }, [])
   const juego = useJardinJuego(sumarXp)
   const [sacudidaKey, setSacudidaKey] = useState(0)
-  const [premio, setPremio] = useState<{ icono: string; etiqueta: string } | null>(null)
+  // Árbol 3D: si el dispositivo no tiene WebGL se vuelve al árbol en imágenes
+  const [fallo3D, setFallo3D] = useState(false)
+  const [premio, setPremio] = useState<PremioDelArbol | null>(null)
+  /** Cae como fruto dorado en el árbol 3D; al abrirse se muestra en `premio` */
+  const [premioCae, setPremioCae] = useState<(PremioDelArbol & { id: number; grande: boolean }) | null>(null)
+  const mostrarPremio = useCallback((p: PremioDelArbol) => { if (sonidoOn) tocarPremio(); vibrar("logro"); setPremio(p) }, [sonidoOn])
+  const recibirPremio = (r: { tipo: "xp" | "boost"; xp: number; etiqueta: string }) => {
+    const p = { tipo: r.tipo, xp: r.xp, etiqueta: r.etiqueta }
+    if (fallo3D) window.setTimeout(() => mostrarPremio(p), 450)
+    else setPremioCae({ ...p, id: Date.now(), grande: r.tipo === "boost" || r.xp >= 20 })
+  }
+  const recibirPremioRef = useRef(recibirPremio)
+  recibirPremioRef.current = recibirPremio
   const [avisoJuego, setAvisoJuego] = useState<string | null>(null)
   const sacudiendo = useRef(false)
   const onCombo = useCallback((n: number) => {
@@ -317,8 +329,7 @@ export default function JardinPage() {
     juego.sacudir().then(r => {
       sacudiendo.current = false
       if (!r) return
-      if (sonidoOn) tocarPremio()
-      window.setTimeout(() => setPremio({ icono: r.icono, etiqueta: r.etiqueta }), 450)
+      recibirPremioRef.current(r)
     })
   }, [juego, sonidoOn])
   const combo = useCombo(onCombo)
@@ -332,8 +343,7 @@ export default function JardinPage() {
     juego.ganarToques().then(r => {
       ganandoToques.current = false
       if (!r) return
-      if (sonidoOn) tocarPremio()
-      window.setTimeout(() => setPremio({ icono: r.icono, etiqueta: r.etiqueta }), 450)
+      recibirPremioRef.current(r)
     })
   }, [juego, sonidoOn])
   const toquesDia = useToquesSeguidos(juego.estado?.toquesPremio ?? 50, onMetaToques)
@@ -341,8 +351,6 @@ export default function JardinPage() {
   const cosecha = useCosechaFrutos(sonidoOn, juego.cosechar)
   // Mientras se mantiene presionado Regar, la regadera del árbol 3D echa agua
   const [regandoBoton, setRegandoBoton] = useState(false)
-  // Árbol 3D: si el dispositivo no tiene WebGL se vuelve al árbol en imágenes
-  const [fallo3D, setFallo3D] = useState(false)
   // Monedas, cofres y lo equipado vienen del servidor (lib/economia.ts del backend);
   // la tienda compra y equipa por allá, y el cofre de la isla solo anima el premio que sorteó el servidor.
   const tienda = useTiendaJardin()
@@ -372,6 +380,8 @@ export default function JardinPage() {
     return () => window.removeEventListener("kiri:ver-cofre", alPedir)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  // La imagen del cofre abierto se deja lista para que el premio salga completo de una
+  useEffect(() => { if (cofreIsla) vistaPrevia("cofre", `${cofreIsla}:abierto`, true) }, [cofreIsla])
   /** Tocaron el cofre de la isla: el servidor sortea el premio; true = la tapa se abre. */
   const abrirCofre = async (tipo: TipoCofre): Promise<boolean> => {
     const id = tienda.estado?.cofres.find(c => c.tipo === tipo)?.id
@@ -683,43 +693,36 @@ export default function JardinPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // ── Tormenta de "gasto hormiga" — reacción visual (rayo + nubes oscuras +
-  //    lluvia oscura + vibración) y, en el árbol 3D, una hormiga por cada
-  //    gasto que sube al tronco y baja cargándolo. Se dispara desde cualquier
-  //    pantalla vía CustomEvent (ver impulseExpensesApi.create) — si el usuario
-  //    está viendo el árbol justo cuando registra el gasto, lo ve en el momento.
-  const [showStorm, setShowStorm] = useState(false)
-  const [stormMessage, setStormMessage] = useState<string | null>(null)
-  const stormTimer = useRef<number | null>(null)
+  // ── Gasto hormiga: sale una hormiga por cada gasto, sube al tronco y baja
+  //    cargándolo. Llega desde cualquier pantalla vía CustomEvent (ver
+  //    impulseApi.create); si el Jardín no estaba abierto, se ve al entrar.
+  //    No cambia el cielo: antes traía una tormenta de 4,5 s y al entrar parecía
+  //    que había una deuda vencida. La tormenta es solo de obligaciones vencidas.
+  const [mensajeHormiga, setMensajeHormiga] = useState<string | null>(null)
+  const hormigaTimer = useRef<number | null>(null)
   const [gastosHormiga, setGastosHormiga] = useState<GastoHormigaCola[]>([])
   const gastoIdRef = useRef(0)
-  const dispararTormentaHormiga = (nombre?: string) => {
-    setStormMessage(nombre ? tr("Gasto hormiga: \"{0}\". La tormenta debilita el jardín", [nombre]) : tr("Gasto hormiga detectado. La tormenta debilita el jardín"))
-    setShowStorm(true)
-    if (stormTimer.current) window.clearTimeout(stormTimer.current)
-    stormTimer.current = window.setTimeout(() => { setShowStorm(false); setStormMessage(null) }, 4500)
-  }
   const llegaronGastosHormiga = (lista: { nombre?: string; monto?: number }[]) => {
     if (!lista.length) return
     const ultimo = lista[lista.length - 1], nombre = ultimo.nombre ? nombreBaseGasto(ultimo.nombre) : undefined
-    // Con la cerca completa no hay tormenta: el fondo de emergencia protege el jardín
-    if (cercaCompletaRef.current) {
-      setStormMessage(nombre ? tr("Gasto hormiga: \"{0}\". Tu fondo de emergencia protegió el jardín", [nombre]) : tr("Gasto hormiga registrado. Tu fondo de emergencia protegió el jardín"))
-      if (stormTimer.current) window.clearTimeout(stormTimer.current)
-      stormTimer.current = window.setTimeout(() => setStormMessage(null), 4500)
-    } else dispararTormentaHormiga(nombre)
+    // Con la cerca completa el fondo de emergencia frena a las hormigas
+    setMensajeHormiga(cercaCompletaRef.current
+      ? nombre ? tr("Gasto hormiga: \"{0}\". Tu fondo de emergencia protegió el jardín", [nombre]) : tr("Gasto hormiga registrado. Tu fondo de emergencia protegió el jardín")
+      : nombre ? tr("Gasto hormiga: \"{0}\". Una hormiga va camino a tu árbol", [nombre]) : tr("Gasto hormiga registrado. Una hormiga va camino a tu árbol"))
+    if (hormigaTimer.current) window.clearTimeout(hormigaTimer.current)
+    hormigaTimer.current = window.setTimeout(() => setMensajeHormiga(null), 4500)
     setGastosHormiga(prev => [...prev, ...lista.map(g => ({ id: ++gastoIdRef.current, nombre: nombreBaseGasto(g.nombre ?? "") || tr("Gasto"), monto: Number(g.monto) || 0 }))])
   }
   useEffect(() => {
-    const pendientes = consumirTormentasPendientes()
+    const pendientes = consumirHormigasPendientes()
     if (pendientes.length) window.setTimeout(() => llegaronGastosHormiga(pendientes), 1100)
     const onImpulse = (e: Event) => {
-      consumirTormentasPendientes()
+      consumirHormigasPendientes()
       const detalle = (e as CustomEvent<{ nombre?: string; monto?: number }>).detail
       llegaronGastosHormiga([detalle ?? {}])
     }
-    window.addEventListener(GARDEN_EVENT_STORM, onImpulse)
-    return () => window.removeEventListener(GARDEN_EVENT_STORM, onImpulse)
+    window.addEventListener(GARDEN_EVENT_HORMIGA, onImpulse)
+    return () => window.removeEventListener(GARDEN_EVENT_HORMIGA, onImpulse)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -777,8 +780,7 @@ export default function JardinPage() {
   const gardenWeather = getGardenWeather(hayVencidas, clima.proximas.length > 0, showRainCelebration)
   // En el árbol 3D el ahorro y el riego no traen lluvia: sale la regadera.
   // El cielo solo depende de las obligaciones.
-  // El plan semanal también nubla el cielo si esta semana vas más rápido de lo planeado.
-  const climaArbol: ClimaArbol = hayVencidas ? "tormenta" : clima.proximas.length > 0 || planNublado ? "nubes" : "sol"
+  const climaArbol: ClimaArbol = hayVencidas ? "tormenta" : clima.proximas.length > 0 ? "nubes" : "sol"
   const frase = useCyclePhrase(GARDEN_PHRASES[healthLabel] ?? [])
   const cloudBadge = hayVencidas
     ? tr("{0} vencida{1} · toca aquí", [clima.vencidas.length, clima.vencidas.length === 1 ? "" : "s"])
@@ -798,8 +800,8 @@ export default function JardinPage() {
   const consejos = useMemo(() => {
     const lista: { texto: string; href?: string; cta?: string }[] = []
     const planHref = "/gestion?tab=billetera"
-    if (planArbol?.ritmo === "pasado") lista.push({ texto: tr("Esta semana ya pasaste lo que planeaste gastar y tu árbol se nubló. Mira cuánto te queda para llegar al cobro."), href: planHref, cta: tr("Ver plan") })
-    else if (planArbol?.ritmo === "rapido") lista.push({ texto: tr("Esta semana vas gastando más rápido de lo planeado y se acercan nubes. Baja el ritmo unos días y vuelve el sol."), href: planHref, cta: tr("Ver plan") })
+    if (planArbol?.ritmo === "pasado") lista.push({ texto: tr("Esta semana ya pasaste lo que planeaste gastar. Mira cuánto te queda para llegar al cobro."), href: planHref, cta: tr("Ver plan") })
+    else if (planArbol?.ritmo === "rapido") lista.push({ texto: tr("Esta semana vas gastando más rápido de lo planeado. Baja el ritmo unos días y llegas tranquilo al cobro."), href: planHref, cta: tr("Ver plan") })
     if (semanaFallida) lista.push({ texto: tr("Unas hojas se secaron porque te pasaste en la semana {0} de tu plan. Logra la próxima y reverdecen.", [planArbol!.ultima!.indice]), href: planHref, cta: tr("Ver plan") })
     else if (planArbol?.ultima?.estado === "lograda") lista.push({ texto: tr("Lograste la semana {0} de tu plan: tu árbol ganó XP y tú monedas. Llevas {1} seguida(s).", [planArbol.ultima.indice, planArbol.racha]), href: planHref, cta: tr("Ver plan") })
     if (hayVencidas) lista.push({ texto: tr("Tienes {0} pago{1} vencido{2}. Empieza por el más antiguo: los atrasos suelen cobrar intereses de mora.", [clima.vencidas.length, clima.vencidas.length === 1 ? "" : "s", clima.vencidas.length === 1 ? "" : "s"]), href: "/obligaciones", cta: tr("Pagar") })
@@ -909,7 +911,6 @@ export default function JardinPage() {
                   nivel={currentLevelIdx + 1}
                   progreso={nivelXp.meta > 0 ? nivelXp.xp / nivelXp.meta : 1}
                   clima={climaArbol}
-                  tormentaHormiga={showStorm}
                   regando={regandoBoton || regadera}
                   regandoBoton={regandoBoton}
                   ingreso={showIncome}
@@ -918,6 +919,8 @@ export default function JardinPage() {
                   sonido={sonidoOn}
                   frutos={juego.estado?.frutosDesbloqueados && currentLevelIdx >= 3 ? juego.estado.frutos : null}
                   sacudida={sacudidaKey}
+                  premio={premioCae}
+                  onPremioAbierto={(x, y) => premioCae && mostrarPremio({ ...premioCae, x, y })}
                   subioNivel={showLevelUpGlow}
                   gastosHormiga={gastosHormiga}
                   eventosIsla={eventosIsla}
@@ -928,7 +931,7 @@ export default function JardinPage() {
                   onFallo={() => setFallo3D(true)}
                 >
                   {wateredMessage && (
-                    <MensajeEscena key={wateredMessage} className={cn("bg-sky-500 text-white border-sky-300/40", stormMessage || incomeMessage || rainMessage ? "bottom-14" : "bottom-3")} duracion={4}>
+                    <MensajeEscena key={wateredMessage} className={cn("bg-sky-500 text-white border-sky-300/40", mensajeHormiga || incomeMessage || rainMessage ? "bottom-14" : "bottom-3")} duracion={4}>
                       <Droplets className="inline h-3.5 w-3.5 -mt-0.5 mr-1" />{wateredMessage}
                     </MensajeEscena>
                   )}
@@ -942,8 +945,8 @@ export default function JardinPage() {
                       <Coins className="inline h-3.5 w-3.5 -mt-0.5 mr-1 text-amber-300" />{tienda.aviso.texto}
                     </MensajeEscena>
                   )}
-                  {stormMessage ? (
-                    <MensajeEscena key={stormMessage} className="bottom-3 text-amber-200 border-amber-400/30" brillo="rgba(251,191,36,0.35)">{stormMessage}</MensajeEscena>
+                  {mensajeHormiga ? (
+                    <MensajeEscena key={mensajeHormiga} className="bottom-3 text-amber-200 border-amber-400/30" brillo="rgba(251,191,36,0.35)">{mensajeHormiga}</MensajeEscena>
                   ) : incomeMessage ? (
                     <MensajeEscena key={incomeMessage} className="bottom-3 text-amber-100 border-amber-400/40" brillo="rgba(251,191,36,0.4)">{incomeMessage}</MensajeEscena>
                   ) : rainMessage ? (
@@ -1017,8 +1020,7 @@ export default function JardinPage() {
                   healthLabel={healthLabel}
                   sizeClass="w-[250px] h-[250px] lg:w-[320px] lg:h-[320px]"
                   wateredMessage={wateredMessage}
-                  showStorm={showStorm}
-                  stormMessage={stormMessage}
+                  mensajeHormiga={mensajeHormiga}
                   rainMessage={rainMessage}
                   showIncome={showIncome}
                   incomeMessage={incomeMessage}
@@ -1035,7 +1037,7 @@ export default function JardinPage() {
                       <FrutosArbol frutos={juego.estado.frutos} sonido={sonidoOn} onCosechar={juego.cosechar} />
                     )}
                     <ComboBadge combo={combo.combo} sacudidaLista={!!juego.estado && !juego.estado.sacudida} />
-                    <PremioSacudida premio={premio} onCerrar={() => setPremio(null)} />
+                    <PremioSacudida premio={premio} conHojas onCerrar={() => setPremio(null)} />
                     {avisoJuego && (
                       <div key={avisoJuego} className="absolute -bottom-3 left-1/2 z-40 whitespace-nowrap pointer-events-none rounded-full bg-slate-900/90 px-3.5 py-1.5 text-[11px] font-bold text-white"
                         style={{ animation: "kiriToastPop 2.6s ease-out forwards" }}>{avisoJuego}</div>
@@ -1397,8 +1399,7 @@ function GardenTreeVisual({
   healthLabel,
   sizeClass,
   wateredMessage,
-  showStorm,
-  stormMessage,
+  mensajeHormiga,
   rainMessage,
   showIncome = false,
   incomeMessage,
@@ -1433,8 +1434,7 @@ function GardenTreeVisual({
   wateredMessage?: string | null
   /** Reacción de tormenta al registrar un gasto hormiga — nubes oscuras,
    * rayo, vibración; el padre decide cuándo empieza/termina. */
-  showStorm?: boolean
-  stormMessage?: string | null
+  mensajeHormiga?: string | null
   /** "Ahorro registrado…" — abajo del árbol mientras dura la lluvia. */
   rainMessage?: string | null
   /** Ingreso registrado: sol dorado y monedas cayendo unos segundos. */
@@ -1493,12 +1493,6 @@ function GardenTreeVisual({
     return () => window.clearTimeout(timer)
   }, [persistentStorm, gardenWeather])
 
-  useEffect(() => {
-    if (!showStorm) return
-    strikeRef.current()
-    const t = window.setTimeout(() => strikeRef.current(), 1700)
-    return () => window.clearTimeout(t)
-  }, [showStorm])
 
   // Monedas del ingreso — posiciones/tiempos al azar, una vez por montaje
   const coins = useMemo(() =>
@@ -1612,9 +1606,9 @@ function GardenTreeVisual({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   [])
 
-  const stormVisual = showStorm || (persistentStorm && gardenWeather === "tormenta")
+  const stormVisual = persistentStorm && gardenWeather === "tormenta"
   const filterStyle = moodFilter(gardenHealth)
-    + (bolt || showStorm ? " sepia(.35) saturate(1.3) hue-rotate(-8deg) brightness(.82)" : showIncome ? " brightness(1.12) saturate(1.15)" : stormVisual ? " saturate(.85) brightness(.9)" : "")
+    + (bolt ? " sepia(.35) saturate(1.3) hue-rotate(-8deg) brightness(.82)" : showIncome ? " brightness(1.12) saturate(1.15)" : stormVisual ? " saturate(.85) brightness(.9)" : "")
   const imgClass = cn(sizeClass, "object-contain")
 
   return (
@@ -1650,7 +1644,7 @@ function GardenTreeVisual({
         {wateredMessage && (
           <div
             key={wateredMessage}
-            className={cn("absolute left-1/2 z-20 whitespace-nowrap pointer-events-none flex items-center gap-1.5 bg-sky-500 text-white text-[11px] font-bold px-3 py-1.5 rounded-full shadow-lg shadow-sky-500/30", stormMessage || incomeMessage ? "bottom-8" : "bottom-0")}
+            className={cn("absolute left-1/2 z-20 whitespace-nowrap pointer-events-none flex items-center gap-1.5 bg-sky-500 text-white text-[11px] font-bold px-3 py-1.5 rounded-full shadow-lg shadow-sky-500/30", mensajeHormiga || incomeMessage ? "bottom-8" : "bottom-0")}
             style={{ animation: "kiriWateredPop 4s ease-out forwards" }}
           >
             <Droplets className="h-3.5 w-3.5 shrink-0" />
@@ -1709,7 +1703,7 @@ function GardenTreeVisual({
             nivel, el árbol pinta después y queda al frente). */}
         {((gardenWeather === "sol" && !stormVisual) || showIncome) && <GardenSun />}
         {/* Ahorro: aro verde que se expande desde la base + destellos */}
-        {gardenWeather === "lluvia" && !showStorm && (
+        {gardenWeather === "lluvia" && (
           <>
             {[0, 1].map(i => (
               <div
@@ -1733,7 +1727,7 @@ function GardenTreeVisual({
             ))}
           </>
         )}
-        {gardenWeather === "lluvia" && !showStorm && (
+        {gardenWeather === "lluvia" && (
           <div className="absolute top-1 inset-x-0 h-24 overflow-hidden z-10 pointer-events-none">
             {rainDrops.map((d, i) => (
               <span
@@ -1749,7 +1743,7 @@ function GardenTreeVisual({
             ))}
           </div>
         )}
-        {(gardenWeather === "nubes" || (gardenWeather === "lluvia" && cloudBadge)) && !showStorm && (
+        {(gardenWeather === "nubes" || (gardenWeather === "lluvia" && cloudBadge)) && (
           <div
             className="absolute -top-4 inset-x-0 z-20 flex justify-center items-start gap-1 cursor-pointer"
             onClick={onCloudsClick}
@@ -1937,21 +1931,21 @@ function GardenTreeVisual({
         {/* Mensaje inferior con brillo — feedback de la tormenta de gasto
             hormiga, siempre abajo del árbol para no chocar con la frase de
             personalidad ni con "fulano regó tu árbol" (esas van arriba). */}
-        {stormMessage && (
+        {mensajeHormiga && (
           <div
-            key={stormMessage}
+            key={mensajeHormiga}
             className="absolute -bottom-3 left-1/2 z-40 whitespace-nowrap pointer-events-none rounded-full border border-amber-400/30 bg-slate-900/90 px-3.5 py-1.5 text-[11px] font-bold text-amber-200"
             style={{
               animation: "kiriToastPop 4.3s ease-out forwards",
               boxShadow: "0 0 16px 2px rgba(251,191,36,0.35)",
             }}
           >
-            {stormMessage}
+            {mensajeHormiga}
           </div>
         )}
 
         {/* Ahorro: mensaje abajo mientras llueve */}
-        {incomeMessage && !stormMessage && (
+        {incomeMessage && !mensajeHormiga && (
           <div
             key={incomeMessage}
             className="absolute -bottom-3 left-1/2 z-40 whitespace-nowrap pointer-events-none rounded-full border border-amber-400/40 bg-slate-900/90 px-3.5 py-1.5 text-[11px] font-bold text-amber-100"
@@ -1960,7 +1954,7 @@ function GardenTreeVisual({
             {incomeMessage}
           </div>
         )}
-        {rainMessage && !stormMessage && !incomeMessage && (
+        {rainMessage && !mensajeHormiga && !incomeMessage && (
           <div
             key={rainMessage}
             className="absolute -bottom-3 left-1/2 z-40 whitespace-nowrap pointer-events-none rounded-full border border-sky-400/40 bg-slate-900/90 px-3.5 py-1.5 text-[11px] font-bold text-sky-100"

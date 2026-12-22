@@ -14,7 +14,7 @@
 import { obligacionesPendientesActuales } from "@/lib/obligaciones-actuales"
 import type { MissionsResponse, RewardResult, SocialUser, FriendsGardenResponse, ConnectionSharedResponse, SharedDebt, ConnectionRole, DebtType, AvisoCupo, ObligacionCompartida } from './types'
 import { LEGAL_VERSIONS } from "./legal/kiri-legal"
-import { marcarLluviaDeAhorro, marcarTormentaHormiga, marcarSolDeIngreso, marcarPagoRealizado } from './garden-events'
+import { marcarLluviaDeAhorro, marcarGastoHormiga, marcarSolDeIngreso, marcarPagoRealizado } from './garden-events'
 import { tr, idioma } from "@/lib/i18n"
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api'
@@ -662,7 +662,7 @@ export const impulseApi = {
       body: data,
     })
     // El árbol reacciona con tormenta (ver lib/garden-events.ts)
-    if (res.data?.expense?.esHormiga) marcarTormentaHormiga(String(res.data.expense.nombre ?? data.nombre), Number(res.data.expense.monto ?? data.monto) || 0)
+    if (res.data?.expense?.esHormiga) marcarGastoHormiga(String(res.data.expense.nombre ?? data.nombre), Number(res.data.expense.monto ?? data.monto) || 0)
     return res
   },
 
@@ -946,8 +946,8 @@ export const gamificationApi = {
     return api<{ equipado: EstadoTienda['equipado'] }>('/gamification/jardin/tienda/equipar', { method: 'POST', body: { tipo, clave } })
   },
   /** Cofres que le regalaron y aún no abre (aviso con animación al entrar a la app) */
-  async cofresRegalados() {
-    return api<{ cofres: { id: string; tipo: 'comun' | 'raro' | 'legendario'; createdAt: string; de: string | null }[] }>('/gamification/jardin/cofres/regalados')
+  async cofresRecibidos() {
+    return api<{ cofres: { id: string; tipo: 'comun' | 'raro' | 'legendario'; origen: string; createdAt: string; de: string | null }[] }>('/gamification/jardin/cofres/regalados')
   },
   async abrirCofre(id: string) {
     return api<{ premio: PremioCofre; tienda: EstadoTienda }>(`/gamification/jardin/cofres/${id}/abrir`, { method: 'POST' })

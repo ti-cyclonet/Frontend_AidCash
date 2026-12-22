@@ -30,10 +30,18 @@ export function climaActual(w: ClimaWX) {
 export type ClimaActual = ReturnType<typeof climaActual>
 
 export interface Nube extends THREE.Group {
-  userData: { clearX: number; clearZ: number; clearY: number; sobreX: number; sobreZ: number; sobreY: number; stormX: number; stormZ: number; stormY: number; sp: number; ph: number; sc: number; bump: number }
+  userData: { clearX: number; clearZ: number; clearY: number; sobreX: number; sobreZ: number; sobreY: number; sobreS: number; stormX: number; stormZ: number; stormY: number; sp: number; ph: number; sc: number; bump: number }
 }
 
 /** Nubes de clima: detrás y arriba del árbol para no taparlo; en tormenta bajan y se oscurecen. */
+/* silueta de nube: base pareja, copete al centro y puntas chicas [x, y, z, radio] */
+const COPOS = [[0.15, 0.36, 0, 0.78], [-0.62, 0.14, 0.05, 0.6], [0.86, 0.1, 0.02, 0.56], [-1.2, -0.08, 0, 0.4], [1.42, -0.1, 0.04, 0.37], [-0.18, -0.02, 0.42, 0.55], [0.5, -0.06, 0.4, 0.5]]
+/** Un copo de la nube. Pide siempre cuatro números del sorteo (en este orden) para no mover el resto de la escena. */
+function copo(m: THREE.Mesh, k: number, r: Rng) {
+  const [x, y, z, s] = COPOS[k], t = s * (0.9 + r() * 0.22)
+  m.scale.set(t * 1.15, t * 0.92, t); m.position.set(x + (r() - .5) * .18, y + (r() - .5) * .1, z + (r() - .5) * .2)
+}
+
 export function crearNubes(scene: THREE.Scene, R: Rng) {
   const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x777777 })
   const cloudsRoot = new THREE.Group(); scene.add(cloudsRoot)
@@ -41,16 +49,18 @@ export function crearNubes(scene: THREE.Scene, R: Rng) {
   const cloudGeo = new THREE.SphereGeometry(1, 18, 12)
   for (let i = 0; i < 5; i++) {
     const g = new THREE.Group() as Nube, n = 5 + Math.floor(R() * 3)
-    for (let k = 0; k < n; k++) { const m = new THREE.Mesh(cloudGeo, cloudMat); const s = 0.4 + R() * 0.45; m.scale.set(s * 1.3, s * .85, s); m.position.set((k - n / 2) * 0.6 + R() * .25, R() * .3, (R() - .5) * .6); g.add(m); cloudHit.push(m) }
-    g.userData = { clearX: (i % 2 ? 1 : -1) * (5.5 + R() * 3), clearZ: -4 - R() * 6, clearY: 1.2 + R() * 3.2, sobreX: 0, sobreZ: 0, sobreY: 0, stormX: (i - 2) * 2.4, stormZ: -2.5 - R() * 2.5, stormY: -0.2 + (i % 2) * .6, sp: 0.2 + R() * 0.3, ph: R() * 6.28, sc: 0.8 + R() * 0.5, bump: 0 }
+    for (let k = 0; k < n; k++) { const m = new THREE.Mesh(cloudGeo, cloudMat); copo(m, k, R); g.add(m); cloudHit.push(m) }
+    g.userData = { clearX: (i % 2 ? 1 : -1) * (5.5 + R() * 3), clearZ: -4 - R() * 6, clearY: 1.2 + R() * 3.2, sobreX: 0, sobreZ: 0, sobreY: 0, sobreS: 1, stormX: (i - 2) * 2.4, stormZ: -2.5 - R() * 2.5, stormY: -0.2 + (i % 2) * .6, sp: 0.2 + R() * 0.3, ph: R() * 6.28, sc: 0.8 + R() * 0.5, bump: 0 }
     cloudsRoot.add(g); clouds.push(g)
   }
-  /* con buen tiempo estas 5 flotan encima del árbol, a distintas alturas y un poco
-     detrás (no en una sola línea al fondo); generador propio para no mover R */
-  const r3 = rng(5151)
+  /* con buen tiempo estas 5 flotan alrededor de la copa, cada una en su propio pedazo
+     de cielo (de izquierda a derecha, a distinta altura y distancia) para que nunca se
+     monten una sobre otra: [a la derecha, hacia el fondo, altura, tamaño] vistos desde la cámara */
+  const CIELO = [[-8.2, 5.5, 0.5, 0.8], [-3.1, 3.2, -0.1, 0.56], [0.9, 7.5, 2.5, 0.62], [3.7, 4.2, 0.9, 0.6], [9.2, 6.5, 0.2, 0.85]]
+  const cy = Math.cos(0.28), sy = Math.sin(0.28)
   clouds.forEach((g, i) => {
-    const a = Math.PI * (0.12 + 0.19 * i) + (r3() - .5) * 0.2
-    g.userData.sobreX = Math.cos(a) * (2.6 + r3() * 1.6); g.userData.sobreZ = -1.2 - Math.sin(a) * 1.4 - r3() * 1.2; g.userData.sobreY = 0.5 + r3() * 1.6 + (i % 2) * 0.5
+    const [d, f, alto, tam] = CIELO[i]
+    Object.assign(g.userData, { sobreX: d * cy - f * sy, sobreZ: -d * sy - f * cy, sobreY: alto, sobreS: tam })
   })
   /* anillo de nubes sobre la isla para que en tormenta la rodeen por todos lados
      (generador propio para no mover el sorteo de R); las que quedan del lado de
@@ -58,12 +68,12 @@ export function crearNubes(scene: THREE.Scene, R: Rng) {
   const r2 = rng(909), N = 11, haciaCamara = Math.atan2(Math.cos(0.28), Math.sin(0.28))
   for (let i = 0; i < N; i++) {
     const g = new THREE.Group() as Nube, n = 5 + Math.floor(r2() * 3)
-    for (let k = 0; k < n; k++) { const m = new THREE.Mesh(cloudGeo, cloudMat); const s = 0.45 + r2() * 0.45; m.scale.set(s * 1.3, s * .85, s); m.position.set((k - n / 2) * 0.6 + r2() * .25, r2() * .3, (r2() - .5) * .6); g.add(m); cloudHit.push(m) }
+    for (let k = 0; k < n; k++) { const m = new THREE.Mesh(cloudGeo, cloudMat); copo(m, k, r2); g.add(m); cloudHit.push(m) }
     const a = i / N * Math.PI * 2 + (r2() - .5) * 0.35
     const dif = Math.abs(Math.atan2(Math.sin(a - haciaCamara), Math.cos(a - haciaCamara))), frente = smooth(1 - dif / 1.3)
     const rad = lerp(5.6, 8, frente) + r2() * 0.8
     g.rotation.y = -a + Math.PI / 2
-    g.userData = { clearX: Math.cos(a) * 15, clearZ: Math.sin(a) * 15, clearY: 3 + r2() * 2, sobreX: 0, sobreZ: 0, sobreY: 0, stormX: Math.cos(a) * rad, stormZ: Math.sin(a) * rad, stormY: lerp(0.2, 3.4, frente) + r2() * 0.6, sp: 0.15 + r2() * 0.25, ph: r2() * 6.28, sc: 0.85 + r2() * 0.45, bump: 0 }
+    g.userData = { clearX: Math.cos(a) * 15, clearZ: Math.sin(a) * 15, clearY: 3 + r2() * 2, sobreX: 0, sobreZ: 0, sobreY: 0, sobreS: 1, stormX: Math.cos(a) * rad, stormZ: Math.sin(a) * rad, stormY: lerp(0.2, 3.4, frente) + r2() * 0.6, sp: 0.15 + r2() * 0.25, ph: r2() * 6.28, sc: 0.85 + r2() * 0.45, bump: 0 }
     cloudsRoot.add(g); clouds.push(g)
   }
   return { cloudMat, clouds, cloudHit }

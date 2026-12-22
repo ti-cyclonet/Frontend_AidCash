@@ -8,8 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react"
 import { gamificationApi, type EstadoTienda } from "@/lib/api-client"
-import { GARDEN_EVENT_MONEDAS, GARDEN_EVENT_RAIN } from "@/lib/garden-events"
-import { tr } from "@/lib/i18n"
+import { GARDEN_EVENT_COFRE, GARDEN_EVENT_MONEDAS, GARDEN_EVENT_RAIN } from "@/lib/garden-events"
 
 const claveVistas = () => `kiri_monedas_vistas_${localStorage.getItem("kiri_user_id") ?? "anon"}`
 
@@ -25,36 +24,32 @@ export function useTiendaJardin() {
     avisoTimer.current = window.setTimeout(() => setAviso(null), 3600)
   }, [])
 
-  /** Pide el estado; con `motivo` compara contra el anterior y avisa lo ganado. */
-  const cargar = useCallback(async (motivo?: "ahorro" | "pago" | "deuda") => {
+  /** Pide el estado y, si hay un cofre que antes no estaba, lo anuncia. */
+  const cargar = useCallback(async () => {
     const { data } = await gamificationApi.tienda()
     if (!data) return
     const antes = previo.current
     previo.current = data
     setEstado(data)
     // Las monedas ganadas las anuncia el aviso grande (providers/AvisoMonedas);
-    // aquí solo se guarda el saldo visto y se avisan los cofres.
+    // aquí solo se guarda el saldo visto. Los cofres tienen su propio aviso.
     try { localStorage.setItem(claveVistas(), String(data.monedas)) } catch { /* sin storage */ }
     if (!antes) return
-    const ganadas = data.monedas - antes.monedas
-    const nuevosRaros = data.cofres.filter(c => c.tipo === "raro").length - antes.cofres.filter(c => c.tipo === "raro").length
-    if (motivo === "deuda" && ganadas > 0) avisar(tr("Ganaste un cofre por saldar tu deuda"))
-    else if (nuevosRaros > 0) avisar(nuevosRaros === 1 ? tr("Subiste de nivel: ganaste un cofre raro") : tr("Subiste de nivel: ganaste {0} cofres raros", [nuevosRaros]))
-  }, [avisar])
+    // Los cofres comprados pasan por `fijar`: uno que no estaba en el estado anterior es ganado o regalado
+    if (data.cofres.some(c => !antes.cofres.some(a => a.id === c.id))) window.dispatchEvent(new CustomEvent(GARDEN_EVENT_COFRE))
+  }, [])
 
   useEffect(() => {
     cargar()
     // el servidor abona después de guardar el movimiento: se espera un momento
-    const tras = (motivo?: "ahorro" | "pago" | "deuda") => () => { window.setTimeout(() => cargar(motivo), 700) }
-    const alAhorrar = tras("ahorro")
-    const alPagar = (e: Event) => tras((e as CustomEvent<{ motivo?: "pago" | "deuda" }>).detail?.motivo ?? "pago")()
+    const alMoverPlata = () => { window.setTimeout(() => cargar(), 700) }
     const alVolver = () => { if (!document.hidden) cargar() }
-    window.addEventListener(GARDEN_EVENT_RAIN, alAhorrar)
-    window.addEventListener(GARDEN_EVENT_MONEDAS, alPagar)
+    window.addEventListener(GARDEN_EVENT_RAIN, alMoverPlata)
+    window.addEventListener(GARDEN_EVENT_MONEDAS, alMoverPlata)
     document.addEventListener("visibilitychange", alVolver)
     return () => {
-      window.removeEventListener(GARDEN_EVENT_RAIN, alAhorrar)
-      window.removeEventListener(GARDEN_EVENT_MONEDAS, alPagar)
+      window.removeEventListener(GARDEN_EVENT_RAIN, alMoverPlata)
+      window.removeEventListener(GARDEN_EVENT_MONEDAS, alMoverPlata)
       document.removeEventListener("visibilitychange", alVolver)
       if (avisoTimer.current) window.clearTimeout(avisoTimer.current)
     }

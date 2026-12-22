@@ -132,7 +132,7 @@ export function RachaPantalla({ dias, mejor, ultimoCheck, desbloqueadas, capullo
     <>
       <div className="mx-auto w-full max-w-xl pb-10">
         {/* Encabezado con la llama */}
-        <div className="relative overflow-hidden rounded-b-[32px] sm:rounded-[32px] px-6 pt-6 pb-5 text-white -mx-4 sm:mx-0" style={{ background: "linear-gradient(160deg,#9a3412,#431407)" }}>
+        <div className="relative overflow-hidden rounded-[28px] px-5 sm:px-6 pt-6 pb-5 text-white" style={{ background: "linear-gradient(160deg,#9a3412,#431407)" }}>
           <button onClick={onCerrar} aria-label={tr("Cerrar")}
             className="absolute right-3 top-3 z-10 h-9 w-9 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20">
             <X className="h-4 w-4" />

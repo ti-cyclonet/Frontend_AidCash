@@ -18,10 +18,9 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { AnimatePresence, motion } from "framer-motion"
 import { Apple, Check, Droplets, Gift, Pointer, Sparkles, Sprout, Zap } from "lucide-react"
-import { PremioKiri } from "@/components/iconos/PremioKiri"
 import { gamificationApi, type EstadoJardin } from "@/lib/api-client"
 import { tocarCosecha, tocarRiego, prepararAudio } from "@/lib/thunder-sound"
-import { GARDEN_EVENT_RAIN, GARDEN_EVENT_STORM, GARDEN_EVENT_INCOME } from "@/lib/garden-events"
+import { GARDEN_EVENT_RAIN, GARDEN_EVENT_HORMIGA, GARDEN_EVENT_INCOME } from "@/lib/garden-events"
 import { cn } from "@/lib/utils"
 import { tr } from "@/lib/i18n"
 import { esNativo, vibrar as vibrarNativo } from "@/lib/nativo"
@@ -48,7 +47,7 @@ export function useJardinJuego(onXp: (xp: number) => void) {
   // Un movimiento nuevo (gasto, ingreso, pago, ahorro) hace nacer otro fruto
   useEffect(() => {
     const recargar = () => { window.setTimeout(cargar, 600) }
-    const eventos = ["kiri:wallet-updated", GARDEN_EVENT_RAIN, GARDEN_EVENT_STORM, GARDEN_EVENT_INCOME]
+    const eventos = ["kiri:wallet-updated", GARDEN_EVENT_RAIN, GARDEN_EVENT_HORMIGA, GARDEN_EVENT_INCOME]
     eventos.forEach(e => window.addEventListener(e, recargar))
     const visible = () => { if (!document.hidden) cargar() }
     document.addEventListener("visibilitychange", visible)
@@ -314,29 +313,69 @@ export function ComboBadge({ combo, sacudidaLista }: { combo: number; sacudidaLi
   )
 }
 
-/** Premio que cae del árbol al sacudirlo. */
-export function PremioSacudida({ premio, onCerrar }: { premio: { icono: string; etiqueta: string } | null; onCerrar: () => void }) {
+export interface PremioDelArbol {
+  tipo: "xp" | "boost"
+  xp: number
+  etiqueta: string
+  /** Punto de la escena (0–1) donde se abrió el fruto dorado */
+  x?: number
+  y?: number
+}
+
+const HOJAS_PREMIO = Array.from({ length: 12 }, (_, i) => ({ a: (i / 12) * Math.PI * 2, r: 58 + (i * 37) % 46, giro: 120 + (i * 83) % 260 }))
+
+/**
+ * Lo que ganó al sacudir el árbol. En el 3D el fruto dorado ya cayó y se abrió
+ * en hojas y luz (motor/premio.ts): de ese punto sube el número contando, sin
+ * dibujos encima. En el árbol en imágenes (`conHojas`) las hojas salen de aquí.
+ */
+export function PremioSacudida({ premio, conHojas = false, onCerrar }: { premio: PremioDelArbol | null; conHojas?: boolean; onCerrar: () => void }) {
+  const cerrarRef = useRef(onCerrar)
+  cerrarRef.current = onCerrar
+  const [cuenta, setCuenta] = useState(0)
   useEffect(() => {
     if (!premio) return
-    const t = window.setTimeout(onCerrar, 3200)
-    return () => window.clearTimeout(t)
-  }, [premio, onCerrar])
+    const t = window.setTimeout(() => cerrarRef.current(), 3000)
+    let raf = 0
+    const inicio = performance.now()
+    const contar = (ahora: number) => {
+      const k = Math.min(1, (ahora - inicio) / 650)
+      setCuenta(Math.round(premio.xp * (1 - Math.pow(1 - k, 3))))
+      if (k < 1) raf = requestAnimationFrame(contar)
+    }
+    raf = requestAnimationFrame(contar)
+    return () => { window.clearTimeout(t); cancelAnimationFrame(raf) }
+  }, [premio])
+  const izquierda = Math.min(0.68, Math.max(0.32, premio?.x ?? 0.5)), arriba = Math.min(0.72, Math.max(0.34, premio?.y ?? 0.45))
   return (
     <AnimatePresence>
       {premio && (
-        <motion.div key="premio" className="absolute left-1/2 top-1/3 z-50 -translate-x-1/2" exit={{ opacity: 0 }}>
-          <motion.button
-            type="button"
-            onClick={onCerrar}
-            className="flex flex-col items-center gap-1"
-            initial={{ y: -60, opacity: 0, scale: 0.4 }}
-            animate={{ y: [-60, 30, 12, 20], opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.6, y: -20 }}
-            transition={{ duration: 0.9, ease: "easeOut" }}
-          >
-            <motion.span className="block drop-shadow-lg" animate={{ rotate: [0, -12, 12, -6, 0] }} transition={{ delay: 0.8, duration: 0.6 }}><PremioKiri icono={premio.icono} className="h-16 w-16" /></motion.span>
-            <span className="whitespace-nowrap rounded-full bg-amber-400 px-3 py-1 text-xs font-black text-amber-950 shadow-lg">{tr("¡Premio! {0}", [tr(premio.etiqueta)])}</span>
-          </motion.button>
+        <motion.div key="premio" role="status" className="pointer-events-none absolute z-50" style={{ left: `${izquierda * 100}%`, top: `${arriba * 100}%` }} exit={{ opacity: 0, y: -26 }} transition={{ duration: 0.35 }}>
+          {conHojas && HOJAS_PREMIO.map((h, i) => (
+            <motion.span key={i} aria-hidden className="absolute -ml-1.5 -mt-1.5 h-3 w-3 rounded-[100%_0]" style={{ background: i % 3 ? "#fbbf24" : "#84cc16" }}
+              initial={{ x: 0, y: 0, scale: 0, opacity: 1 }}
+              animate={{ x: Math.cos(h.a) * h.r, y: [0, Math.sin(h.a) * h.r - 20, Math.sin(h.a) * h.r + 46], scale: [0, 1.2, 0.8], rotate: h.giro, opacity: [1, 1, 0] }}
+              transition={{ duration: 1.7, ease: "easeOut" }} />
+          ))}
+          <div className="flex -translate-x-1/2 -translate-y-1/2 flex-col items-center">
+            <motion.span
+              className="whitespace-nowrap text-[44px] font-black leading-none tabular-nums text-[#FFF3C4]"
+              style={{ textShadow: "0 2px 0 #B4690E, 0 4px 0 #7A4308, 0 8px 18px rgba(60,30,0,.55)" }}
+              initial={{ y: 14, scale: 0.2, opacity: 0 }}
+              animate={{ y: [14, -52, -46], scale: [0.2, 1.18, 1], opacity: 1 }}
+              transition={{ duration: 0.65, times: [0, 0.65, 1], ease: "easeOut" }}
+            >
+              {premio.tipo === "boost" ? "XP x2" : <>+{cuenta} <span className="text-[26px]">XP</span></>}
+            </motion.span>
+            <motion.span
+              className="-mt-9 whitespace-nowrap rounded-full bg-slate-900/80 px-3 py-1 text-[11px] font-bold text-amber-100"
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.45, duration: 0.3 }}
+            >
+              {premio.tipo === "boost" || premio.xp >= 50 ? tr(premio.etiqueta) : tr("Regalo de tu árbol")}
+            </motion.span>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>

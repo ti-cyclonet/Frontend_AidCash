@@ -235,7 +235,7 @@ export function crearEfectos(scene: THREE.Scene, leafTex: THREE.Texture, flowerT
   }
 
   return {
-    spawnLeaf, spawnApple, burstSparks, ponerFrutos, tocarFruto, tick,
+    hojaGeo: fallGeo, spawnLeaf, spawnApple, burstSparks, ponerFrutos, tocarFruto, tick,
     chispas(x: number, y: number, z: number, n: number) { for (let k = 0; k < n; k++) emit(sparks, x, y, z, (Math.random() - .5) * 0.6, 0.8 + Math.random(), (Math.random() - .5) * 0.6, 0.6) },
     /** Chispas que salen hacia arriba y a los lados (el cofre al abrirse) */
     estallido(x: number, y: number, z: number, n: number) {

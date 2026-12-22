@@ -24,7 +24,6 @@ interface Props {
   nivel: number
   progreso: number
   clima: ClimaArbol
-  tormentaHormiga: boolean
   /** Regadera echando agua (botón Regar, ahorro o un amigo que regó) */
   regando: boolean
   /** El riego viene del botón (ya suena por su cuenta) */
@@ -43,6 +42,10 @@ interface Props {
   frutos: FrutoArbol3D[] | null
   /** Cambia → sacudida fuerte del combo (tumba las manzanas) */
   sacudida: number
+  /** Premio que acaba de dar el servidor: cae como un fruto dorado y se abre */
+  premio: { id: number; grande: boolean } | null
+  /** El fruto se abrió en este punto de la escena (0–1) */
+  onPremioAbierto: (x: number, y: number) => void
   subioNivel: boolean
   gastosHormiga: GastoHormigaCola[]
   /** Cosas que pasaron en la app (ahorro, pago, riego de un amigo…): los habitantes las muestran una vez cada una */
@@ -139,7 +142,7 @@ export function ArbolKiri3D(props: Props) {
           equipado: p.equipado,
           habitantes: p.habitantes,
           estado: {
-            nivel: p.nivel, progreso: p.progreso, clima: p.clima, tormentaHormiga: p.tormentaHormiga,
+            nivel: p.nivel, progreso: p.progreso, clima: p.clima, 
             regando: p.regando, ingreso: p.ingreso, salud: p.salud, manzanasArbol: p.manzanasArbol, fondo: p.fondo, finanzas: p.finanzas,
           },
           sonidos: {
@@ -191,19 +194,19 @@ export function ArbolKiri3D(props: Props) {
   }, [])
 
   // ── Estado → motor ────────────────────────────────────────────────────────
-  const { datosListos, tormentaHormiga, regando, ingreso, frutos, sacudida, subioNivel, gastosHormiga } = props
+  const { datosListos, regando, ingreso, frutos, sacudida, subioNivel, gastosHormiga } = props
   const { nivel, progreso, clima, salud, fondo, manzanasArbol, finanzas } = pruebasDesarrollo(props)
   // las finanzas llegan como objeto nuevo en cada render: se comparan por valor
   const claveFinanzas = JSON.stringify(finanzas)
   useEffect(() => {
-    motorRef.current?.actualizar({ nivel, progreso, clima, tormentaHormiga, regando, ingreso, salud, manzanasArbol, fondo, finanzas })
+    motorRef.current?.actualizar({ nivel, progreso, clima, regando, ingreso, salud, manzanasArbol, fondo, finanzas })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listo, nivel, progreso, clima, tormentaHormiga, regando, ingreso, salud, manzanasArbol, fondo, claveFinanzas])
+  }, [listo, nivel, progreso, clima, regando, ingreso, salud, manzanasArbol, fondo, claveFinanzas])
 
   // La intro arranca cuando la escena está construida y la página tiene los datos reales
   useEffect(() => {
     if (!listo || !datosListos) return
-    motorRef.current?.iniciar({ nivel, progreso, clima, tormentaHormiga, regando, ingreso, salud, manzanasArbol, fondo, finanzas })
+    motorRef.current?.iniciar({ nivel, progreso, clima, regando, ingreso, salud, manzanasArbol, fondo, finanzas })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listo, datosListos])
 
@@ -236,20 +239,21 @@ export function ArbolKiri3D(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listo, claveHabitantes])
 
-  // Tormenta del gasto hormiga: dos rayos seguidos (la tormenta fija por vencidas la maneja el motor)
-  useEffect(() => {
-    if (!listo || !tormentaHormiga) return
-    motorRef.current?.rayo()
-    const t = window.setTimeout(() => motorRef.current?.rayo(), 1700)
-    return () => window.clearTimeout(t)
-  }, [listo, tormentaHormiga])
-
   const sacudidaVista = useRef(sacudida)
   useEffect(() => {
     if (!listo || sacudida === sacudidaVista.current) return
     sacudidaVista.current = sacudida
     motorRef.current?.sacudir(true)
   }, [listo, sacudida])
+
+  // Premio de la sacudida: el fruto dorado cae y, cuando se abre, la página muestra lo ganado
+  const premioVisto = useRef(0)
+  const { premio } = props
+  useEffect(() => {
+    if (!listo || !premio || premio.id === premioVisto.current) return
+    premioVisto.current = premio.id
+    motorRef.current?.premio(premio.grande, (x, y) => propsRef.current.onPremioAbierto(x, y))
+  }, [listo, premio])
 
   useEffect(() => {
     if (!listo || !subioNivel) return

@@ -1,53 +1,33 @@
 import * as THREE from "three"
 import { Hgt } from "./terreno"
+import { crearModeloCofre, type ModeloCofre, type TipoCofre3D } from "./cofreModelo"
 import { backOut, glowTex, smooth } from "./utilidades"
 
 /**
- * Cofre 3D en la isla (a la derecha, fuera de la cerca). Caja de tablas con
- * esquineros y bandas, tapa abovedada con bisagra y cerradura. Mientras espera
+ * Cofre 3D en la isla (a la derecha, fuera de la cerca). Cada tipo tiene su
+ * propio diseño (cofreModelo.ts). Mientras espera
  * da saltitos; al tocarlo tiembla hasta que el servidor sortea el premio, y
  * entonces la tapa se abre, sale el destello y saltan monedas. El premio nunca se
  * decide aquí: este módulo solo anima.
  */
-export type TipoCofre3D = "comun" | "raro" | "legendario"
+export type { TipoCofre3D }
 
-const ASPECTO: Record<TipoCofre3D, { body: number; band: number; glow: string }> = {
-  comun: { body: 0x9a6534, band: 0xd8a93a, glow: "rgba(255,214,120," },
-  raro: { body: 0x3a68c9, band: 0xeef3fb, glow: "rgba(150,200,255," },
-  legendario: { body: 0xd99a12, band: 0xfff1b3, glow: "rgba(255,230,120," },
-}
+const LUZ: Record<TipoCofre3D, string> = { comun: "rgba(255,214,120,", raro: "rgba(130,200,255,", legendario: "rgba(255,205,90," }
 
 const POS = new THREE.Vector3(2.5, 0, 0.65)
 POS.y = Hgt(POS.x, POS.z)
 
 export function crearCofre(world: THREE.Group, estallido: (x: number, y: number, z: number, n: number) => void) {
   const g = new THREE.Group(); g.position.copy(POS); g.rotation.y = -0.5; g.visible = false; world.add(g)
-  const body = new THREE.MeshStandardMaterial({ color: 0x9a6534, roughness: 0.7, side: THREE.DoubleSide })
-  const band = new THREE.MeshStandardMaterial({ color: 0xd8a93a, roughness: 0.3, metalness: 0.55, emissive: 0x2a1a00, side: THREE.DoubleSide })
-  const dark = new THREE.MeshStandardMaterial({ color: 0x2a1608, roughness: 0.9 }), line = new THREE.MeshStandardMaterial({ color: 0x6e4220, roughness: 0.85 })
-  const hit: THREE.Mesh[] = []
-  const W = 0.62, H = 0.34, D = 0.42, R = D / 2
-  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = g) => {
-    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); hit.push(m); return m
+  /* cada cofre se arma la primera vez que sale */
+  const modelos: Partial<Record<TipoCofre3D, ModeloCofre>> = {}
+  let modelo: ModeloCofre | null = null
+  function ponerModelo(k: TipoCofre3D) {
+    if (modelo) g.remove(modelo.g)
+    modelo = modelos[k] ??= crearModeloCofre(k)
+    g.add(modelo.g); modelo.tapa.rotation.x = 0
   }
-  /* caja con tablas, bandas y esquineros */
-  add(new THREE.BoxGeometry(W, H, D), body, 0, H / 2, 0)
-  for (const y of [0.11, 0.23]) add(new THREE.BoxGeometry(W + 0.004, 0.012, D + 0.004), line, 0, y, 0)
-  add(new THREE.BoxGeometry(W + 0.03, 0.035, D + 0.03), band, 0, 0.0175, 0)
-  add(new THREE.BoxGeometry(W + 0.03, 0.03, D + 0.03), band, 0, H - 0.015, 0)
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(new THREE.BoxGeometry(0.05, H, 0.05), band, sx * (W / 2 - 0.01), H / 2, sz * (D / 2 - 0.01))
-  /* tapa abovedada: medio cilindro con tapas, bisagra atrás */
-  const lid = new THREE.Group(); lid.position.set(0, H, -D / 2); g.add(lid)
-  const dome = new THREE.CylinderGeometry(R, R, W, 24, 1, false, 0, Math.PI); dome.rotateZ(Math.PI / 2)
-  add(dome, body, 0, 0, R, lid)
-  const domeBand = new THREE.CylinderGeometry(R + 0.012, R + 0.012, 0.06, 24, 1, true, 0, Math.PI); domeBand.rotateZ(Math.PI / 2)
-  for (const x of [-W / 2 + 0.06, 0, W / 2 - 0.06]) add(domeBand, band, x, 0, R, lid)
-  /* cerradura */
-  add(new THREE.BoxGeometry(0.11, 0.13, 0.03), band, 0, H - 0.02, D / 2 + 0.01)
-  add(new THREE.CylinderGeometry(0.016, 0.016, 0.035, 8), dark, 0, H - 0.01, D / 2 + 0.02).rotation.x = Math.PI / 2
-  /* interior dorado y brillo */
-  const inner = new THREE.Mesh(new THREE.BoxGeometry(W - 0.06, 0.02, D - 0.06), new THREE.MeshBasicMaterial({ color: 0xffe08a })); inner.position.y = H - 0.03; g.add(inner)
-  const brillo = (k: TipoCofre3D) => glowTex(ASPECTO[k].glow + "1)", ASPECTO[k].glow + "0)")
+  const brillo = (k: TipoCofre3D) => glowTex(LUZ[k] + "1)", LUZ[k] + "0)")
   const glowTexs: Record<TipoCofre3D, THREE.Texture> = { comun: brillo("comun"), raro: brillo("raro"), legendario: brillo("legendario") }
   // El destello grande solo se ve al abrir: mientras espera, un halo suave en
   // el piso y unos destellos chiquitos que titilan alrededor de la tapa (antes
@@ -56,7 +36,7 @@ export function crearCofre(world: THREE.Group, estallido: (x: number, y: number,
   glow.scale.set(1.7, 1.7, 1); glow.position.y = 0.3; glow.visible = false; g.add(glow)
   const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25), new THREE.MeshBasicMaterial({ map: glowTexs.comun, transparent: true, depthWrite: false, opacity: 0.4 }))
   halo.rotation.x = -Math.PI / 2; halo.position.y = 0.012; halo.renderOrder = -1; g.add(halo)
-  const chispas = [[-0.34, 0.5, 0.12], [0.36, 0.44, -0.05], [0.05, 0.66, 0.1], [-0.12, 0.38, 0.3]].map(([x, y, z], i) => {
+  const chispas = [[-0.34, 0.5, 0.12], [0.36, 0.44, -0.05], [0.05, 0.66, 0.1], [-0.12, 0.38, 0.3], [0.3, 0.72, 0.1], [-0.28, 0.76, 0]].map(([x, y, z], i) => {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexs.comun, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }))
     sp.position.set(x, y, z); sp.scale.setScalar(0.1); g.add(sp)
     return { sp, fase: i * 1.7 }
@@ -73,10 +53,10 @@ export function crearCofre(world: THREE.Group, estallido: (x: number, y: number,
 
   function aparecer(k: TipoCofre3D) {
     tipo = k; estado = 1; t = 0; estallo = false
-    const A = ASPECTO[k]; body.color.set(A.body); band.color.set(A.band)
+    ponerModelo(k)
     for (const m of [glow.material, halo.material, ...chispas.map(c => c.sp.material)]) { m.map = glowTexs[k]; m.needsUpdate = true }
     glow.visible = false; glow.material.opacity = 0; halo.visible = true
-    g.visible = true; g.scale.setScalar(0.0001); lid.rotation.x = 0
+    g.visible = true; g.scale.setScalar(0.0001)
   }
 
   return {
@@ -89,7 +69,7 @@ export function crearCofre(world: THREE.Group, estallido: (x: number, y: number,
     },
     /** true si el toque cayó en el cofre (lo deja temblando hasta que llegue el premio). */
     tocar(ray: THREE.Raycaster): TipoCofre3D | null {
-      if (estado !== 1 || !g.visible || !ray.intersectObjects(hit, false).length) return null
+      if (estado !== 1 || !g.visible || !modelo || !ray.intersectObjects(modelo.piezas, false).length) return null
       estado = 3; t = 0
       return tipo
     },
@@ -111,7 +91,9 @@ export function crearCofre(world: THREE.Group, estallido: (x: number, y: number,
         espera -= dt; if (espera <= 0) aparecer(pedido)
         if (estado === 0) return
       }
+      if (!modelo) return
       t += dt
+      const lid = modelo.tapa
       if (estado === 1 || estado === 3) {
         const s = Math.min(1, t / 0.45), fuerte = estado === 3
         if (estado === 1) g.scale.setScalar(Math.max(0.0001, 1.35 * backOut(s)))
@@ -120,7 +102,10 @@ export function crearCofre(world: THREE.Group, estallido: (x: number, y: number,
         g.rotation.z = Math.sin(t * (fuerte ? 26 : 14)) * (fuerte ? 0.06 : 0.04) * tiembla
         lid.rotation.x = -(fuerte ? 0.09 : 0.05) * Math.max(0, Math.sin(t * 14)) * tiembla
         halo.material.opacity = 0.3 + 0.12 * Math.sin(t * 2.2)
-        for (const c of chispas) {
+        /* el común casi no brilla; el raro y el legendario titilan más */
+        const cuantas = tipo === "comun" ? 2 : tipo === "raro" ? 4 : 6
+        for (const [i, c] of chispas.entries()) {
+          if (i >= cuantas) { c.sp.material.opacity = 0; continue }
           const v = Math.max(0, Math.sin(t * 2.6 + c.fase))
           c.sp.material.opacity = v * v * 0.95; c.sp.scale.setScalar(0.05 + 0.09 * v)
         }

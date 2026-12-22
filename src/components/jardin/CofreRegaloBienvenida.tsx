@@ -1,17 +1,19 @@
 "use client"
 
 /**
- * Cofre de regalo al entrar a la app.
+ * Aviso de cofre nuevo, a pantalla completa.
  *
- * Cuando una conexión de Social le regala un cofre a alguien, la próxima vez
- * que esa persona abre Kiri le sale el cofre cayendo con brillo y destellos:
- * "Laura te regaló un cofre raro". Con "Ir a mi árbol" va al jardín con ese
+ * Sale cuando recibe un cofre: se lo regaló una conexión de Social, saldó una
+ * deuda, subió de nivel, completó semanas del plan, llegó el del mes o un amigo
+ * invitado ya usa Kiri. El cofre es el mismo modelo 3D de la isla (VistaCofre):
+ * cae, rebota y la luz se le escapa. Con "Ir a mi árbol" va al jardín con ese
  * cofre en la isla para abrirlo ahí (el premio lo sortea el servidor al
  * abrirlo); con "Ahora no" sigue usando la app y el cofre queda guardado.
  *
  * Cada cofre se anuncia una sola vez por dispositivo (los ids ya mostrados se
  * guardan en localStorage). La consulta es liviana (GET
- * /gamification/jardin/cofres/regalados) y se repite al volver a la app.
+ * /gamification/jardin/cofres/regalados) y se repite al volver a la app, al
+ * saldar una deuda y cuando el Jardín detecta un cofre nuevo (EVENTO_COFRE).
  */
 import { useCallback, useEffect, useRef, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
@@ -19,17 +21,37 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { Sparkles, TreePine } from "lucide-react"
 import { gamificationApi, getUserId } from "@/lib/api-client"
 import { vibrar } from "@/lib/nativo"
+import { GARDEN_EVENT_COFRE, GARDEN_EVENT_MONEDAS } from "@/lib/garden-events"
+import { vistaPrevia } from "@/components/jardin/arbol3d/motor/vistaPrevia"
+import { VistaCofre, type TipoCofre } from "@/components/jardin/VistaCofre"
 import { tr } from "@/lib/i18n"
 
-type TipoCofre = "comun" | "raro" | "legendario"
-interface CofreRegalo { id: string; tipo: TipoCofre; createdAt: string; de: string | null }
+interface CofreRecibido { id: string; tipo: TipoCofre; origen: string; createdAt: string; de: string | null }
 
-/** Colores del cofre y del brillo de fondo según el tipo. */
-const ASPECTO: Record<TipoCofre, { nombre: string; madera: string; maderaOscura: string; metal: string; brillo: string; fondo: string }> = {
-  comun: { nombre: "Cofre común", madera: "#b7773b", maderaOscura: "#8a5426", metal: "#f2c14e", brillo: "rgba(252,211,77,.55)", fondo: "from-amber-950 via-slate-950 to-slate-950" },
-  raro: { nombre: "Cofre raro", madera: "#3b6fd1", maderaOscura: "#284f9e", metal: "#dbe7ff", brillo: "rgba(96,165,250,.6)", fondo: "from-blue-950 via-slate-950 to-slate-950" },
-  legendario: { nombre: "Cofre legendario", madera: "#7c3aed", maderaOscura: "#5b21b6", metal: "#fcd34d", brillo: "rgba(250,204,21,.65)", fondo: "from-violet-950 via-slate-950 to-slate-950" },
+/** Nombre y luz de fondo según el tipo. */
+const ASPECTO: Record<TipoCofre, { nombre: string; brillo: string; fondo: string }> = {
+  comun: { nombre: "Cofre común", brillo: "rgba(252,196,96,.5)", fondo: "from-[#5a3413] via-[#24150a] to-[#0d0906]" },
+  raro: { nombre: "Cofre raro", brillo: "rgba(96,175,255,.55)", fondo: "from-[#16409c] via-[#0b1c4a] to-[#060b1c]" },
+  legendario: { nombre: "Cofre legendario", brillo: "rgba(255,205,84,.6)", fondo: "from-[#5a24ad] via-[#24104d] to-[#0c0618]" },
 }
+/** Rayos de borde suave: el degradado entra y sale poco a poco, sin filos dentados. */
+const rayos = (color: string) => `repeating-conic-gradient(from 0deg, transparent 0deg, ${color} 7deg, transparent 14deg, transparent 24deg)`
+
+/** Qué pasó, según de dónde salió el cofre. */
+function titulo(c: CofreRecibido) {
+  const cofre = tr(ASPECTO[c.tipo].nombre).toLowerCase()
+  switch (c.origen) {
+    case "deuda": return tr("Saldaste una deuda y ganaste un {0}", [cofre])
+    case "nivel": return tr("Tu árbol subió de nivel y te dio un {0}", [cofre])
+    case "semanas": return tr("Lograste 4 semanas de tu plan y ganaste un {0}", [cofre])
+    case "suscriptor": return tr("Llegó tu {0} del mes", [cofre])
+    case "invitado": return tr("Tu amigo ya usa Kiri y ganaste un {0}", [cofre])
+    default: return c.de ? tr("{0} te regaló un {1}", [c.de, cofre]) : tr("Te regalaron un {0}", [cofre])
+  }
+}
+
+const ORDEN: TipoCofre[] = ["legendario", "raro", "comun"]
+const masValioso = (lista: CofreRecibido[]) => [...lista].sort((x, y) => ORDEN.indexOf(x.tipo) - ORDEN.indexOf(y.tipo))[0]
 
 const claveVistos = (userId: string) => `kiri_cofres_regalo_vistos_${userId}`
 function leerVistos(userId: string): string[] {
@@ -52,65 +74,11 @@ const DESTELLOS = Array.from({ length: 16 }, (_, i) => ({
   dur: 2.2 + ((i * 13) % 10) / 10,
 }))
 
-function DibujoCofre({ tipo, entreabierto }: { tipo: TipoCofre; entreabierto: boolean }) {
-  const a = ASPECTO[tipo]
-  return (
-    <svg viewBox="0 0 200 170" className="h-full w-full overflow-visible" aria-hidden>
-      {/* sombra en el piso */}
-      <ellipse cx="100" cy="160" rx="72" ry="9" fill="rgba(0,0,0,.35)" />
-      {/* luz que se escapa por la rendija de la tapa */}
-      <motion.path
-        d="M42 78 L158 78 L188 20 L12 20 Z"
-        fill={a.brillo}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: entreabierto ? [0.15, 0.6, 0.15] : 0 }}
-        transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
-        style={{ filter: "blur(6px)" }}
-      />
-      {/* cuerpo */}
-      <rect x="30" y="78" width="140" height="78" rx="10" fill={a.madera} stroke={a.maderaOscura} strokeWidth="3" />
-      <rect x="30" y="78" width="140" height="78" rx="10" fill="url(#vetas)" opacity=".25" />
-      <rect x="30" y="138" width="140" height="18" rx="8" fill={a.maderaOscura} opacity=".55" />
-      {/* bandas de metal */}
-      <rect x="50" y="78" width="14" height="78" fill={a.metal} />
-      <rect x="136" y="78" width="14" height="78" fill={a.metal} />
-      <rect x="30" y="78" width="140" height="8" fill={a.metal} opacity=".9" />
-      {/* cerradura */}
-      <rect x="86" y="90" width="28" height="32" rx="6" fill={a.metal} stroke={a.maderaOscura} strokeWidth="2" />
-      <circle cx="100" cy="102" r="5" fill={a.maderaOscura} />
-      <rect x="98" y="104" width="4" height="10" rx="2" fill={a.maderaOscura} />
-      {/* tapa: se levanta un poquito, como si algo empujara desde adentro */}
-      {/* tapa con bisagra a la izquierda (abajo-izquierda de su caja) */}
-      <motion.g
-        style={{ originX: 0, originY: 1 }}
-        animate={entreabierto ? { rotate: [0, -7, 0, -4, 0] } : { rotate: 0 }}
-        transition={{ duration: 1.6, repeat: Infinity, repeatDelay: 0.6, ease: "easeInOut" }}
-      >
-        <path d="M26 78 L26 52 Q26 18 100 18 Q174 18 174 52 L174 78 Z" fill={a.madera} stroke={a.maderaOscura} strokeWidth="3" />
-        <path d="M26 78 L26 52 Q26 18 100 18 Q174 18 174 52 L174 78 Z" fill="#fff" opacity=".12" />
-        <path d="M26 78 L26 52 Q26 18 100 18 Q174 18 174 52 L174 78 Z" fill="url(#vetas)" opacity=".25" />
-        <path d="M30 62 Q30 30 100 30" stroke="rgba(255,255,255,.35)" strokeWidth="5" fill="none" strokeLinecap="round" />
-        <rect x="50" y="20" width="14" height="58" fill={a.metal} />
-        <rect x="136" y="20" width="14" height="58" fill={a.metal} />
-        <rect x="26" y="70" width="148" height="8" fill={a.metal} opacity=".9" />
-        {/* borde oscuro donde cierra la tapa */}
-        <rect x="26" y="76" width="148" height="4" rx="2" fill={a.maderaOscura} />
-      </motion.g>
-      <defs>
-        <pattern id="vetas" width="20" height="10" patternUnits="userSpaceOnUse">
-          <path d="M0 5 Q5 2 10 5 T20 5" stroke="#000" strokeWidth="1" fill="none" opacity=".5" />
-        </pattern>
-      </defs>
-    </svg>
-  )
-}
-
 export function CofreRegaloBienvenida() {
   const router = useRouter()
   const pathname = usePathname()
   const reducido = useReducedMotion()
-  const [cofres, setCofres] = useState<CofreRegalo[]>([])
-  const [entreabierto, setEntreabierto] = useState(false)
+  const [cofres, setCofres] = useState<CofreRecibido[]>([])
   const consultando = useRef(false)
   const reintento = useRef<number | null>(null)
 
@@ -125,12 +93,15 @@ export function CofreRegaloBienvenida() {
       return
     }
     consultando.current = true
-    const { data } = await gamificationApi.cofresRegalados()
+    const { data } = await gamificationApi.cofresRecibidos()
     consultando.current = false
     if (!data) return
     const vistos = new Set(leerVistos(userId))
     const nuevos = data.cofres.filter(c => !vistos.has(c.id))
-    if (nuevos.length) setCofres(nuevos)
+    if (!nuevos.length) return
+    // La imagen se arma antes de mostrar el aviso: el cofre cae completo desde el primer cuadro
+    await vistaPrevia("cofre", masValioso(nuevos).tipo, true)
+    setCofres(nuevos)
   }, [])
 
   useEffect(() => {
@@ -138,24 +109,30 @@ export function CofreRegaloBienvenida() {
     const t = window.setTimeout(() => revisar(), 2500)
     const alVolver = () => { if (document.visibilityState === "visible") revisar() }
     document.addEventListener("visibilitychange", alVolver)
+    // Recién ganado: se espera a que el servidor lo guarde y a que cierre lo que esté en pantalla
+    const esperas = new Set<number>()
+    const pronto = (ms: number) => { const id = window.setTimeout(() => { esperas.delete(id); revisar() }, ms); esperas.add(id) }
+    const alGanar = () => pronto(900)
+    const alPagar = (e: Event) => { if ((e as CustomEvent<{ motivo?: string }>).detail?.motivo === "deuda") pronto(2000) }
+    window.addEventListener(GARDEN_EVENT_COFRE, alGanar)
+    window.addEventListener(GARDEN_EVENT_MONEDAS, alPagar)
     return () => {
       window.clearTimeout(t)
       if (reintento.current) window.clearTimeout(reintento.current)
       document.removeEventListener("visibilitychange", alVolver)
+      window.removeEventListener(GARDEN_EVENT_COFRE, alGanar)
+      window.removeEventListener(GARDEN_EVENT_MONEDAS, alPagar)
+      esperas.forEach(id => window.clearTimeout(id))
     }
   }, [revisar])
 
   const visible = cofres.length > 0
   useEffect(() => {
-    if (!visible) { setEntreabierto(false); return }
-    vibrar("logro")
-    const t = window.setTimeout(() => setEntreabierto(true), 900)
-    return () => window.clearTimeout(t)
+    if (visible) vibrar("logro")
   }, [visible])
 
   // El más valioso va al frente; los demás se cuentan
-  const orden: TipoCofre[] = ["legendario", "raro", "comun"]
-  const principal = [...cofres].sort((x, y) => orden.indexOf(x.tipo) - orden.indexOf(y.tipo))[0]
+  const principal = cofres.length ? masValioso(cofres) : null
 
   const cerrar = () => {
     const userId = getUserId()
@@ -190,23 +167,23 @@ export function CofreRegaloBienvenida() {
           {/* rayos de luz girando detrás del cofre */}
           <motion.div
             aria-hidden
-            className="pointer-events-none absolute left-1/2 top-[38%] h-[640px] w-[640px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-60"
-            style={{ background: `repeating-conic-gradient(from 0deg, ${a.brillo} 0deg 9deg, transparent 9deg 24deg)`, maskImage: "radial-gradient(circle, #000 0%, transparent 62%)", WebkitMaskImage: "radial-gradient(circle, #000 0%, transparent 62%)" }}
+            className="pointer-events-none absolute left-1/2 top-[38%] h-[640px] w-[640px] rounded-full opacity-60"
+            style={{ x: "-50%", y: "-50%", background: rayos(a.brillo), maskImage: "radial-gradient(circle, #000 0%, transparent 62%)", WebkitMaskImage: "radial-gradient(circle, #000 0%, transparent 62%)" }}
             animate={reducido ? undefined : { rotate: 360 }}
             transition={{ duration: 40, repeat: Infinity, ease: "linear" }}
           />
-          <div aria-hidden className="pointer-events-none absolute left-1/2 top-[36%] h-80 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full opacity-90 blur-3xl" style={{ background: a.brillo }} />
+          <div aria-hidden className="pointer-events-none absolute left-1/2 top-[38%] h-[460px] w-[460px] -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ background: `radial-gradient(circle, ${a.brillo} 0%, transparent 68%)` }} />
 
           <div className="relative flex w-full max-w-sm flex-col items-center">
             <motion.p
               className="mb-2 flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-extrabold uppercase tracking-widest text-white/85"
               initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}
             >
-              <Sparkles className="h-3.5 w-3.5" />{tr("¡Te llegó un regalo!")}
+              <Sparkles className="h-3.5 w-3.5" />{principal.origen === "regalo" ? tr("¡Te llegó un regalo!") : tr("¡Cofre nuevo!")}
             </motion.p>
 
             {/* el cofre cae, rebota y se queda flotando */}
-            <div className="relative h-52 w-60">
+            <div className="relative h-64 w-64">
               {!reducido && DESTELLOS.map((d, i) => (
                 <motion.span
                   key={i}
@@ -226,23 +203,21 @@ export function CofreRegaloBienvenida() {
               >
                 <motion.div
                   className="h-full w-full"
-                  animate={reducido || !entreabierto ? undefined : { y: [0, -8, 0], rotate: [0, -2, 2, 0] }}
-                  transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
+                  animate={reducido ? undefined : { y: [0, -9, 0], rotate: [0, -2.5, 2.5, 0] }}
+                  transition={{ delay: 1, duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
                 >
-                  <DibujoCofre tipo={principal.tipo} entreabierto={entreabierto && !reducido} />
+                  <VistaCofre tipo={principal.tipo} grande className="h-full w-full drop-shadow-[0_18px_22px_rgba(0,0,0,.45)]" />
                 </motion.div>
               </motion.div>
             </div>
 
             <motion.div className="mt-4 text-center" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.7 }}>
-              <h2 id="cofre-regalo-titulo" className="text-2xl font-black leading-tight">
-                {principal.de
-                  ? tr("{0} te regaló un {1}", [principal.de, tr(a.nombre).toLowerCase()])
-                  : tr("Te regalaron un {0}", [tr(a.nombre).toLowerCase()])}
+              <h2 id="cofre-regalo-titulo" className="text-balance text-2xl font-black leading-tight">
+                {titulo(principal)}
               </h2>
-              <p className="mt-2 text-sm text-white/75">{tr("Ábrelo en tu árbol para ver qué te tocó: monedas y, con suerte, algo nuevo para tu isla.")}</p>
+              <p className="mt-2 text-balance text-sm text-white/75">{principal.tipo === "comun" ? tr("Ábrelo en tu árbol para ver cuántas monedas te tocaron.") : tr("Ábrelo en tu árbol para ver qué te tocó: monedas y, con suerte, algo nuevo para tu isla.")}</p>
               {otros > 0 && (
-                <p className="mt-2 text-xs font-bold text-white/85">{otros === 1 ? tr("Y tienes 1 cofre más de regalo esperándote.") : tr("Y tienes {0} cofres más de regalo esperándote.", [otros])}</p>
+                <p className="mt-2 text-xs font-bold text-white/85">{otros === 1 ? tr("Y tienes 1 cofre más esperándote.") : tr("Y tienes {0} cofres más esperándote.", [otros])}</p>
               )}
             </motion.div>
 

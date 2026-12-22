@@ -13,7 +13,7 @@ import Link from "next/link"
 import { AnimatePresence, motion } from "framer-motion"
 import type { LucideIcon } from "lucide-react"
 import {
-  Apple, Bird, Bug, Check, Clock, Coins, Crown, Droplets, Fence, Flame, Flower2, Gem, Gift, Loader2, Lock, Palette, PiggyBank, Sparkles,
+  Apple, Bird, Bug, Check, Clock, Coins, Crown, Droplets, Fence, Flame, Flower2, Gift, Loader2, Lock, Palette, PiggyBank, Sparkles,
   Sprout, Store, Tag, TreeDeciduous, TreePalm, TreePine,
 } from "lucide-react"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -23,6 +23,7 @@ import { tr } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { ACCESORIOS, COLORES_HOJA, ESPECIES, type ClaveColor, type ClaveEspecie } from "@/components/jardin/arbol3d/motor/especies"
 import { vistaPrevia, type TipoVista } from "@/components/jardin/arbol3d/motor/vistaPrevia"
+import { VistaCofre } from "@/components/jardin/VistaCofre"
 import { RegalarCofre } from "./RegalarCofre"
 import { GanarMonedas } from "./GanarMonedas"
 
@@ -47,10 +48,10 @@ const HABITANTE_DE: Record<AspectoHabitante, string> = { aspectoGnomo: "gnomo", 
 const habitanteDe = (t: TipoCosmetico): string | null => HABITANTE_DE[t as AspectoHabitante] ?? null
 const GRUPO_DE: Record<string, AspectoHabitante> = { gnomo: "aspectoGnomo", chanchito: "aspectoChanchito", pajaros: "aspectoPajaros" }
 const ICONO_GRUPO: Record<Grupo, LucideIcon> = { hormiguero: Bug, cerca: Fence, regadera: Droplets, frutos: Apple, aspectoGnomo: Flame, aspectoChanchito: PiggyBank, aspectoPajaros: Bird }
-export const COFRE_INFO: Record<TipoCofre, { nombre: string; icono: LucideIcon; tono: string; como: string }> = {
-  comun: { nombre: "Cofre común", icono: Gift, tono: "text-amber-700 bg-amber-100 dark:text-amber-300 dark:bg-amber-500/15", como: "Se gana al saldar una deuda o cada 4 semanas del plan, o se compra" },
-  raro: { nombre: "Cofre raro", icono: Gem, tono: "text-blue-700 bg-blue-100 dark:text-blue-300 dark:bg-blue-500/15", como: "Se gana al subir de nivel, llega cada mes con KIRI PLUS o se compra" },
-  legendario: { nombre: "Cofre legendario", icono: Crown, tono: "text-yellow-700 bg-yellow-100 dark:text-yellow-300 dark:bg-yellow-500/15", como: "Llega cada mes con KIRI PRO o se compra con monedas" },
+export const COFRE_INFO: Record<TipoCofre, { nombre: string; tono: string; como: string }> = {
+  comun: { nombre: "Cofre común", tono: "text-amber-700 bg-amber-100 dark:text-amber-300 dark:bg-amber-500/15", como: "Se gana al saldar una deuda o cada 4 semanas del plan, o se compra" },
+  raro: { nombre: "Cofre raro", tono: "text-blue-700 bg-blue-100 dark:text-blue-300 dark:bg-blue-500/15", como: "Se gana al subir de nivel, llega cada mes con KIRI PLUS o se compra" },
+  legendario: { nombre: "Cofre legendario", tono: "text-violet-700 bg-violet-100 dark:text-violet-300 dark:bg-violet-500/15", como: "Llega cada mes con KIRI PRO o se compra con monedas" },
 }
 const TITULO_GRUPO: Record<Grupo, string> = {
   hormiguero: "Hormiguero", cerca: "Cerca", regadera: "Regadera", frutos: "Frutos",
@@ -73,9 +74,9 @@ const EXTRA_ASPECTO: Record<string, string> = {
 export const esGrupo = (t: TipoCosmetico): t is Grupo => t in TITULO_GRUPO
 
 /** Imagen del accesorio armado con los mismos modelos 3D de la isla (se genera una vez y queda guardada). */
-export function VistaAccesorio({ tipo, clave, className }: { tipo: TipoVista; clave: string; className?: string }) {
+export function VistaAccesorio({ tipo, clave, className, grande = false }: { tipo: Exclude<TipoVista, "cofre">; clave: string; className?: string; grande?: boolean }) {
   const [url, setUrl] = useState<string | null>(null)
-  useEffect(() => { let vivo = true; vistaPrevia(tipo, clave).then(u => { if (vivo) setUrl(u) }); return () => { vivo = false } }, [tipo, clave])
+  useEffect(() => { let vivo = true; vistaPrevia(tipo, clave, grande).then(u => { if (vivo) setUrl(u) }); return () => { vivo = false } }, [tipo, clave, grande])
   const a = (ACCESORIOS[tipo] as Record<string, { c?: number }>)[clave]
   return (
     <div className={cn("relative overflow-hidden rounded-lg bg-gradient-to-b from-sky-100 to-emerald-50 dark:from-sky-950/40 dark:to-emerald-950/30", className)}>
@@ -398,14 +399,14 @@ export function TiendaSheet({ abierta, onAbierta, pestana, onPestana, estado, on
               <TabsContent value="cofres" className="mt-0">
                 <div className="space-y-2.5">
                   {estado.cofresInfo.map(c => {
-                    const I = COFRE_INFO[c.tipo], n = pendientes(c.tipo), Icono = I.icono
+                    const I = COFRE_INFO[c.tipo], n = pendientes(c.tipo)
                     const regalados = estado.cofres.filter(x => x.tipo === c.tipo && x.de).map(x => x.de)
                     const partes = [tr("{0}–{1} monedas", [fmt(c.monedasMin), fmt(c.monedasMax)])]
                     if (c.probAspecto > 0) partes.push(tr("{0} % de un aspecto o accesorio", [pct(c.probAspecto)]))
                     if (c.probColor > 0) partes.push(c.probAspecto > 0 ? tr("si no, {0} % de un color", [pct(c.probColor)]) : tr("{0} % de un color", [pct(c.probColor)]))
                     return (
                       <div key={c.tipo} className="flex items-center gap-3 rounded-xl border border-border bg-card p-3">
-                        <div className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", I.tono)}><Icono className="h-[22px] w-[22px]" /></div>
+                        <div className={cn("flex h-[68px] w-[68px] shrink-0 items-center justify-center rounded-2xl", I.tono)}><VistaCofre tipo={c.tipo} className="h-[64px] w-[64px]" /></div>
                         <div className="min-w-0 flex-1">
                           <p className="text-[13px] font-bold">{tr(I.nombre)}</p>
                           <p className="text-[11px] leading-snug">{partes.join(" · ")}</p>
