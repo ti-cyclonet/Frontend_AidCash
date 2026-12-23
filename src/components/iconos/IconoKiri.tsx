@@ -44,18 +44,22 @@ export function IconoCategoria({ icono, className, color }: { icono?: string | n
 /** Ícono para un gasto según su nombre ("Rappi" → domicilio, "Uber" → taxi...). */
 export function iconoDeGasto(nombre: string): LucideIcon {
   const l = nombre.toLowerCase()
+  if (l.includes("regalo") || l.includes("detalle")) return Gift
+  if (l.includes("parque")) return Car
   if (l.includes("pizza")) return Pizza
-  if (l.includes("hamburguesa") || l.includes("comida") || l.includes("almuerzo")) return UtensilsCrossed
+  if (l.includes("hamburguesa") || l.includes("comida") || l.includes("almuerzo") || l.includes("desayuno") || l.includes("cena") || l.includes("restaurante") || l.includes("frisby") || l.includes("pollo")) return UtensilsCrossed
   if (l.includes("mercado") || l.includes("éxito") || l.includes("d1") || l.includes("supermercado")) return ShoppingCart
-  if (l.includes("café") || l.includes("cafe") || l.includes("starbucks")) return Coffee
+  if (l.includes("café") || l.includes("cafe") || l.includes("starbucks") || l.includes("jugo") || l.includes("gaseosa")) return Coffee
   if (l.includes("rappi") || l.includes("domicilio") || l.includes("uber eats")) return Bike
   if (l.includes("netflix") || l.includes("cine")) return Clapperboard
   if (l.includes("uber") || l.includes("taxi") || l.includes("didi")) return CarTaxiFront
   if (l.includes("cerveza") || l.includes("bar") || l.includes("trago")) return Beer
   if (l.includes("gasolina") || l.includes("tanqueo") || /\bgas\b/.test(l)) return Fuel
-  if (l.includes("ropa") || l.includes("zapatos")) return Shirt
+  if (l.includes("ropa") || l.includes("zapatos") || l.includes("camisa")) return Shirt
   if (l.includes("gym") || l.includes("gimnasio")) return Dumbbell
   if (l.includes("arriendo")) return Home
+  if (l.includes("colonia") || l.includes("perfume") || l.includes("loción")) return Sparkles
+  if (l.includes("medic") || l.includes("droguería") || l.includes("drogueria") || l.includes("farmacia")) return Pill
   if (l.includes("internet") || l.includes("claro")) return Wifi
   if (l.includes("energia") || l.includes("energía") || l.includes("epm")) return Lightbulb
   return Banknote
