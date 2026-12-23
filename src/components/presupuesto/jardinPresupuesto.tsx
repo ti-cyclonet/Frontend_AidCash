@@ -190,7 +190,7 @@ export function JardinConsumos({ plantas }: { plantas: PlantaConsumo[] }) {
         {plantas.map(p => (
           <li key={p.nombre} className="min-w-0 flex-1 px-0.5 text-center" title={`${p.nombre} · ${p.monto}`}>
             <p className="whitespace-nowrap text-[11px] font-black tabular-nums sm:text-sm">{p.monto}</p>
-            <p className="line-clamp-2 text-[10px] font-medium leading-tight sm:text-xs">{p.nombre}{p.cantidad > 1 && <span className="text-muted-foreground"> ×{p.cantidad}</span>}</p>
+            <p className="line-clamp-2 hyphens-auto text-[10px] font-medium leading-tight [overflow-wrap:anywhere] sm:text-xs">{p.nombre}{p.cantidad > 1 && <span className="text-muted-foreground"> ×{p.cantidad}</span>}</p>
             <p className="mt-0.5 text-[10px] font-bold" style={{ color: p.color }}>{p.pct}%</p>
           </li>
         ))}

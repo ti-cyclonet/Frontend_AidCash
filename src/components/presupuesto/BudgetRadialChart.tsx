@@ -90,10 +90,12 @@ function resolveIcon(iconKey: string) {
 
 export function CategoryDetail({ cat, onEdit, frequency }: { cat: RadialCategory & { ratio: number }; onEdit: () => void; frequency: 'mensual' | 'quincenal' }) {
   const { diasCobro } = useAppContext()
-  const status = statusFor(cat.ratio)
+  // Categoría sin límite: no hay de qué pasarse, se invita a ponerle uno
+  const sinLimite = cat.limit <= 0
+  const status = sinLimite ? { label: tr("Sin límite"), color: '#94a3b8' } : statusFor(cat.ratio)
   const totalItems = cat.items.reduce((s, it) => s + it.amount, 0) || 1
   const IconComp = resolveIcon(cat.icon)
-  const pasado = cat.spent > cat.limit
+  const pasado = !sinLimite && cat.spent > cat.limit
   const pct = Math.round(cat.ratio * 100)
   const colorBarra = cat.ratio >= 1 ? '#ef4444' : cat.color
 
@@ -126,20 +128,20 @@ export function CategoryDetail({ cat, onEdit, frequency }: { cat: RadialCategory
         <div>
           <div className="flex items-end justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-muted-foreground">{pasado ? tr("Te pasaste por") : tr("Te quedan")}</p>
-              <p className={cn("text-3xl font-black leading-none tracking-tight tabular-nums", pasado ? "text-red-500" : "text-kiri-emerald dark:text-emerald-400")}>{cop(Math.abs(cat.limit - cat.spent))}</p>
+              <p className="text-xs font-semibold text-muted-foreground">{sinLimite ? tr("Has gastado") : pasado ? tr("Te pasaste por") : tr("Te quedan")}</p>
+              <p className={cn("text-3xl font-black leading-none tracking-tight tabular-nums", pasado ? "text-red-500" : "text-kiri-emerald dark:text-emerald-400")}>{cop(sinLimite ? cat.spent : Math.abs(cat.limit - cat.spent))}</p>
             </div>
             <span className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold" style={{ color: `color-mix(in srgb, ${status.color} 72%, hsl(var(--foreground)))`, background: `${status.color}26` }}>{status.label}</span>
           </div>
-          <Enredadera pct={pct} color={colorBarra} className="mt-5 h-3" />
-          <p className="mt-2 text-[11px] text-muted-foreground">{tr("Cada ramo del árbol es el 10% de tu límite: lo que gastas cae como hoja seca.")}</p>
+          {!sinLimite && <Enredadera pct={pct} color={colorBarra} className="mt-5 h-3" />}
+          {!sinLimite && <p className="mt-2 text-[11px] text-muted-foreground">{tr("Cada ramo del árbol es el 10% de tu límite: lo que gastas cae como hoja seca.")}</p>}
         </div>
 
         <div className="grid grid-cols-3 gap-2">
           {([
-            [Sprout, tr("Asignado"), cop(cat.limit), '#2D6A4F'],
+            [Sprout, tr("Asignado"), sinLimite ? tr("Sin límite") : cop(cat.limit), '#2D6A4F'],
             [Leaf, tr("Gastado"), cop(cat.spent), '#C8752D'],
-            [Percent, tr("Usado"), `${pct}%`, cat.ratio >= 1 ? '#ef4444' : cat.color],
+            [Percent, tr("Usado"), sinLimite ? '—' : `${pct}%`, cat.ratio >= 1 ? '#ef4444' : cat.color],
           ] as const).map(([Icono, titulo, valor, color]) => (
             <div key={titulo} className={cn(FILA, "min-w-0 px-2.5 py-2.5")}>
               <span className="mb-1.5 flex h-7 w-7 items-center justify-center rounded-full text-white shadow-sm" style={{ backgroundColor: color }}><Icono size={14} /></span>
@@ -150,7 +152,7 @@ export function CategoryDetail({ cat, onEdit, frequency }: { cat: RadialCategory
         </div>
 
         <ConsejoMascota estado={cat.ratio >= 0.85 ? 'piensa' : 'quieto'} tono={cat.ratio >= 1 ? 'rojo' : cat.ratio >= 0.85 ? 'ambar' : 'verde'}>
-          {insightFor(cat, frequency, diasCobro)}
+          {sinLimite ? tr("Esta categoría no tiene límite. Ponle uno con el lápiz y te aviso antes de que te pases.") : insightFor(cat, frequency, diasCobro)}
         </ConsejoMascota>
 
         {/* Desglose: cada gasto brota de la misma rama */}
@@ -509,8 +511,7 @@ export function BudgetRadialChart({ categories, onEdit, incomeFrequency, onSelec
                     <p className="mt-2 max-w-full truncate text-base font-bold">{foco!.name}</p>
                     <p className="text-2xl font-black leading-tight">{cop(foco!.spent)}</p>
                     <p className="text-[12px] text-white/70">
-                      <strong style={{ color: foco!.ratio >= 1 ? '#f97362' : foco!.color }}>{Math.round(foco!.ratio * 100)}%</strong>{" "}
-                      {tr("de {0}", [cop(foco!.limit)])}
+                      {foco!.limit > 0 ? <><strong style={{ color: foco!.ratio >= 1 ? '#f97362' : foco!.color }}>{Math.round(foco!.ratio * 100)}%</strong>{" "}{tr("de {0}", [cop(foco!.limit)])}</> : tr("Sin límite")}
                     </p>
                   </motion.div>
                 </AnimatePresence>

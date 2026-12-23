@@ -4885,4 +4885,7 @@ export const EN: Record<string, string> = {
   "Ver los otros {0}": "See the other {0}",
   "Ver 1 consejo más": "See 1 more tip",
   "Ver {0} consejos más": "See {0} more tips",
+  "Sin límite": "No limit",
+  "Has gastado": "You have spent",
+  "Esta categoría no tiene límite. Ponle uno con el lápiz y te aviso antes de que te pases.": "This category has no limit. Set one with the pencil and I will warn you before you go over.",
 }

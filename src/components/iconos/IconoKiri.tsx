@@ -46,6 +46,7 @@ export function iconoDeGasto(nombre: string): LucideIcon {
   const l = nombre.toLowerCase()
   if (l.includes("regalo") || l.includes("detalle")) return Gift
   if (l.includes("parque")) return Car
+  if (l.includes("concentrado") || l.includes("veterinari") || l.includes("mascota")) return PawPrint
   if (l.includes("pizza")) return Pizza
   if (l.includes("hamburguesa") || l.includes("comida") || l.includes("almuerzo") || l.includes("desayuno") || l.includes("cena") || l.includes("restaurante") || l.includes("frisby") || l.includes("pollo")) return UtensilsCrossed
   if (l.includes("mercado") || l.includes("éxito") || l.includes("d1") || l.includes("supermercado")) return ShoppingCart

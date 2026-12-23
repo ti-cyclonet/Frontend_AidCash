@@ -132,7 +132,8 @@ export function PresupuestoTab() {
 
   const { insights } = useMemo(() => {
     if (catsWithSpent.length === 0 || !resumen) return { insights: [], analyses: [] }
-    return analyzeBudgetCategories(catsWithSpent, incomeFrequency, realFreeAmount, diasCobro)
+    // Sin límite no hay de qué pasarse: esas categorías no entran al análisis
+    return analyzeBudgetCategories(catsWithSpent.filter(c => c.budget > 0), incomeFrequency, realFreeAmount, diasCobro)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resumen, categories, incomeFrequency, realFreeAmount, diasCobro])
 
@@ -208,7 +209,8 @@ export function PresupuestoTab() {
               <div className="grid gap-2 md:grid-cols-2">
                 {catsWithSpent.map((cat, i) => {
                   const pct = cat.budget > 0 ? Math.round((cat.spent / cat.budget) * 100) : 0
-                  const over = cat.spent > cat.budget
+                  const sinLimite = cat.budget <= 0
+                  const over = !sinLimite && cat.spent > cat.budget
                   return (
                     <div key={cat.id} className={cn(FILA, "flex min-w-0 items-center gap-1 pr-1.5")}>
                       <button type="button" onClick={() => abrirCategoria(i)} className="flex-1 min-w-0 flex items-center gap-3 p-2.5 text-left">
@@ -223,8 +225,8 @@ export function PresupuestoTab() {
                           </div>
                           <Enredadera pct={pct} color={over ? "#ef4444" : cat.color} />
                           <div className="flex justify-between text-[10px] text-muted-foreground">
-                            <span className="truncate">{cat.frecuencia === "quincenal" ? tr("Por quincena") : tr("Mensual")} · {tr("de {0}", [formatAmount(cat.budget)])}</span>
-                            <span className={cn("font-bold shrink-0", over && "text-red-500")}>{pct}%</span>
+                            <span className="truncate">{cat.frecuencia === "quincenal" ? tr("Por quincena") : tr("Mensual")} · {sinLimite ? tr("Sin límite") : tr("de {0}", [formatAmount(cat.budget)])}</span>
+                            <span className={cn("font-bold shrink-0", over && "text-red-500")}>{sinLimite ? "" : `${pct}%`}</span>
                           </div>
                         </div>
                       </button>
