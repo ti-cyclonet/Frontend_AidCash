@@ -62,6 +62,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             </PlanProvider>
           </AppProvider>
         </AuthProvider>
+        {/* Saludo de Navidad de CycloNet (1 dic a 6 ene; se apaga solo) */}
+        <script src="/navidad/saludo-navidad.js" defer />
       </body>
     </html>
   )
