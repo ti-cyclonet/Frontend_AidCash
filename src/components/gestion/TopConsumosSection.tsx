@@ -9,6 +9,7 @@ import { Info, TrendingDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import Link from "next/link"
 import { tr } from "@/lib/i18n"
+import { JardinConsumos, SUPERFICIE } from "@/components/presupuesto/jardinPresupuesto"
 import { iconoDeGasto } from "@/components/iconos/IconoKiri"
 
 // Colores para las barras (degradado por posición)
@@ -58,70 +59,38 @@ export function TopConsumosSection() {
   const topTotal = items.reduce((sum, i) => sum + i.totalGastado, 0)
 
   return (
-    <Card className="border-none bg-card shadow-sm rounded-2xl">
-      <CardContent className="p-5">
+    <section className={cn(SUPERFICIE, "p-4 sm:p-5")}>
         {/* Header */}
-        <div className="flex items-center justify-between mb-1">
+        <div className="flex items-start justify-between gap-2 mb-1">
           <div className="flex items-center gap-2">
-            <h3 className="text-sm font-bold">{tr("Top Mayores Consumos")}</h3>
+            <h3 className="text-base font-black leading-tight">{tr("Top Mayores Consumos")}</h3>
             <span title={tr("Suma todos los registros del mismo consumo, aunque tengan distinta categoría o mayúsculas (ej. «InDriver» e «InDriver [Transporte]»).")}>
               <Info className="h-3.5 w-3.5 text-muted-foreground" />
             </span>
           </div>
-          <div className="flex gap-1">
+          <div className="flex shrink-0 rounded-full bg-[#2D6A4F]/10 p-0.5 dark:bg-white/10">
             {(['periodo', 'mes'] as const).map(a => (
               <button key={a} onClick={() => setAlcance(a)}
-                className={cn("px-2 py-0.5 rounded-md text-[9px] font-bold transition-colors",
-                  alcance === a ? "bg-kiri-emerald text-white" : "bg-muted/40 text-muted-foreground hover:bg-muted")}>
+                className={cn("px-2.5 py-1 rounded-full text-[10px] font-bold transition-colors",
+                  alcance === a ? "bg-kiri-emerald text-white shadow-sm" : "text-muted-foreground hover:text-foreground")}>
                 {a === 'periodo' ? tr("Este periodo") : tr("Este mes")}
               </button>
             ))}
           </div>
         </div>
-        <p className="text-[9px] text-muted-foreground mb-4">{tr("Tus 5 mayores consumos variables {0}", [alcance === 'periodo' ? tr("en el periodo actual") : tr("en el mes calendario")])}</p>
+        <p className="text-[11px] text-muted-foreground mb-3">{tr("Tus 5 mayores consumos variables {0}", [alcance === 'periodo' ? tr("en el periodo actual") : tr("en el mes calendario")])}</p>
         {items.length === 0 && <p className="text-xs text-muted-foreground py-4 text-center">{tr("Sin gastos registrados en este rango.")}</p>}
 
-        {/* Items */}
-        <div className="space-y-3">
-          {items.map((item, index) => {
-            const barWidth = maxAmount > 0 ? (item.totalGastado / maxAmount) * 100 : 0
-            const color = BAR_COLORS[index] || BAR_COLORS[BAR_COLORS.length - 1]
-
-            return (
-              <div key={item.nombre} className="flex items-center gap-3">
-                {/* Emoji */}
-                {(() => { const I = iconoDeGasto(item.nombre); return <I className="h-4 w-4 w-6 shrink-0 text-muted-foreground" /> })()}
-
-                {/* Nombre */}
-                <span className="text-xs font-medium w-[120px] truncate shrink-0">
-                  {item.nombre}
-                  {item.cantidad > 1 && <span className="text-muted-foreground font-normal"> ×{item.cantidad}</span>}
-                </span>
-
-                {/* Barra de progreso */}
-                <div className="flex-1 h-3 bg-muted/20 rounded-full overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all duration-700 ease-out"
-                    style={{ width: `${barWidth}%`, backgroundColor: color }}
-                  />
-                </div>
-
-                {/* Monto */}
-                <span className="text-xs font-bold w-[70px] text-right shrink-0">
-                  {formatAmount(item.totalGastado)}
-                </span>
-
-                {/* Porcentaje */}
-                <span className="text-[10px] text-muted-foreground w-[40px] text-right shrink-0">
-                  {item.porcentaje}%
-                </span>
-              </div>
-            )
-          })}
-        </div>
+        {/* Cada consumo es una planta: la más alta es donde más se fue la plata */}
+        {items.length > 0 && (
+          <JardinConsumos plantas={items.slice(0, 5).map((item, i) => ({
+            nombre: item.nombre, monto: formatAmount(item.totalGastado), pct: item.porcentaje, cantidad: item.cantidad,
+            alto: maxAmount > 0 ? item.totalGastado / maxAmount : 0, color: BAR_COLORS[i], icono: iconoDeGasto(item.nombre),
+          }))} />
+        )}
 
         {/* Footer */}
-        <div className="flex items-center justify-between mt-4 pt-3 border-t border-border/50">
+        <div className="flex items-center justify-between gap-3 mt-4 pt-3 border-t border-[#2D6A4F]/10">
           <p className="text-[10px] text-muted-foreground">{tr("Total gastado en estos ítems:")}{" "}<strong className="text-foreground">{formatAmount(topTotal)}</strong>
             {totalGastado > 0 && (
               <span className="text-muted-foreground">{" "}{tr("({0}% del total gastado)", [Math.round((topTotal / totalGastado) * 100)])}</span>
@@ -129,11 +98,10 @@ export function TopConsumosSection() {
           </p>
           <Link
             href="/balance"
-            className="text-[10px] font-bold text-kiri-emerald hover:underline flex items-center gap-1"
+            className="shrink-0 rounded-full bg-kiri-emerald/10 px-3 py-1.5 text-[10px] font-bold text-kiri-emerald dark:text-emerald-400 hover:bg-kiri-emerald/20 flex items-center gap-1"
           >
             <TrendingDown className="h-3 w-3" />{" "}{tr("Ver todos los gastos")}</Link>
         </div>
-      </CardContent>
-    </Card>
+    </section>
   )
 }

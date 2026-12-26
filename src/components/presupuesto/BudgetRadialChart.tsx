@@ -5,14 +5,14 @@ import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, use
 import { cn } from "@/lib/utils"
 import {
   Utensils, Car, Home, Wrench, Gift, Heart, ShoppingBag, MoreHorizontal,
-  Pencil, GraduationCap, PawPrint, Dumbbell, Plane, Gamepad2, Wifi, Baby, ReceiptText, ChevronLeft, ChevronRight, List, Pointer, X,
+  Pencil, GraduationCap, PawPrint, Dumbbell, Plane, Gamepad2, Wifi, Baby, ReceiptText, ChevronLeft, ChevronRight, Leaf, List, Percent, Pointer, Sprout, X,
 } from "lucide-react"
 import { RegistrarGastoDialog } from "@/components/gastos/RegistrarGastoDialog"
 import { useAppContext } from "@/lib/app-context"
 import { getCategoryInsight } from "@/lib/budget-insights"
 import { tr } from "@/lib/i18n"
 import { iconoDeGasto } from "@/components/iconos/IconoKiri"
-import { MapPin } from "lucide-react"
+import { ArbolPresupuesto, ConsejoMascota, Enredadera, FILA, Hojita, PaisajeSuave, SUPERFICIE } from "./jardinPresupuesto"
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════════
@@ -88,110 +88,111 @@ function resolveIcon(iconKey: string) {
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-function RingProgress({ ratio, color, size = 130 }: { ratio: number; color: string; size?: number }) {
-  const r = size / 2 - 8
-  const c = 2 * Math.PI * r
-  const offset = c * (1 - Math.min(ratio, 1))
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="hsl(var(--muted))" strokeWidth={9} strokeOpacity={0.3} />
-      <circle
-        cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={9}
-        strokeLinecap="round" strokeDasharray={c} strokeDashoffset={offset}
-        transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        style={{ transition: 'stroke-dashoffset .6s ease' }}
-      />
-    </svg>
-  )
-}
-
 export function CategoryDetail({ cat, onEdit, frequency }: { cat: RadialCategory & { ratio: number }; onEdit: () => void; frequency: 'mensual' | 'quincenal' }) {
   const { diasCobro } = useAppContext()
-  const status = statusFor(cat.ratio)
+  // Categoría sin límite: no hay de qué pasarse, se invita a ponerle uno
+  const sinLimite = cat.limit <= 0
+  const status = sinLimite ? { label: tr("Sin límite"), color: '#94a3b8' } : statusFor(cat.ratio)
   const totalItems = cat.items.reduce((s, it) => s + it.amount, 0) || 1
   const IconComp = resolveIcon(cat.icon)
+  const pasado = !sinLimite && cat.spent > cat.limit
+  const pct = Math.round(cat.ratio * 100)
+  const colorBarra = cat.ratio >= 1 ? '#ef4444' : cat.color
 
   // "Registrar gasto" abre aquí mismo el modal completo (el de Gestión >
   // Gastos) con la categoría ya elegida, sin salir del presupuesto.
   const [registrando, setRegistrando] = useState(false)
-  const goRegisterExpense = () => setRegistrando(true)
 
   return (
-    <div className="space-y-4">
+    <div className="md:grid md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       <RegistrarGastoDialog open={registrando} onOpenChange={setRegistrando} categoriaInicial={cat.name} />
-      {/* Header: el nombre completo (antes se cortaba "Alimentaci…" por los dos
-          botones grandes) y solo un ícono de editar, como en Obligaciones. */}
-      <div className="flex items-start gap-3">
-        <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: `${cat.color}22` }}>
-          <IconComp size={18} color={cat.color} />
+
+      {/* El árbol de la categoría: cada ramo es el 10 % del límite */}
+      <div className="relative h-[232px] md:h-auto md:min-h-[340px]">
+        <PaisajeSuave seco={cat.ratio >= 1} sol="left-[7%] top-[4.75rem] h-10 w-10" />
+        <div className="relative z-10 flex items-start gap-2 p-4">
+          <div className="min-w-0 flex-1">
+            <p className="break-words text-lg font-black leading-tight text-[#143528] dark:text-white">{cat.name}</p>
+            <p className="text-[11px] font-semibold text-[#143528]/70 dark:text-white/70">{cat.frecuencia === 'quincenal' ? tr("Presupuesto por quincena") : tr("Presupuesto mensual")}</p>
+          </div>
+          <button onClick={onEdit} aria-label={tr("Editar categoría")}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/85 text-kiri-emerald shadow-md transition-transform hover:scale-105 active:scale-95 dark:bg-white/15 dark:text-white">
+            <Pencil size={15} />
+          </button>
         </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-foreground text-base font-bold leading-tight break-words">{cat.name}</p>
-          <p className="text-muted-foreground text-xs">{cat.frecuencia === 'quincenal' ? tr("Presupuesto por quincena") : tr("Presupuesto mensual")}</p>
+        <ArbolPresupuesto ratio={cat.ratio} color={cat.color} icono={IconComp} className="absolute inset-x-0 bottom-1 mx-auto h-[178px] w-[208px] md:bottom-3 md:h-auto md:max-h-[78%] md:w-[94%]" />
+      </div>
+
+      <div className="space-y-4 p-4 sm:p-5">
+        {/* Lo que queda, en grande */}
+        <div>
+          <div className="flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-muted-foreground">{sinLimite ? tr("Has gastado") : pasado ? tr("Te pasaste por") : tr("Te quedan")}</p>
+              <p className={cn("text-3xl font-black leading-none tracking-tight tabular-nums", pasado ? "text-red-500" : "text-kiri-emerald dark:text-emerald-400")}>{cop(sinLimite ? cat.spent : Math.abs(cat.limit - cat.spent))}</p>
+            </div>
+            <span className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold" style={{ color: `color-mix(in srgb, ${status.color} 72%, hsl(var(--foreground)))`, background: `${status.color}26` }}>{status.label}</span>
+          </div>
+          {!sinLimite && <Enredadera pct={pct} color={colorBarra} className="mt-5 h-3" />}
+          {!sinLimite && <p className="mt-2 text-[11px] text-muted-foreground">{tr("Cada ramo del árbol es el 10% de tu límite: lo que gastas cae como hoja seca.")}</p>}
         </div>
-        <button
-          onClick={onEdit}
-          aria-label={tr("Editar categoría")}
-          className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground/60 hover:text-cyclon-lavender hover:bg-cyclon-lavender/10 transition-colors shrink-0"
-        >
-          <Pencil size={14} />
+
+        <div className="grid grid-cols-3 gap-2">
+          {([
+            [Sprout, tr("Asignado"), sinLimite ? tr("Sin límite") : cop(cat.limit), '#2D6A4F'],
+            [Leaf, tr("Gastado"), cop(cat.spent), '#C8752D'],
+            [Percent, tr("Usado"), sinLimite ? '—' : `${pct}%`, cat.ratio >= 1 ? '#ef4444' : cat.color],
+          ] as const).map(([Icono, titulo, valor, color]) => (
+            <div key={titulo} className={cn(FILA, "min-w-0 px-2.5 py-2.5")}>
+              <span className="mb-1.5 flex h-7 w-7 items-center justify-center rounded-full text-white shadow-sm" style={{ backgroundColor: color }}><Icono size={14} /></span>
+              <p className="text-[10px] text-muted-foreground">{titulo}</p>
+              <p className="truncate text-[13px] font-black tabular-nums">{valor}</p>
+            </div>
+          ))}
+        </div>
+
+        <ConsejoMascota estado={cat.ratio >= 0.85 ? 'piensa' : 'quieto'} tono={cat.ratio >= 1 ? 'rojo' : cat.ratio >= 0.85 ? 'ambar' : 'verde'}>
+          {sinLimite ? tr("Esta categoría no tiene límite. Ponle uno con el lápiz y te aviso antes de que te pases.") : insightFor(cat, frequency, diasCobro)}
+        </ConsejoMascota>
+
+        {/* Desglose: cada gasto brota de la misma rama */}
+        {cat.items.length > 0 && (
+          <div>
+            <p className="mb-2.5 text-sm font-black">{tr("Desglose de gastos")}</p>
+            <div className="relative max-h-[260px] space-y-2 overflow-y-auto pb-1 pr-1">
+              {cat.items.map((it, idx) => {
+                const parte = Math.round((it.amount / totalItems) * 100)
+                const I = iconoDeGasto(it.name)
+                return (
+                  <motion.div key={it.name} className="relative flex items-center gap-2.5" initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.12 + Math.min(idx, 8) * 0.05 }}>
+                    {cat.items.length > 1 && <span className={cn("absolute left-[17px] w-[3px] bg-gradient-to-r from-[#A9744A] to-[#6E4529]", idx === 0 ? "top-1/2" : "-top-2", idx === cat.items.length - 1 ? "bottom-1/2" : "bottom-0")} aria-hidden="true" />}
+                    <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-white text-white shadow-md dark:border-white/20" style={{ background: `linear-gradient(160deg, color-mix(in srgb, ${cat.color} 70%, white), ${cat.color})` }}>
+                      <I className="h-4 w-4" />
+                      <Hojita className="absolute -right-1 -top-2 h-3.5 w-3 rotate-[35deg]" />
+                    </span>
+                    <div className={cn(FILA, "min-w-0 flex-1 px-3 py-2")}>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="min-w-0 truncate text-xs font-bold">{it.name}</p>
+                        <p className="shrink-0 text-xs font-black tabular-nums">{cop(it.amount)}</p>
+                      </div>
+                      <div className="mt-1.5 flex items-center gap-2.5">
+                        <Enredadera pct={parte} color={cat.color} className="h-1.5 flex-1" />
+                        <span className="w-8 shrink-0 text-right text-[10px] font-bold text-muted-foreground">{parte}%</span>
+                      </div>
+                    </div>
+                  </motion.div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Registrar un gasto en esta categoría */}
+        <button onClick={() => setRegistrando(true)}
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#40916C] to-[#2D6A4F] text-sm font-bold text-white shadow-[0_12px_24px_-12px_rgba(20,70,48,0.9),inset_0_1px_0_rgba(255,255,255,0.25)] transition-transform hover:brightness-105 active:scale-[0.98]">
+          <ReceiptText size={17} />{tr("Registrar gasto")}
         </button>
       </div>
-
-      {/* Ring + Stats */}
-      <div className="flex gap-5 items-center">
-        <div className="relative shrink-0">
-          <RingProgress ratio={cat.ratio} color={cat.color} />
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-foreground text-lg font-bold">{Math.round(cat.ratio * 100)}%</span>
-            <span className="text-[9px] font-semibold leading-tight text-center" style={{ color: status.color }}>{status.label}</span>
-          </div>
-        </div>
-        <div className="flex-1 space-y-2">
-          <div className="flex justify-between"><span className="text-muted-foreground text-xs">{tr("Presupuesto asignado")}</span><span className="text-foreground text-sm font-bold">{cop(cat.limit)}</span></div>
-          <div className="flex justify-between"><span className="text-muted-foreground text-xs">{tr("Gastado")}</span><span className="text-foreground text-sm font-bold">{cop(cat.spent)}</span></div>
-          <div className="flex justify-between"><span className="text-muted-foreground text-xs">{tr("Disponible")}</span><span className="text-kiri-emerald text-sm font-bold">{cop(Math.max(cat.limit - cat.spent, 0))}</span></div>
-        </div>
-      </div>
-
-      {/* Consejo Kiri */}
-      <div className="p-3 rounded-xl bg-muted/20 text-muted-foreground text-xs leading-relaxed">
-        <MapPin className="inline h-3.5 w-3.5 -mt-0.5 text-kiri-emerald" /> <strong className="text-foreground">{tr("Consejo Kiri:")}</strong> {insightFor(cat, frequency, diasCobro)}
-      </div>
-
-      {/* Desglose */}
-      {cat.items.length > 0 && (
-        <div>
-          <p className="text-foreground text-sm font-bold mb-2">{tr("Desglose de gastos")}</p>
-          <div className="space-y-2.5 max-h-[190px] overflow-y-auto pr-1">
-            {cat.items.map((it, idx) => {
-              const pct = Math.round((it.amount / totalItems) * 100)
-              return (
-                <div key={idx} className="flex items-center gap-2.5">
-                  {(() => { const I = iconoDeGasto(it.name); return <I className="h-4 w-4 shrink-0 text-muted-foreground" /> })()}
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs text-foreground mb-1">{it.name}</p>
-                    <div className="h-1 rounded-full bg-muted/30 overflow-hidden">
-                      <div className="h-full rounded-full" style={{ width: `${pct}%`, background: cat.color }} />
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-xs font-semibold text-foreground">{cop(it.amount)}</p>
-                    <p className="text-[10px] text-muted-foreground">{pct}%</p>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Registrar un gasto en esta categoría — abajo, como las acciones de Obligaciones */}
-      <button
-        onClick={goRegisterExpense}
-        className="w-full flex items-center justify-center gap-1.5 h-10 rounded-xl bg-kiri-emerald/10 text-kiri-emerald hover:bg-kiri-emerald/20 text-sm font-bold transition-colors"
-      >
-        <ReceiptText size={15} />{" "}{tr("Gasto")}</button>
     </div>
   )
 }
@@ -422,6 +423,19 @@ export function BudgetRadialChart({ categories, onEdit, incomeFrequency, onSelec
           )}
         </div>
 
+        {/* Flechas: lo mismo que deslizar, para computador o para quien prefiere tocar.
+            Van fuera de la zona que se arrastra y de la cúpula (que las recortaba). */}
+        {sel !== null && n > 1 && ([
+          [-1, ChevronLeft, tr("Categoría anterior"), "left-[max(0.625rem,calc(50%-15.5rem))]"],
+          [1, ChevronRight, tr("Categoría siguiente"), "right-[max(0.625rem,calc(50%-15.5rem))]"],
+        ] as const).map(([paso, Icono, etiqueta, lado]) => (
+          <motion.button key={paso} type="button" onClick={() => ir(sel + paso)} disabled={paso < 0 ? sel === 0 : sel === n - 1} aria-label={etiqueta}
+            whileTap={{ scale: 0.85, x: paso * 4 }}
+            className={cn("absolute top-[172px] z-20 -mt-[22px] flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-white/15 text-white shadow-lg backdrop-blur-sm transition-[background-color,opacity] hover:bg-white/30 disabled:pointer-events-none disabled:opacity-25", lado)}>
+            <Icono size={22} strokeWidth={2.5} />
+          </motion.button>
+        ))}
+
         <AnimatePresence mode="wait" initial={false}>
           {sel === null ? (
             /* ── La rueda completa ── */
@@ -485,18 +499,10 @@ export function BudgetRadialChart({ categories, onEdit, incomeFrequency, onSelec
               {/* La cúpula: la categoría en grande */}
               <div className="relative mx-auto mt-3 h-[178px] w-[calc(100%-2rem)] max-w-[380px] overflow-hidden rounded-t-[999px]"
                 style={{ background: `radial-gradient(circle at 50% 0%, ${foco!.color}30, ${foco!.color}0d 65%, transparent 80%)`, borderTop: `1px solid ${foco!.color}55` }}>
-                <button type="button" onClick={() => ir(sel - 1)} disabled={sel === 0} aria-label={tr("Categoría anterior")}
-                  className="absolute left-1 top-1/2 z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-white/60 hover:bg-white/10 disabled:opacity-0 transition">
-                  <ChevronLeft size={18} />
-                </button>
-                <button type="button" onClick={() => ir(sel + 1)} disabled={sel === n - 1} aria-label={tr("Categoría siguiente")}
-                  className="absolute right-1 top-1/2 z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-white/60 hover:bg-white/10 disabled:opacity-0 transition">
-                  <ChevronRight size={18} />
-                </button>
                 <AnimatePresence mode="popLayout" initial={false} custom={dir}>
                   <motion.div key={foco!.id} custom={dir} variants={deslizar} initial="entra" animate="queda" exit="sale"
                     transition={{ type: 'spring', stiffness: 260, damping: 26 }}
-                    className="absolute inset-x-0 top-6 flex flex-col items-center px-10 text-center">
+                    className="absolute inset-x-0 top-6 flex flex-col items-center px-12 text-center">
                     <motion.div className="flex h-14 w-14 items-center justify-center rounded-full"
                       style={{ background: `${foco!.color}26`, boxShadow: `0 0 26px ${foco!.color}55` }}
                       initial={{ scale: 0.5 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 15, delay: 0.05 }}>
@@ -505,8 +511,7 @@ export function BudgetRadialChart({ categories, onEdit, incomeFrequency, onSelec
                     <p className="mt-2 max-w-full truncate text-base font-bold">{foco!.name}</p>
                     <p className="text-2xl font-black leading-tight">{cop(foco!.spent)}</p>
                     <p className="text-[12px] text-white/70">
-                      <strong style={{ color: foco!.ratio >= 1 ? '#f97362' : foco!.color }}>{Math.round(foco!.ratio * 100)}%</strong>{" "}
-                      {tr("de {0}", [cop(foco!.limit)])}
+                      {foco!.limit > 0 ? <><strong style={{ color: foco!.ratio >= 1 ? '#f97362' : foco!.color }}>{Math.round(foco!.ratio * 100)}%</strong>{" "}{tr("de {0}", [cop(foco!.limit)])}</> : tr("Sin límite")}
                     </p>
                   </motion.div>
                 </AnimatePresence>
@@ -545,7 +550,7 @@ export function BudgetRadialChart({ categories, onEdit, incomeFrequency, onSelec
                   className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-white/5 hover:bg-white/15 transition-colors">
                   <X size={18} />
                 </button>
-                <span className="text-[10px] text-white/50">{tr("Desliza para ver otra · toca para volver")}</span>
+                <span className="text-[10px] text-white/50">{n > 1 ? tr("Desliza o usa las flechas para ver otra") : tr("Toca para volver")}</span>
               </div>
             </motion.div>
           )}
@@ -561,7 +566,7 @@ export function BudgetRadialChart({ categories, onEdit, incomeFrequency, onSelec
             animate={sel === null ? { opacity: 1, y: 0 } : "queda"}
             exit={sel === null ? { opacity: 0, y: 10 } : "sale"}
             transition={{ type: 'spring', stiffness: 260, damping: 28 }}
-            className="rounded-2xl border border-border bg-card p-5">
+            className={SUPERFICIE}>
             {renderDetalle(sel === null ? { type: 'all' } : { type: 'category', index: sel }, (i) => cambiar(i))}
           </motion.div>
         )}

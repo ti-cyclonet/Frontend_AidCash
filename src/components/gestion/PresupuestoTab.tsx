@@ -1,20 +1,17 @@
 ﻿"use client"
 
 import { useState, useEffect, useMemo } from "react"
-import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { MoneyInput } from "@/components/ui/money-input"
-import { Progress } from "@/components/ui/progress"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import {
   Plus, Pencil, 
   Utensils, Car, Gamepad2, Dumbbell, Heart, ShoppingBag, Wifi, GraduationCap, MoreHorizontal,
   PawPrint, Home, Baby, Plane, Gift, Wrench,
-  Lightbulb, MapPin, ChevronRight,
+  Lightbulb, ChevronDown,
 } from "lucide-react"
-import { IconoHormiga } from "@/components/gastos/HormigaArcilla"
 import { cn } from "@/lib/utils"
 import { useAppContext } from "@/lib/app-context"
 import { useFinanceData } from "@/hooks/use-finance-data"
@@ -25,13 +22,13 @@ import { useGastoLibre } from "@/hooks/use-gasto-libre"
 import { getPeriodLabel } from "@/lib/period-filter"
 import { SUGGESTIONS } from "@/lib/budget-category-spend"
 import { nombreBaseGasto } from "@/lib/hormiga"
-import Link from "next/link"
 import { TopConsumosSection } from "./TopConsumosSection"
 import { BudgetRadialChart, CategoryDetail } from "@/components/presupuesto/BudgetRadialChart"
 import { tr, localeFecha } from "@/lib/i18n"
-import { motion } from "framer-motion"
+import { AnimatePresence, motion } from "framer-motion"
 import { Atajos, MasOpciones, Segmentado } from "@/components/formularios/Campos"
-import { ICONOS_CATEGORIA, claveIcono } from "@/components/iconos/IconoKiri"
+import { ConsejoMascota, Enredadera, FILA, Hojita, SUPERFICIE } from "@/components/presupuesto/jardinPresupuesto"
+import { ICONOS_CATEGORIA, claveIcono, iconoDeGasto } from "@/components/iconos/IconoKiri"
 import { toast } from "@/hooks/use-toast"
 
 // --- Types ---
@@ -75,7 +72,7 @@ function fromApi(c: { id: string; nombre: string; icono: string; color: string; 
 // --- Component ---
 export function PresupuestoTab() {
   const { formatAmount, incomeFrequency, diasCobro } = useAppContext()
-  const { impulseExpenses, setImpulseCategoria, fixedExpenses } = useFinanceData()
+  const { setImpulseCategoria, fixedExpenses } = useFinanceData()
   const { resumen, refreshResumen } = useCategoryResumen('periodo')
 
   // Gasto libre = el MISMO número de la tarjeta "Gasto libre" de Billetera
@@ -130,18 +127,18 @@ export function PresupuestoTab() {
 
   // ═══ INSIGHTS: Analizar gastos y generar recomendaciones ═══
   const [insightsModalOpen, setInsightsModalOpen] = useState(false)
+  const [verSueltos, setVerSueltos] = useState(false)
+  const [asignando, setAsignando] = useState<string | null>(null)
 
   const { insights } = useMemo(() => {
     if (catsWithSpent.length === 0 || !resumen) return { insights: [], analyses: [] }
-    return analyzeBudgetCategories(catsWithSpent, incomeFrequency, realFreeAmount, diasCobro)
+    // Sin límite no hay de qué pasarse: esas categorías no entran al análisis
+    return analyzeBudgetCategories(catsWithSpent.filter(c => c.budget > 0), incomeFrequency, realFreeAmount, diasCobro)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resumen, categories, incomeFrequency, realFreeAmount, diasCobro])
 
   // Insight principal: el más relevante para mostrar como banner único
   const primaryInsight = insights.length > 0 ? insights[0] : null
-
-  // Gastos hormiga: solo el total para el acceso a Gestión > Gastos
-  const totalHormiga = impulseExpenses.filter(e => e.esHormiga).reduce((a, e) => a + e.monto, 0)
 
   const [savingCategory, setSavingCategory] = useState(false)
   const openAdd = () => { setEditingId(null); setForm({ name: "", budget: "", icon: "more", color: COLORS[categories.length % COLORS.length], frecuencia: "mensual" }); setLinkedFixed([]); setFormOpen(true) }
@@ -206,30 +203,30 @@ export function PresupuestoTab() {
         }}
         renderDetalle={(sel, abrirCategoria) => {
           if (sel.type === 'all') return (
-            <div className="space-y-3">
-              <h3 className="text-sm font-bold">{tr("Tus categorías")}</h3>
+            <div className="space-y-3 p-4 sm:p-5">
+              <h3 className="flex items-center gap-2 text-base font-black"><Hojita className="h-5 w-4 rotate-[20deg]" />{tr("Tus categorías")}</h3>
               {/* Una fila limpia por categoría: tocarla acerca su planeta; el lápiz edita (y desde ahí se elimina) */}
-              <div className="space-y-2">
+              <div className="grid gap-2 md:grid-cols-2">
                 {catsWithSpent.map((cat, i) => {
                   const pct = cat.budget > 0 ? Math.round((cat.spent / cat.budget) * 100) : 0
-                  const over = cat.spent > cat.budget
+                  const sinLimite = cat.budget <= 0
+                  const over = !sinLimite && cat.spent > cat.budget
                   return (
-                    <div key={cat.id} className="flex items-center gap-2 rounded-xl bg-muted/20 pr-1">
+                    <div key={cat.id} className={cn(FILA, "flex min-w-0 items-center gap-1 pr-1.5")}>
                       <button type="button" onClick={() => abrirCategoria(i)} className="flex-1 min-w-0 flex items-center gap-3 p-2.5 text-left">
-                        <div className="h-9 w-9 rounded-full flex items-center justify-center text-white shrink-0" style={{ backgroundColor: cat.color }}>
-                          <span className="scale-[0.6]">{getIcon(cat.icon)}</span>
+                        <div className="relative h-11 w-11 rounded-full border-2 border-white dark:border-white/20 shadow-md flex items-center justify-center text-white shrink-0" style={{ background: `linear-gradient(160deg, color-mix(in srgb, ${cat.color} 70%, white), ${cat.color})` }}>
+                          <Hojita className="absolute -right-1 -top-2 h-4 w-3.5 rotate-[35deg]" />
+                          <span className="scale-90">{getIcon(cat.icon)}</span>
                         </div>
-                        <div className="flex-1 min-w-0 space-y-1">
+                        <div className="flex-1 min-w-0 space-y-1.5">
                           <div className="flex items-baseline justify-between gap-2">
                             <p className="text-xs font-bold truncate">{cat.name}</p>
                             <p className={cn("text-xs font-black tabular-nums shrink-0", over && "text-red-500")}>{formatAmount(cat.spent)}</p>
                           </div>
-                          <div className="h-1.5 rounded-full bg-muted/30 overflow-hidden">
-                            <div className="h-full rounded-full transition-all" style={{ width: `${Math.min(pct, 100)}%`, backgroundColor: over ? "#ef4444" : cat.color }} />
-                          </div>
+                          <Enredadera pct={pct} color={over ? "#ef4444" : cat.color} />
                           <div className="flex justify-between text-[10px] text-muted-foreground">
-                            <span className="truncate">{cat.frecuencia === "quincenal" ? tr("Por quincena") : tr("Mensual")} · {tr("de {0}", [formatAmount(cat.budget)])}</span>
-                            <span className={cn("font-bold shrink-0", over && "text-red-500")}>{pct}%</span>
+                            <span className="truncate">{cat.frecuencia === "quincenal" ? tr("Por quincena") : tr("Mensual")} · {sinLimite ? tr("Sin límite") : tr("de {0}", [formatAmount(cat.budget)])}</span>
+                            <span className={cn("font-bold shrink-0", over && "text-red-500")}>{sinLimite ? "" : `${pct}%`}</span>
                           </div>
                         </div>
                       </button>
@@ -270,80 +267,68 @@ export function PresupuestoTab() {
           se ven y se asignan con un toque; Kiri aprende de esa elección para
           sugerir la categoría la próxima vez. */}
       {!selectedCat && categories.length > 0 && sinCategoria.cantidad > 0 && (
-        <Card className="border border-dashed border-amber-400/40 bg-amber-500/5 shadow-none rounded-2xl">
-          <CardContent className="p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-bold">{tr("Sin categoría · {0}", [formatAmount(sinCategoria.gastado)])}</p>
-                <p className="text-[10px] text-muted-foreground">{tr("{0} en ningún presupuesto. Asígnalos:", [sinCategoria.cantidad === 1 ? tr("1 gasto de este periodo no cuenta") : tr("{0} gastos de este periodo no cuentan", [sinCategoria.cantidad])])}</p>
-              </div>
-            </div>
-            <div className="space-y-2 max-h-[260px] overflow-y-auto">
-              {sinCategoria.gastos.map(g => (
-                <div key={g.id} className="flex items-center gap-2 bg-card rounded-xl px-3 py-2">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-bold truncate">{g.nombre}</p>
-                    <p className="text-[9px] text-muted-foreground">{new Date(g.fecha).toLocaleDateString(localeFecha(), { day: "numeric", month: "short" })} · {formatAmount(g.monto)}</p>
-                  </div>
-                  <select
-                    defaultValue=""
-                    onChange={e => { if (e.target.value) setImpulseCategoria(g.id, e.target.value) }}
-                    className="h-8 rounded-lg bg-muted/30 border border-border px-2 text-[10px] font-bold max-w-[130px]"
-                    aria-label={tr("Categoría para {0}", [g.nombre])}
-                  >
-                    <option value="" disabled>{tr("Elegir…")}</option>
-                    {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Los gastos hormiga y su simulador ahora viven en Gestión > Gastos */}
-      {!selectedCat && (
-        <Link href="/gestion?tab=gastos" className="flex items-center gap-3 rounded-2xl border-2 border-muted px-4 py-3 hover:border-kiri-emerald/40 transition-colors">
-          <IconoHormiga className="h-5 w-5 text-amber-700 dark:text-amber-400 shrink-0" />
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold">{tr("Gastos hormiga")}</p>
-            <p className="text-[10px] text-muted-foreground">{tr("{0} este periodo · míralos en tu hormiguero", [formatAmount(totalHormiga)])}</p>
+        <section className={cn(SUPERFICIE, "from-[#FFF6DF] to-[#FBEBCB] dark:from-[#2c2415] dark:to-[#1c1a12]")}>
+          {/* Hojas sueltas: gastos que todavía no cuelgan de ninguna rama */}
+          <div className="pointer-events-none absolute right-3 top-2 h-20 w-28" aria-hidden="true">
+            {([[8, 34, -50, "#E09F3E"], [38, 10, 25, "#C8752D"], [62, 40, 80, "#D98A3A"], [80, 4, -20, "#E9B65C"]] as const).map(([x, y, giro, color], i) => (
+              <motion.span key={i} className="absolute" style={{ left: x, top: y }} animate={{ y: [0, 6, 0], rotate: [giro, giro + 14, giro] }} transition={{ duration: 4 + i, repeat: Infinity, ease: "easeInOut" }}>
+                <Hojita color={color} className="h-7 w-6" />
+              </motion.span>
+            ))}
           </div>
-          <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
-        </Link>
+          <div className="relative space-y-3 p-4 sm:p-5">
+            <div className="pr-28">
+              <p className="text-xs font-bold text-amber-800 dark:text-amber-300">{tr("Gastos sin categoría")}</p>
+              <p className="text-2xl font-black leading-tight tabular-nums">{formatAmount(sinCategoria.gastado)}</p>
+            </div>
+            <p className="text-[11px] leading-relaxed text-foreground/70">{sinCategoria.cantidad === 1 ? tr("1 gasto quedó como hoja suelta. Ponlo en una categoría para que cuente en tu presupuesto.") : tr("{0} gastos quedaron como hojas sueltas. Ponlos en una categoría para que cuenten en tu presupuesto.", [sinCategoria.cantidad])}</p>
+            <div className="grid gap-2 md:grid-cols-2">
+              <AnimatePresence initial={false} mode="popLayout">
+                {(verSueltos ? sinCategoria.gastos : sinCategoria.gastos.slice(0, 4)).map(g => {
+                  const Icono = iconoDeGasto(g.nombre)
+                  return (
+                    <motion.div key={g.id} layout exit={{ opacity: 0, x: 90, y: -40, rotate: 18 }} transition={{ duration: 0.35 }} className={cn(FILA, "flex min-w-0 items-center gap-2.5 p-2.5")}>
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[50%_50%_50%_12%] bg-gradient-to-br from-[#EDBE6B] to-[#C8752D] text-white shadow-md"><Icono className="h-4 w-4" /></span>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-bold truncate">{g.nombre}</p>
+                        <p className="text-[10px] text-muted-foreground"><strong className="text-foreground">{formatAmount(g.monto)}</strong> · {new Date(g.fecha).toLocaleDateString(localeFecha(), { day: "numeric", month: "short" })}</p>
+                      </div>
+                      <div className="relative shrink-0">
+                        <select
+                          defaultValue=""
+                          disabled={asignando === g.id}
+                          onChange={async e => { if (!e.target.value) return; setAsignando(g.id); await setImpulseCategoria(g.id, e.target.value); setAsignando(null) }}
+                          className="h-9 max-w-[118px] cursor-pointer appearance-none truncate rounded-full bg-gradient-to-b from-[#40916C] to-[#2D6A4F] pl-3.5 pr-7 text-[11px] font-bold text-white shadow-md disabled:opacity-60 [&>option]:bg-white [&>option]:text-black"
+                          aria-label={tr("Categoría para {0}", [g.nombre])}
+                        >
+                          <option value="" disabled>{tr("Elegir…")}</option>
+                          {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </select>
+                        <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white" />
+                      </div>
+                    </motion.div>
+                  )
+                })}
+              </AnimatePresence>
+            </div>
+            {sinCategoria.gastos.length > 4 && (
+              <button type="button" onClick={() => setVerSueltos(v => !v)} className="mx-auto flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-500/10 dark:text-amber-300">
+                {verSueltos ? tr("Ver menos") : tr("Ver los otros {0}", [sinCategoria.gastos.length - 4])}
+                <ChevronDown className={cn("h-4 w-4 transition-transform", verSueltos && "rotate-180")} />
+              </button>
+            )}
+          </div>
+        </section>
       )}
 
-      {/* ═══ BANNER CONSEJO KIRI — Un solo mensaje clickeable ═══ */}
+      {/* ═══ CONSEJO KIRI — lo dice la matica; tocarlo abre todos ═══ */}
       {!selectedCat && primaryInsight && (
-        <button
-          onClick={() => setInsightsModalOpen(true)}
-          className={cn(
-            "w-full flex items-center gap-3 px-4 py-3 rounded-2xl border transition-colors text-left",
-            primaryInsight.severity === 'critical' && "bg-red-500/5 border-red-500/20 hover:bg-red-500/10",
-            primaryInsight.severity === 'warning' && "bg-amber-500/5 border-amber-500/20 hover:bg-amber-500/10",
-            primaryInsight.severity === 'success' && "bg-emerald-500/5 border-emerald-500/20 hover:bg-emerald-500/10",
-            primaryInsight.severity === 'info' && "bg-emerald-500/5 border-emerald-500/20 hover:bg-emerald-500/10",
-          )}
-        >
-          <div className={cn(
-            "shrink-0",
-            primaryInsight.severity === 'critical' && "text-red-500",
-            primaryInsight.severity === 'warning' && "text-amber-500",
-            primaryInsight.severity === 'success' && "text-emerald-500",
-            primaryInsight.severity === 'info' && "text-emerald-500",
-          )}>
-            <MapPin className="h-4 w-4" />
-          </div>
-          <p className="text-[11px] text-muted-foreground flex-1">
-            <span className="font-bold text-foreground">{tr("Consejo Kiri:")}{" "}</span>
-            {primaryInsight.message}
-          </p>
-          {insights.length > 1 && (
-            <span className="text-[9px] font-bold text-muted-foreground bg-muted/50 px-2 py-0.5 rounded-full shrink-0">
-              +{insights.length - 1}
-            </span>
-          )}
-        </button>
+        <ConsejoMascota onClick={() => setInsightsModalOpen(true)}
+          estado={primaryInsight.severity === 'critical' || primaryInsight.severity === 'warning' ? 'piensa' : 'quieto'}
+          tono={primaryInsight.severity === 'critical' ? 'rojo' : primaryInsight.severity === 'warning' ? 'ambar' : 'verde'}
+          pie={insights.length === 2 ? tr("Ver 1 consejo más") : insights.length > 2 ? tr("Ver {0} consejos más", [insights.length - 1]) : undefined}>
+          {primaryInsight.message}
+        </ConsejoMascota>
       )}
 
       {/* ═══ TOP MAYORES CONSUMOS — Vista General ═══ */}
@@ -546,18 +531,18 @@ export function PresupuestoTab() {
 
 function InsightRow({ insight, formatAmount }: { insight: BudgetInsight; formatAmount: (n: number) => string }) {
   // Colores semáforo: verde = bueno, amarillo = advertencia, rojo = malo
-  const severityConfig: Record<string, { dot: string; bg: string; label: string; labelColor: string }> = {
-    critical: { dot: "bg-red-500", bg: "bg-red-500/5", label: tr("Excedido"), labelColor: "text-red-500" },
-    warning: { dot: "bg-amber-500", bg: "bg-amber-500/5", label: tr("Atención"), labelColor: "text-amber-500" },
-    success: { dot: "bg-emerald-500", bg: "bg-emerald-500/5", label: tr("Bien"), labelColor: "text-emerald-500" },
-    info: { dot: "bg-emerald-500", bg: "bg-emerald-500/5", label: tr("Info"), labelColor: "text-emerald-500" },
+  const severityConfig: Record<string, { hoja: string; label: string; labelColor: string }> = {
+    critical: { hoja: "#C8452D", label: tr("Excedido"), labelColor: "text-red-500" },
+    warning: { hoja: "#E09F3E", label: tr("Atención"), labelColor: "text-amber-500" },
+    success: { hoja: "#40916C", label: tr("Bien"), labelColor: "text-emerald-500" },
+    info: { hoja: "#40916C", label: tr("Info"), labelColor: "text-emerald-500" },
   }
 
   const s = severityConfig[insight.severity] ?? severityConfig.info
 
   return (
-    <div className={cn("flex items-start gap-3 p-3 rounded-xl", s.bg)}>
-      <div className={cn("h-2.5 w-2.5 rounded-full mt-1 shrink-0", s.dot)} />
+    <div className={cn(FILA, "flex items-start gap-3 p-3.5")}>
+      <Hojita color={s.hoja} className="mt-0.5 h-6 w-5 shrink-0 rotate-[20deg]" />
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
           <p className="text-xs font-bold">{insight.title}</p>
@@ -570,10 +555,8 @@ function InsightRow({ insight, formatAmount }: { insight: BudgetInsight; formatA
           <span className="inline-block mt-1.5 text-[9px] font-bold text-kiri-emerald bg-kiri-emerald/10 px-2 py-0.5 rounded-full">{tr("Potencial ahorro: {0}", [formatAmount(insight.savingsAmount)])}</span>
         )}
         {insight.usagePct !== undefined && (
-          <div className="mt-2">
-            <Progress value={Math.min(insight.usagePct, 100)} className="h-1.5" indicatorClassName={
-              insight.usagePct > 100 ? "bg-red-500" : insight.usagePct >= 70 ? "bg-amber-500" : "bg-emerald-500"
-            } />
+          <div className="mt-3">
+            <Enredadera pct={insight.usagePct} color={insight.usagePct > 100 ? "#ef4444" : insight.usagePct >= 70 ? "#f59e0b" : "#10b981"} />
             <p className="text-[8px] text-muted-foreground mt-0.5">{tr("{0}% del presupuesto usado", [insight.usagePct])}</p>
           </div>
         )}
