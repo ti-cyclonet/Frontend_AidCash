@@ -14,7 +14,7 @@
 import { useEffect, useRef } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import {
-  Check, AlertCircle, Droplet, Gift, PiggyBank, Wallet, Send, Copy, Trash2, Award, type LucideIcon,
+  Check, AlertCircle, Droplet, Gift, PiggyBank, Wallet, Send, Copy, Trash2, Award, ChevronRight, type LucideIcon,
 } from "lucide-react"
 import { useToast, type TonoAviso } from "@/hooks/use-toast"
 import { MonedaKiri } from "@/components/iconos/MonedaKiri"
@@ -91,8 +91,8 @@ function Hojitas({ color }: { color: string }) {
   )
 }
 
-function Aviso({ id, titulo, descripcion, tono, duracion, alCerrar }: {
-  id: string; titulo: React.ReactNode; descripcion: React.ReactNode; tono: TonoAviso; duracion: number; alCerrar: (id: string) => void
+function Aviso({ id, titulo, descripcion, tono, duracion, alCerrar, alTocar }: {
+  id: string; titulo: React.ReactNode; descripcion: React.ReactNode; tono: TonoAviso; duracion: number; alCerrar: (id: string) => void; alTocar?: () => void
 }) {
   const e = ESTILOS[tono]
   const Icono = e.icono
@@ -118,7 +118,7 @@ function Aviso({ id, titulo, descripcion, tono, duracion, alCerrar }: {
       dragConstraints={{ top: 0, bottom: 0 }}
       dragElastic={{ top: 0.6, bottom: 0.1 }}
       onDragEnd={(_, info) => { if (info.offset.y < -24 || info.velocity.y < -300) alCerrar(id) }}
-      onClick={() => alCerrar(id)}
+      onClick={() => { alCerrar(id); alTocar?.() }}
       className={cn(
         "pointer-events-auto relative w-full cursor-pointer select-none overflow-hidden rounded-[22px] bg-card/95 shadow-xl shadow-black/10 ring-1 backdrop-blur-xl dark:shadow-black/40",
         e.anillo,
@@ -146,6 +146,7 @@ function Aviso({ id, titulo, descripcion, tono, duracion, alCerrar }: {
           {titulo && <p className="text-[13px] font-extrabold leading-snug text-foreground">{titulo}</p>}
           {descripcion && <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{descripcion}</p>}
         </div>
+        {alTocar && <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white", e.acento)}><ChevronRight className="h-4 w-4" strokeWidth={3} /></span>}
       </div>
       {/* Tiempo que le queda al aviso */}
       <motion.div
@@ -175,7 +176,7 @@ export function Toaster() {
             const tono = t.tono ?? tonoDe(`${textoPlano(titulo)} ${textoPlano(descripcion)}`, t.variant === "destructive")
             const duracion = t.duration ?? (tono === "error" ? 4500 : descripcion ? 3600 : 2800)
             return (
-              <Aviso key={t.id} id={t.id} titulo={titulo} descripcion={descripcion} tono={tono} duracion={duracion} alCerrar={cerrar} />
+              <Aviso key={t.id} id={t.id} titulo={titulo} descripcion={descripcion} tono={tono} duracion={duracion} alCerrar={cerrar} alTocar={t.alTocar} />
             )
           })}
         </AnimatePresence>

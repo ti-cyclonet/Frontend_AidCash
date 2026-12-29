@@ -16,6 +16,7 @@ import {
   ArrowRight, BellRing, Check, ChevronDown, Copy, ExternalLink, Forward, Globe, HelpCircle, Landmark, Laptop, Loader2, Mail,
   MousePointer2, ShieldCheck, Smartphone, Sparkles, TriangleAlert,
 } from "lucide-react"
+import { CorreoDelBanco, ReenviarNoRedirigir, bancoDeCorreo, guardarCorreosBanco, leerCorreosBanco } from "./CorreoDelBanco"
 import { Segmentado, TiraFlechas } from "@/components/formularios/Campos"
 import { vibrar } from "@/lib/nativo"
 import { tr } from "@/lib/i18n"
@@ -64,11 +65,20 @@ export function GuiaReenvio({ direccion, bancos, correoCuenta, gmailPorAprobar, 
   const [dir, setDir] = useState(1)
   const [gmailAprobado, setGmailAprobado] = useState(false)
 
-  useEffect(() => { if (esCelular()) setEquipo("cel") }, [])
+  // El correo completo desde el que escribe cada banco
+  const [correosBanco, setCorreosBanco] = useState<string[]>([])
+  const cambiarCorreos = (l: string[]) => { setCorreosBanco(l); guardarCorreosBanco(l) }
+
+  useEffect(() => { if (esCelular()) setEquipo("cel"); setCorreosBanco(leerCorreosBanco()) }, [])
 
   const elegidos = useMemo(() => (mios.length ? bancos.filter(b => mios.includes(b.id)) : bancos), [bancos, mios])
-  const dominios = useMemo(() => elegidos.flatMap(b => b.dominios), [elegidos])
-  const busqueda = `from:(${dominios.join(" OR ")})`
+  // En Gmail el dominio también sirve: se usa para los bancos de los que no pegó el correo
+  const remitentes = useMemo(() => {
+    const cubiertos = new Set(correosBanco.map(c => bancoDeCorreo(c, bancos)?.id))
+    const resto = correosBanco.length && !mios.length ? [] : elegidos.filter(b => !cubiertos.has(b.id))
+    return [...correosBanco, ...resto.flatMap(b => b.dominios)]
+  }, [correosBanco, elegidos, bancos, mios.length])
+  const busqueda = `from:(${remitentes.join(" OR ")})`
 
   // ─── Piezas que se repiten ────────────────────────────────────────────────
   const Direccion = <CopiarCaja texto={direccion} mono etiqueta={tr("Tu dirección de Kiri")} />
@@ -82,6 +92,20 @@ export function GuiaReenvio({ direccion, bancos, correoCuenta, gmailPorAprobar, 
       <Nota icono={Check}>{tr("Si ya te llega un correo cuando compras, este paso ya está.")}</Nota>
     </>,
   }
+
+  const pasoCorreoBanco = {
+    titulo: tr("Copia el correo completo de tu banco"),
+    icono: Mail,
+    cuerpo: <>
+      <Explica>{tr("Abre una alerta que te haya llegado, toca el nombre de quien la envía y copia su correo entero. Si pones solo la parte final, no llega nada.")}</Explica>
+      <CorreoDelBanco correos={correosBanco} onCambio={cambiarCorreos} bancos={bancos} />
+    </>,
+  }
+
+  /** Los correos listos para pegar en la regla; si no pegó ninguno, lo devuelve a ese paso */
+  const correosParaLaRegla = correosBanco.length > 0
+    ? <div className="flex flex-wrap gap-1.5">{correosBanco.map(c => <ChipCopiable key={c} texto={c} />)}</div>
+    : <button type="button" onClick={() => ir(1)} className="w-full rounded-2xl border-2 border-dashed border-amber-500/60 px-3 py-2.5 text-left text-[12.5px] font-bold text-amber-700 dark:text-amber-300">{tr("Te falta copiar el correo completo de tu banco. Toca para volver a ese paso.")}</button>
 
   const pasoNavegador = {
     titulo: correo === "gmail" ? tr("Abre Gmail en el navegador") : tr("Abre tu correo en el navegador"),
@@ -102,7 +126,7 @@ export function GuiaReenvio({ direccion, bancos, correoCuenta, gmailPorAprobar, 
   }
 
   const pasos: { titulo: string; icono: typeof Mail; cuerpo: ReactNode }[] = []
-  pasos.push(pasoAlertas)
+  pasos.push(pasoAlertas, pasoCorreoBanco)
   if (equipo === "cel" && correo !== "otro") pasos.push(pasoNavegador)
 
   if (correo === "gmail") {
@@ -146,13 +170,11 @@ export function GuiaReenvio({ direccion, bancos, correoCuenta, gmailPorAprobar, 
         {Direccion}
         <PantallaMock titulo="Outlook" reducir={!!reducir} filas={[
           tr("Configuración (la rueda)"), tr("Correo"), tr("Reglas"), tr("Agregar nueva regla"),
-          tr("Nombre: Kiri"), tr("Condición: la dirección del remitente incluye"), tr("Acción: Redirigir a · tu dirección"), tr("Guardar"),
+          tr("Nombre: Kiri"), tr("Condición: «De» · el correo completo de tu banco"), tr("Acción: «Reenviar a» · tu dirección de Kiri"), tr("Guardar"),
         ]} />
-        <Explica>{tr("En la condición pon los dominios de tus bancos, uno por uno:")}</Explica>
-        <div className="flex flex-wrap gap-1.5">
-          {dominios.slice(0, 12).map(d => <ChipCopiable key={d} texto={d} />)}
-        </div>
-        <Nota icono={Sparkles}>{tr("Usa «Redirigir a» y no «Reenviar a»: así el correo sigue saliendo de tu banco y Kiri comprueba que es real.")}</Nota>
+        <ReenviarNoRedirigir />
+        <Explica>{tr("En la condición «De» pega el correo completo de cada banco:")}</Explica>
+        {correosParaLaRegla}
         <BotonAbrir href={OUTLOOK_REGLAS} texto={tr("Abrir las reglas de Outlook")} equipo={equipo} />
       </>,
     })
@@ -162,11 +184,10 @@ export function GuiaReenvio({ direccion, bancos, correoCuenta, gmailPorAprobar, 
       icono: Forward,
       cuerpo: <>
         {Direccion}
-        <Explica>{tr("Busca en la configuración de tu correo «Reglas» o «Filtros» y crea una: si el correo viene de tu banco, reenviarlo (o redirigirlo) a tu dirección de Kiri.")}</Explica>
+        <Explica>{tr("Busca en la configuración de tu correo «Reglas» o «Filtros» y crea una: si el correo viene de tu banco, reenviarlo a tu dirección de Kiri.")}</Explica>
+        <ReenviarNoRedirigir />
         <MiniRuta titulo="iCloud" partes={[tr("Mail"), tr("Configuración"), tr("Reglas"), tr("Es de: tu banco"), tr("Reenviar a: Kiri")]} />
-        <div className="flex flex-wrap gap-1.5">
-          {dominios.slice(0, 12).map(d => <ChipCopiable key={d} texto={d} />)}
-        </div>
+        {correosParaLaRegla}
         <Nota icono={TriangleAlert} tono="ambar">{tr("Yahoo gratis y algunos correos de empresa no dejan reenviar solo. Si es tu caso, usa Gmail o reenvía las alertas a mano.")}</Nota>
       </>,
     })
@@ -177,9 +198,8 @@ export function GuiaReenvio({ direccion, bancos, correoCuenta, gmailPorAprobar, 
     icono: Sparkles,
     cuerpo: <>
       <EstadoFinal activo={activo} reducir={!!reducir} />
-      <Explica>{correoCuenta
-        ? tr("Para probar ya, reenvía a tu dirección de Kiri una alerta vieja de tu banco desde {0} (el correo con el que entras a Kiri). Si no, espera tu próxima compra.", [correoCuenta])
-        : tr("Para probar ya, reenvía a tu dirección de Kiri una alerta vieja de tu banco desde el correo con el que entras a Kiri.")}</Explica>
+      <Explica>{tr("Para probar ya, abre una alerta vieja de tu banco y reenvíala a tu dirección de Kiri. Aquí mismo te decimos si llegó.")}</Explica>
+      {correoCuenta && <Nota icono={HelpCircle}>{tr("¿La mandas desde un correo distinto a {0}? La primera vez te preguntamos si es tuyo. Di que sí y listo.", [correoCuenta])}</Nota>}
     </>,
   })
 
@@ -490,9 +510,9 @@ function EstadoFinal({ activo, reducir }: { activo: boolean; reducir: boolean })
 
 const PREGUNTAS = () => [
   { p: tr("¿Kiri puede leer todo mi correo?"), r: tr("No. Kiri solo recibe lo que tu filtro le reenvía: las alertas de tus bancos. El resto de tu correo nunca sale de tu cuenta.") },
-  { p: tr("¿Es seguro?"), r: tr("Kiri no entra a tu banco ni te pide claves. Solo acepta correos firmados por bancos reales, así que nadie puede meterte movimientos falsos escribiendo a tu dirección.") },
+  { p: tr("¿Es seguro?"), r: tr("Kiri no entra a tu banco ni te pide claves. Solo acepta correos de bancos reales o reenviados desde un correo que tú digas que es tuyo, así que nadie puede meterte movimientos falsos escribiendo a tu dirección.") },
   { p: tr("¿Cómo lo apago?"), r: tr("Borra el filtro o la regla en tu correo. Si crees que alguien tiene tu dirección de Kiri, toca «Cambiar dirección» y la anterior deja de recibir.") },
-  { p: tr("No me llega nada"), r: tr("Revisa que tu banco te esté mandando alertas al correo, que pegaste la dirección completa, que aprobaste el permiso (en Gmail) y que el filtro tenga el remitente de tu banco. Abre una alerta y mira quién la envía.") },
+  { p: tr("No me llega nada"), r: tr("Casi siempre es una de estas: la regla dice «Redirigir a» y debe decir «Reenviar a»; el correo del banco está incompleto (va entero, con lo que va antes de la @); la dirección de Kiri quedó cortada al pegarla; o en Gmail falta aprobar el permiso.") },
   { p: tr("¿Y si mi banco no está en la lista?"), r: tr("Escríbele a Kiri Coach o a soporte con el correo desde el que te llegan las alertas y lo agregamos.") },
 ]
 

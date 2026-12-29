@@ -20,6 +20,8 @@ export type TonoAviso =
 type ToasterToast = ToastProps & {
   id: string
   tono?: TonoAviso
+  /** Al tocar el aviso (además de cerrarlo) */
+  alTocar?: () => void
   title?: React.ReactNode
   description?: React.ReactNode
   action?: ToastActionElement

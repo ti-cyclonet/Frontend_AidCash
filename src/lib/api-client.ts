@@ -1822,6 +1822,10 @@ export interface EstadoMovimientosBanco {
   bancosDetalle?: { id: string; nombre: string; dominios: string[] }[]
   /** Correo con el que entra a Kiri */
   correoCuenta?: string | null
+  /** Correos que reenviaron alertas y no se sabe si son suyos */
+  porAprobar?: { correo: string; movimientos: number }[]
+  /** Lo último que llegó y no se pudo usar */
+  ultimoCorreo?: { resultado: 'remitente_no_valido' | 'firma_no_valida' | 'no_es_movimiento'; de: string; firmado: boolean; cuando: string } | null
 }
 
 export interface MovimientoBanco {
@@ -1874,6 +1878,10 @@ export const movimientosBancoApi = {
   },
   async lista() {
     return api<{ movimientos: MovimientoBanco[]; traspasos?: TraspasoBanco[] }>('/movimientos-banco')
+  },
+  /** Responde "¿este correo es tuyo?" */
+  async remitente(correo: string, esMio: boolean) {
+    return api<{ ok: true }>('/movimientos-banco/remitente', { method: 'POST', body: { correo, esMio } })
   },
   /** Fue entre sus propias cuentas: no es gasto ni ingreso */
   async traspaso(ids: string[]) {
