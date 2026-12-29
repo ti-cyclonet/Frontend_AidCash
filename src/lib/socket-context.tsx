@@ -213,6 +213,11 @@ export function SocketProvider({ children }: { children: ReactNode }) {
           window.dispatchEvent(new Event("kiri:plan-cambio"))
         }
 
+        // Llegó un movimiento del banco: lo escuchan la pantalla y el aviso de arriba
+        if (typeof data?.route === "string" && data.route.startsWith("/movimientos")) {
+          window.dispatchEvent(new CustomEvent("kiri:movimiento-nuevo", { detail: data }))
+        }
+
         // Disparar sonido + notificación nativa del navegador
         import("@/lib/notifications").then(({ handleSocketNotification }) => {
           handleSocketNotification(event, data)
@@ -230,6 +235,16 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       setConnected(false)
     }
   }, [authUser])
+
+  // Ya lo registró o descartó: su aviso no sigue como nuevo (el servidor también lo marca)
+  useEffect(() => {
+    const h = (e: Event) => {
+      const ids = (e as CustomEvent<string[]>).detail.map(id => `movimiento-${id}`)
+      setNotifications(prev => prev.map(n => !n.read && ids.includes(String(n.data?.tipo)) ? { ...n, read: true } : n))
+    }
+    window.addEventListener("kiri:movimiento-resuelto", h)
+    return () => window.removeEventListener("kiri:movimiento-resuelto", h)
+  }, [])
 
   const markAllRead = useCallback(() => {
     setNotifications(prev => prev.map(n => ({ ...n, read: true })))

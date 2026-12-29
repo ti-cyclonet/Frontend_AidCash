@@ -67,7 +67,7 @@ export function NotificationInitializer() {
           <p className="text-[11px] text-muted-foreground leading-snug">
             {estado === "instalar-ios"
               ? tr("En iPhone llegan solo con Kiri instalada: en Safari toca Compartir → \"Agregar a inicio\" y abre Kiri desde ahí.")
-              : tr("Te avisamos de pagos por vencer, tu día de pago, misiones y lo que pase en Social, aunque la app esté cerrada.")}
+              : tr("Te avisamos de cada compra que llegue de tu banco, los pagos por vencer y lo que pase en Social, aunque la app esté cerrada.")}
           </p>
         </div>
         <button onClick={posponer} className="text-muted-foreground hover:text-foreground" aria-label={tr("Cerrar")}>

@@ -44,6 +44,7 @@ const TONO: Record<Exclude<Filtro, "todas">, string> = {
 }
 
 function accion(n: KiriNotification): string {
+  if (String(n.data.tipo ?? "").startsWith("movimiento-")) return n.read ? tr("Ver") : tr("Registrar")
   switch (n.event) {
     case SOCKET_EVENTS.ALERT_PAYMENT_PROXIMITY: return tr("Pagar")
     case SOCKET_EVENTS.ALERT_INCOME_REMINDER: return tr("Registrar")

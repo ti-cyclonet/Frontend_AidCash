@@ -15,6 +15,7 @@ import { AccesoPlan } from "@/components/plan/AccesoPlan"
 import { LogroCompartible } from "@/components/referidos/CompartirLogro"
 import { CofreRegaloBienvenida } from "@/components/jardin/CofreRegaloBienvenida"
 import { RachaDiaria } from "@/components/providers/RachaDiaria"
+import { EscuchaMovimientos } from "@/components/movimientos/EscuchaMovimientos"
 import { AvisoMonedas } from "@/components/providers/AvisoMonedas"
 
 export default function DashboardLayout({
@@ -58,6 +59,7 @@ export default function DashboardLayout({
       <CofreRegaloBienvenida />
       <RachaDiaria />
       <AvisoMonedas />
+      <EscuchaMovimientos />
     </div>
   )
 }

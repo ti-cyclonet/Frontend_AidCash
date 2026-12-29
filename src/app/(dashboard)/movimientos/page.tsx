@@ -11,8 +11,8 @@
  * sola vez; se abre y se recoge con el mismo botón (ya funcionando, arranca
  * recogida). En computador todo va más grande y a lo ancho.
  */
-import { useCallback, useEffect, useRef, useState } from "react"
-import { useRouter } from "next/navigation"
+import { Suspense, useCallback, useEffect, useRef, useState } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import {
   BellRing, Check, ChevronDown, Landmark, Loader2, Lock, Mail,
@@ -28,8 +28,9 @@ import { vibrar } from "@/lib/nativo"
 import { localeFecha, tr } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { GuiaReenvio } from "@/components/movimientos/GuiaReenvio"
-import { TarjetaTraspaso } from "@/components/movimientos/TarjetaTraspaso"
-import { TarjetaMovimiento, borradorInicial, loQueFalta, nombreDeCredito, type Borrador } from "@/components/movimientos/TarjetaMovimiento"
+import { LoUltimoQueLlego, PreguntaCorreo } from "@/components/movimientos/CorreoDelBanco"
+import { ColaMovimientos } from "@/components/movimientos/ColaMovimientos"
+import { borradorInicial, loQueFalta, nombreDeCredito, type Borrador } from "@/components/movimientos/TarjetaMovimiento"
 
 /** Ejemplos que pasan por el encabezado y por el filtro de muestra */
 const EJEMPLOS = [
@@ -42,6 +43,10 @@ const EJEMPLOS = [
 const ANCHO = "max-w-lg mx-auto px-4 py-6 lg:max-w-none lg:px-0 lg:py-0 lg:[zoom:1.15]"
 
 export default function MovimientosPage() {
+  return <Suspense><Movimientos /></Suspense>
+}
+
+function Movimientos() {
   const router = useRouter()
   const { toast } = useToast()
   const { hasFeature, loading: cargandoPlan } = usePlan()
@@ -70,6 +75,19 @@ export default function MovimientosPage() {
 
   useEffect(() => { if (!cargandoPlan && esPro) cargar() }, [cargandoPlan, esPro, cargar])
 
+  // Al tocar la notificación llega /movimientos?id=…: ese va de primero. Si la
+  // pantalla ya estaba abierta, el movimiento nuevo aparece sin recargar.
+  const [abrirId, setAbrirId] = useState<string | null>(null)
+  const idUrl = useSearchParams().get("id")
+  useEffect(() => { if (idUrl) setAbrirId(idUrl) }, [idUrl])
+  useEffect(() => {
+    if (!esPro) return
+    const alVolver = () => { if (!document.hidden) cargar() }
+    window.addEventListener("kiri:movimiento-nuevo", cargar)
+    document.addEventListener("visibilitychange", alVolver)
+    return () => { window.removeEventListener("kiri:movimiento-nuevo", cargar); document.removeEventListener("visibilitychange", alVolver) }
+  }, [esPro, cargar])
+
   // Mientras lo configura, revisa cada 6 s si ya llegó el código de Gmail o la primera alerta
   const configurando = !!estado && estado.disponible !== false && (!estado.activo || !!estado.reenvioGmailUrl)
   useEffect(() => {
@@ -95,7 +113,20 @@ export default function MovimientosPage() {
     setEstado(e => e ? { ...e, reenvioGmailUrl: null } : e)
   }
 
-  const quitar = (id: string) => setMovs(l => (l ?? []).filter(m => m.id !== id))
+  /** "¿Este correo es tuyo?": al decir que sí aparecen los movimientos que esperaban */
+  const responderCorreo = async (correo: string, esMio: boolean) => {
+    const { error } = await movimientosBancoApi.remitente(correo, esMio)
+    if (error) { toast({ title: tr("No se pudo guardar"), description: error, variant: "destructive" }); return }
+    if (esMio) toast({ title: tr("Listo, ya lo reconocemos"), description: tr("Lo que reenvíes desde {0} entra directo.", [correo]), tono: "exito" })
+    await cargar()
+  }
+  // El aviso de lo último que llegó se cierra por correo, no para siempre
+  const [ultimoCerrado, setUltimoCerrado] = useState<string | null>(null)
+  useEffect(() => { try { setUltimoCerrado(localStorage.getItem("kiri:ultimo-correo-cerrado")) } catch { /* privado */ } }, [])
+  const cerrarUltimo = (cuando: string) => { setUltimoCerrado(cuando); try { localStorage.setItem("kiri:ultimo-correo-cerrado", cuando) } catch { /* privado */ } }
+
+  const resuelto = (ids: string[]) => window.dispatchEvent(new CustomEvent("kiri:movimiento-resuelto", { detail: ids }))
+  const quitar = (id: string) => { resuelto([id]); setMovs(l => (l ?? []).filter(m => m.id !== id)) }
 
   // Los que van juntos en un traspaso no se muestran también por separado
   const enTraspaso = new Set(traspasos.flatMap(t => [t.salida.id, t.entrada.id]))
@@ -132,6 +163,7 @@ export default function MovimientosPage() {
     const ids = [t.salida.id, t.entrada.id]
     const { error } = await movimientosBancoApi.traspaso(ids)
     if (error) { toast({ title: tr("No se pudo guardar"), description: error, variant: "destructive" }); await cargar(); return false }
+    resuelto(ids)
     setTraspasos(l => l.filter(x => x !== t))
     setMovs(l => (l ?? []).filter(m => !ids.includes(m.id)))
     return true
@@ -241,11 +273,13 @@ export default function MovimientosPage() {
   const funcionando = !!estado?.activo
   const total = sueltos.length + traspasos.length
   const guiaAbierta = verGuia ?? !funcionando
+  // Ya funcionando, un correo de publicidad del banco no es noticia
+  const ultimo = estado?.ultimoCorreo && estado.ultimoCorreo.cuando !== ultimoCerrado && !(funcionando && estado.ultimoCorreo.resultado === "no_es_movimiento") ? estado.ultimoCorreo : null
 
   return (
     <div className={cn(ANCHO, "space-y-4 pb-28 lg:pb-8")}>
       <Hero estado={cargando ? "cargando" : estado.disponible === false ? "pronto" : funcionando ? "activo" : "esperando"}
-        desde={estado?.desde ?? null} formatAmount={formatAmount} />
+        desde={estado?.desde ?? null} formatAmount={formatAmount} corto={funcionando && total > 0} />
 
       {cargando ? (
         <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
@@ -276,31 +310,16 @@ export default function MovimientosPage() {
             )}
           </AnimatePresence>
 
-          {/* Por confirmar */}
-          {total > 0 && (
-            <section className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm lg:text-base font-bold">{tr("Por confirmar ({0})", [total])}</h2>
-                {total > 1 && (
-                  <button type="button" onClick={registrarTodos} disabled={registrandoTodos}
-                    className="text-[12px] font-semibold text-kiri-emerald px-2 py-1 rounded-lg hover:bg-kiri-emerald/10 disabled:opacity-50 flex items-center gap-1">
-                    {registrandoTodos ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}{tr("Registrar todos")}
-                  </button>
-                )}
-              </div>
-              <ul className="space-y-2.5">
-                <AnimatePresence initial={false}>
-                  {traspasos.map(t => (
-                    <TarjetaTraspaso key={t.salida.id + t.entrada.id} t={t} formatAmount={formatAmount} onConfirmar={confirmarTraspaso} onSeparar={separarTraspaso} />
-                  ))}
-                  {sueltos.map(m => (
-                    <TarjetaMovimiento key={m.id} m={m} b={borrador(m)} onCambio={c => cambiar(m.id, c)}
-                      categorias={categorias} deudas={debts} formatAmount={formatAmount} onRegistrar={registrar} onDescartar={descartar} onCrearCredito={crearCredito} onEntreMisCuentas={entreMisCuentas} />
-                  ))}
-                </AnimatePresence>
-              </ul>
-            </section>
-          )}
+          {/* Alertas que llegaron desde un correo que no es el de su cuenta */}
+          <AnimatePresence>
+            {(estado.porAprobar ?? []).map(p => <PreguntaCorreo key={p.correo} correo={p.correo} movimientos={p.movimientos} onResponder={v => responderCorreo(p.correo, v)} />)}
+            {ultimo && <LoUltimoQueLlego key={ultimo.cuando} u={ultimo} onEsMio={() => responderCorreo(ultimo.de, true)} onCerrar={() => cerrarUltimo(ultimo.cuando)} />}
+          </AnimatePresence>
+
+          {/* Por confirmar, de a uno */}
+          <ColaMovimientos movs={sueltos} traspasos={traspasos} borrador={borrador} onCambio={cambiar} categorias={categorias} deudas={debts} formatAmount={formatAmount} abrirId={abrirId}
+            onRegistrar={registrar} onDescartar={descartar} onCrearCredito={crearCredito} onEntreMisCuentas={entreMisCuentas}
+            onConfirmarTraspaso={confirmarTraspaso} onSepararTraspaso={separarTraspaso} onTodos={registrarTodos} registrandoTodos={registrandoTodos} />
 
           {movs.length === 0 && funcionando && (
             <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
@@ -353,7 +372,10 @@ export default function MovimientosPage() {
 
 // ─── Encabezado animado: banco → correo → Kiri ────────────────────────────────
 
-function Hero({ estado, desde, formatAmount }: { estado: "cargando" | "pro" | "pronto" | "activo" | "esperando"; desde?: string | null; formatAmount: (n: number) => string }) {
+function Hero({ estado, desde, formatAmount, corto }: { estado: "cargando" | "pro" | "pronto" | "activo" | "esperando"; desde?: string | null; formatAmount: (n: number) => string
+  /** Ya funciona y hay algo por confirmar: solo el título, sin la demostración */
+  corto?: boolean
+}) {
   const reducir = useReducedMotion()
   const [i, setI] = useState(0)
   useEffect(() => {
@@ -369,6 +391,16 @@ function Hero({ estado, desde, formatAmount }: { estado: "cargando" | "pro" | "p
     : estado === "pronto" ? { texto: tr("Muy pronto"), clase: "bg-white/10 text-white/80", punto: "bg-white/60" }
     : null
 
+  if (corto) return (
+    <div className="relative flex items-center gap-3 overflow-hidden rounded-3xl px-4 py-3.5 text-white" style={{ background: "linear-gradient(160deg,#065f46,#022c22)" }}>
+      <motion.span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/15" animate={reducir ? undefined : { rotate: [0, -8, 8, 0] }} transition={{ duration: 1, repeat: Infinity, repeatDelay: 4 }}><Mail className="h-5 w-5" /></motion.span>
+      <div className="min-w-0">
+        <h1 className="text-lg font-black leading-tight">{tr("Llegó de tu banco")}</h1>
+        <p className="text-[12.5px] text-white/75">{tr("Mira si está bien y regístralo.")}</p>
+      </div>
+    </div>
+  )
+
   return (
     <div className="relative overflow-hidden rounded-3xl px-5 pt-5 pb-4 text-white lg:grid lg:grid-cols-[1fr_1.1fr] lg:items-center lg:gap-8 lg:p-7" style={{ background: "linear-gradient(160deg,#065f46,#022c22)" }}>
       {[0, 1, 2, 3, 4].map(k => (
@@ -379,7 +411,7 @@ function Hero({ estado, desde, formatAmount }: { estado: "cargando" | "pro" | "p
 
       <div className="relative">
         <h1 className="text-2xl lg:text-3xl font-black leading-tight">{tr("Tus gastos se anotan solos")}</h1>
-        <p className="mt-1 text-[13px] text-white/75 flex items-center gap-1.5"><Timer className="h-3.5 w-3.5" />{tr("Una sola vez · 2 minutos")}</p>
+        <p className="mt-1 text-[13px] text-white/75 flex items-center gap-1.5"><Timer className="h-3.5 w-3.5" />{tr("Una sola vez · 5 minutos")}</p>
         {pastilla && (
           <span className={cn("mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold", pastilla.clase)}>
             <motion.span className={cn("h-1.5 w-1.5 rounded-full", pastilla.punto)} animate={reducir ? undefined : { opacity: [1, 0.3, 1] }} transition={{ duration: 1.4, repeat: Infinity }} />

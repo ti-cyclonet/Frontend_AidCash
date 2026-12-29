@@ -19,7 +19,11 @@ export function AvisoMovimientos() {
 
   useEffect(() => {
     if (loading || !esPro) return
-    movimientosBancoApi.estado().then(({ data }) => { if (data) setEstado(data) })
+    const leer = () => { movimientosBancoApi.estado().then(({ data }) => { if (data) setEstado(data) }) }
+    leer()
+    // Llegó otro con Kiri abierta: el número sube solo
+    window.addEventListener("kiri:movimiento-nuevo", leer)
+    return () => window.removeEventListener("kiri:movimiento-nuevo", leer)
   }, [loading, esPro])
 
   if (!estado || (!estado.pendientes && !estado.reenvioGmailUrl)) return null
