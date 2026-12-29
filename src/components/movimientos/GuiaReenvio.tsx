@@ -16,7 +16,7 @@ import {
   ArrowRight, BellRing, Check, ChevronDown, Copy, ExternalLink, Forward, Globe, HelpCircle, Landmark, Laptop, Loader2, Mail,
   MousePointer2, ShieldCheck, Smartphone, Sparkles, TriangleAlert,
 } from "lucide-react"
-import { Segmentado } from "@/components/formularios/Campos"
+import { Segmentado, TiraFlechas } from "@/components/formularios/Campos"
 import { vibrar } from "@/lib/nativo"
 import { tr } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -190,12 +190,7 @@ export function GuiaReenvio({ direccion, bancos, correoCuenta, gmailPorAprobar, 
   const Icono = pasos[actual].icono
 
   return (
-    <section className="rounded-3xl border border-border bg-card p-4 space-y-4">
-      <div>
-        <p className="text-base font-black">{tr("Actívalo una sola vez")}</p>
-        <p className="text-[12px] text-muted-foreground">{tr("Unos 5 minutos. Después cada compra llega sola.")}</p>
-      </div>
-
+    <section className="space-y-4">
       {/* Tres preguntas de un toque */}
       <div className="space-y-2.5 rounded-2xl bg-muted/30 p-3">
         <Pregunta texto={tr("¿Qué correo usas?")}>
@@ -209,7 +204,7 @@ export function GuiaReenvio({ direccion, bancos, correoCuenta, gmailPorAprobar, 
           ]} />
         </Pregunta>
         <Pregunta texto={tr("¿Cuáles son tus bancos?")} ayuda={mios.length ? tr("{0} elegidos", [mios.length]) : tr("Si no eliges, van todos")}>
-          <div className="flex gap-1.5 overflow-x-auto -mx-1 px-1 pb-0.5 [scrollbar-width:none]">
+          <TiraFlechas>
             {bancos.map(b => {
               const on = mios.includes(b.id)
               return (
@@ -221,7 +216,7 @@ export function GuiaReenvio({ direccion, bancos, correoCuenta, gmailPorAprobar, 
                 </motion.button>
               )
             })}
-          </div>
+          </TiraFlechas>
         </Pregunta>
       </div>
 

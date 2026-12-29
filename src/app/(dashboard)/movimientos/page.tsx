@@ -8,9 +8,10 @@
  *
  * Arriba un encabezado animado que muestra la idea (banco → correo → Kiri),
  * luego lo que espera una acción y la guía en pasos cortos, que se hace una
- * sola vez; ya funcionando, la guía queda plegada.
+ * sola vez; se abre y se recoge con el mismo botón (ya funcionando, arranca
+ * recogida). En computador todo va más grande y a lo ancho.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import {
@@ -22,13 +23,13 @@ import { usePlan } from "@/lib/plan-context"
 import { useAppContext } from "@/lib/app-context"
 import { useFinanceData } from "@/hooks/use-finance-data"
 import { useToast } from "@/hooks/use-toast"
-import { budgetCategoriesApi, movimientosBancoApi, userApi, type BudgetCategory, type EstadoMovimientosBanco, type MovimientoBanco } from "@/lib/api-client"
-import { isCreditCard } from "@/lib/debt-utils"
+import { budgetCategoriesApi, debtsApi, impulseApi, movimientosBancoApi, userApi, type BudgetCategory, type EstadoMovimientosBanco, type MovimientoBanco, type TraspasoBanco } from "@/lib/api-client"
 import { vibrar } from "@/lib/nativo"
 import { localeFecha, tr } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { GuiaReenvio } from "@/components/movimientos/GuiaReenvio"
-import { TarjetaMovimiento, borradorInicial, type Borrador } from "@/components/movimientos/TarjetaMovimiento"
+import { TarjetaTraspaso } from "@/components/movimientos/TarjetaTraspaso"
+import { TarjetaMovimiento, borradorInicial, loQueFalta, nombreDeCredito, type Borrador } from "@/components/movimientos/TarjetaMovimiento"
 
 /** Ejemplos que pasan por el encabezado y por el filtro de muestra */
 const EJEMPLOS = [
@@ -37,18 +38,23 @@ const EJEMPLOS = [
   { comercio: "Rappi", monto: 32900, dominio: "nequi.com.co" },
 ]
 
+/** En el celular, una columna; en computador ocupa el ancho de la página y todo va un poco más grande */
+const ANCHO = "max-w-lg mx-auto px-4 py-6 lg:max-w-none lg:px-0 lg:py-0 lg:[zoom:1.15]"
+
 export default function MovimientosPage() {
   const router = useRouter()
   const { toast } = useToast()
   const { hasFeature, loading: cargandoPlan } = usePlan()
   const { formatAmount } = useAppContext()
-  const { debts, addImpulseExpense } = useFinanceData()
+  const { debts, addImpulseExpense, addDebt, refetch } = useFinanceData()
   const esPro = hasFeature("openBanking")
 
   const [estado, setEstado] = useState<EstadoMovimientosBanco | null>(null)
   const [movs, setMovs] = useState<MovimientoBanco[] | null>(null)
+  const [traspasos, setTraspasos] = useState<TraspasoBanco[]>([])
   const [categorias, setCategorias] = useState<BudgetCategory[]>([])
-  const [verGuia, setVerGuia] = useState(false)
+  // null = no la ha tocado: abierta mientras no llegue el primer correo
+  const [verGuia, setVerGuia] = useState<boolean | null>(null)
   const [registrandoTodos, setRegistrandoTodos] = useState(false)
   // Lo que el usuario ha corregido de cada movimiento antes de registrarlo
   const [cambios, setCambios] = useState<Record<string, Partial<Borrador>>>({})
@@ -58,6 +64,7 @@ export default function MovimientosPage() {
     const [e, l, c] = await Promise.all([movimientosBancoApi.estado(), movimientosBancoApi.lista(), budgetCategoriesApi.list("gasto")])
     if (e.data) setEstado(e.data)
     setMovs(l.data?.movimientos ?? [])
+    setTraspasos(l.data?.traspasos ?? [])
     setCategorias(c.data?.categories ?? [])
   }, [])
 
@@ -75,8 +82,6 @@ export default function MovimientosPage() {
     return () => window.clearInterval(t)
   }, [configurando])
 
-  const tarjetas = useMemo(() => debts.filter(d => d.estado !== "saldada" && isCreditCard(d)), [debts])
-
   const cambiarDireccion = async () => {
     if (!window.confirm(tr("¿Cambiar tu dirección? La anterior deja de recibir y tendrás que actualizar el reenvío en tu correo."))) return
     const { data } = await movimientosBancoApi.nuevaDireccion()
@@ -92,7 +97,56 @@ export default function MovimientosPage() {
 
   const quitar = (id: string) => setMovs(l => (l ?? []).filter(m => m.id !== id))
 
-  const borrador = (m: MovimientoBanco): Borrador => ({ ...borradorInicial(m, tarjetas), ...cambios[m.id] })
+  // Los que van juntos en un traspaso no se muestran también por separado
+  const enTraspaso = new Set(traspasos.flatMap(t => [t.salida.id, t.entrada.id]))
+  const sueltos = (movs ?? []).filter(m => !enTraspaso.has(m.id))
+
+  const borrador = (m: MovimientoBanco): Borrador => ({ ...borradorInicial(m), ...cambios[m.id] })
+  const cambiar = (id: string, c: Partial<Borrador>) => setCambios(x => ({ ...x, [id]: { ...x[id], ...c } }))
+
+  /** Agrega la tarjeta de la alerta (en $0, la compra se le suma al registrar) y la deja elegida */
+  const crearCredito = async (m: MovimientoBanco) => {
+    const nombre = nombreDeCredito(m)
+    const esTarjeta = nombre !== "Addi" && nombre !== "Sistecrédito"
+    const nueva = await addDebt({
+      nombre, acreedor: m.banco, tipoDeuda: esTarjeta ? "TARJETA_CREDITO" : "CREDITO_COMPRAS",
+      montoTotal: 0, saldoRestante: 0, cuotaPeriodo: 0, nuevaProximoPeriodo: true,
+    })
+    if (typeof nueva?.id !== "string") return
+    cambiar(m.id, { creditoId: nueva.id })
+    toast({ title: tr("{0} ya está en Kiri", [nombre]), description: tr("Ponle su cupo, lo que debías y el día de pago en Obligaciones."), tono: "exito" })
+    // Los demás de esa misma tarjeta quedan sugeridos ahí
+    const { data } = await movimientosBancoApi.lista()
+    if (data) { setMovs(data.movimientos); setTraspasos(data.traspasos ?? []) }
+  }
+
+  /** Pasó de una cuenta suya a otra: si una mitad ya estaba anotada, se deshace primero */
+  const confirmarTraspaso = async (t: TraspasoBanco): Promise<boolean> => {
+    if (t.yaRegistrado) {
+      const { lado, registroId } = t.yaRegistrado
+      const { error } = lado === "gasto" ? await impulseApi.delete(registroId) : await userApi.deleteIncome(registroId)
+      if (error) { toast({ title: tr("No se pudo deshacer lo que ya estaba anotado"), description: error, variant: "destructive" }); return false }
+      await refetch()
+      window.dispatchEvent(new Event("kiri:wallet-updated"))
+    }
+    const ids = [t.salida.id, t.entrada.id]
+    const { error } = await movimientosBancoApi.traspaso(ids)
+    if (error) { toast({ title: tr("No se pudo guardar"), description: error, variant: "destructive" }); await cargar(); return false }
+    setTraspasos(l => l.filter(x => x !== t))
+    setMovs(l => (l ?? []).filter(m => !ids.includes(m.id)))
+    return true
+  }
+  const separarTraspaso = async (t: TraspasoBanco) => {
+    const { error } = await movimientosBancoApi.separar([t.salida.id, t.entrada.id])
+    if (!error) setTraspasos(l => l.filter(x => x !== t))
+  }
+  /** Lo dijo a mano en un movimiento suelto (la otra cuenta no manda alertas) */
+  const entreMisCuentas = async (m: MovimientoBanco) => {
+    const { error } = await movimientosBancoApi.traspaso([m.id])
+    if (error) { toast({ title: tr("No se pudo guardar"), description: error, variant: "destructive" }); return }
+    quitar(m.id)
+    toast({ title: tr("Listo, fue entre tus cuentas"), description: tr("No cuenta como gasto ni como ingreso."), tono: "dinero" })
+  }
 
   /** La categoría elegida; si es una que Kiri propuso y no existe, la crea (una sola vez) */
   const categoriaDe = async (m: MovimientoBanco, b: Borrador): Promise<string | null> => {
@@ -107,21 +161,40 @@ export default function MovimientosPage() {
     return data.category.id
   }
 
-  /** Crea el gasto o el ingreso y lo marca como registrado. true si quedó. */
+  /**
+   * Lo registra donde toca (gasto, compra a crédito, avance, pago de un
+   * crédito o ingreso), con la fecha en que pasó, y lo marca. true si quedó.
+   */
   const registrar = async (m: MovimientoBanco): Promise<boolean> => {
     const b = borrador(m)
     const nombre = b.nombre.trim()
-    if (m.tipo === "gasto") {
+    const fecha = b.fecha
+    const fallo = (titulo: string, detalle?: string | null) => { toast({ title: titulo, description: detalle ?? undefined, variant: "destructive" }); return false }
+    if (m.tipo === "gasto" && b.modo === "compra") {
+      const tarjetaId = b.aCredito ? b.creditoId ?? undefined : undefined
       const gasto = await addImpulseExpense({
         nombre, monto: m.monto, categoria: "otro", esHormiga: b.esHormiga, budgetCategoryId: await categoriaDe(m, b),
-        tarjetaId: b.tarjetaId ?? undefined, cuotas: b.tarjetaId ? 1 : undefined,
+        tarjetaId, cuotas: tarjetaId ? b.cuotas : undefined, fecha,
       })
       if (!gasto) return false
       await movimientosBancoApi.registrado(m.id, { gastoId: gasto.id })
-    } else {
-      const { data, error } = await userApi.walletIncome(m.monto, b.tipoIngreso, nombre || tr("Ingreso"))
+    } else if (m.tipo === "gasto" && b.modo === "avance") {
+      const { data, error } = await userApi.walletAvanceTarjeta({ tarjetaId: b.creditoId!, monto: m.monto, cuotas: b.cuotas, comision: 0, fecha })
       const id = data?.record?.id
-      if (error || typeof id !== "string") { toast({ title: tr("No se pudo registrar el ingreso"), variant: "destructive" }); return false }
+      if (error || typeof id !== "string") return fallo(tr("No se pudo registrar el avance"), error)
+      await movimientosBancoApi.registrado(m.id, { ingresoId: id })
+      await refetch()
+      window.dispatchEvent(new Event("kiri:wallet-updated"))
+    } else if (m.tipo === "gasto") {
+      const { data, error } = await debtsApi.pay(b.creditoId!, m.monto, undefined, { fecha })
+      if (error || !data?.pagoId) return fallo(tr("No se pudo registrar el pago"), error)
+      await movimientosBancoApi.registrado(m.id, { pagoId: data.pagoId })
+      await refetch()
+      window.dispatchEvent(new Event("kiri:wallet-updated"))
+    } else {
+      const { data, error } = await userApi.walletIncome(m.monto, b.tipoIngreso, nombre || (b.tipoIngreso === "salario" ? tr("Sueldo") : tr("Ingreso")), { fecha })
+      const id = data?.record?.id
+      if (error || typeof id !== "string") return fallo(tr("No se pudo registrar el ingreso"), error)
       await movimientosBancoApi.registrado(m.id, { ingresoId: id })
       window.dispatchEvent(new Event("kiri:wallet-updated"))
     }
@@ -134,25 +207,27 @@ export default function MovimientosPage() {
     quitar(m.id)
   }
 
-  // Todos como están en pantalla; los gastos sin nombre se quedan para que diga qué fueron
+  // Todos como están en pantalla; se quedan los que no dicen qué fueron o a cuál crédito van
   const registrarTodos = async () => {
     if (!movs?.length) return
-    const listos = movs.filter(m => m.tipo === "ingreso" || borrador(m).nombre.trim())
-    const sinNombre = movs.length - listos.length
+    const listos = sueltos.filter(m => !loQueFalta(m, borrador(m)))
+    const faltan = sueltos.length - listos.length
     setRegistrandoTodos(true)
     let n = 0
+    // Los traspasos cuentan como uno; si hay que deshacer algo ya anotado, que lo confirme él
+    for (const t of traspasos.filter(t => !t.yaRegistrado)) if (await confirmarTraspaso(t)) n++
     for (const m of listos) if (await registrar(m)) n++
     setRegistrandoTodos(false)
     if (n) vibrar("logro")
-    if (n || sinNombre) toast({
-      title: n ? tr("Listo: {0} movimientos registrados", [n]) : tr("Falta decir qué fueron"),
-      description: sinNombre ? tr("Ponles nombre a los que faltan ({0}) y regístralos.", [sinNombre]) : undefined,
+    if (n || faltan) toast({
+      title: n ? tr("Listo: {0} movimientos registrados", [n]) : tr("Les falta un dato"),
+      description: faltan ? tr("A {0} les falta el nombre o elegir a cuál crédito van.", [faltan]) : undefined,
     })
   }
 
   if (!cargandoPlan && !esPro) {
     return (
-      <div className="max-w-lg mx-auto px-4 py-6 space-y-4">
+      <div className={cn(ANCHO, "space-y-4")}>
         <Hero estado="pro" formatAmount={formatAmount} />
         <div className="rounded-3xl border border-amber-300/50 bg-amber-50/60 dark:bg-amber-500/5 p-4 space-y-3">
           <p className="text-sm font-bold flex items-center gap-2 text-amber-700 dark:text-amber-300"><Lock className="h-4 w-4" />{tr("Es parte de KIRI PRO")}</p>
@@ -164,10 +239,11 @@ export default function MovimientosPage() {
 
   const cargando = !estado || movs === null
   const funcionando = !!estado?.activo
-  const mostrarGuia = !!estado && (!funcionando || verGuia)
+  const total = sueltos.length + traspasos.length
+  const guiaAbierta = verGuia ?? !funcionando
 
   return (
-    <div className="max-w-lg mx-auto px-4 py-6 space-y-4 pb-28">
+    <div className={cn(ANCHO, "space-y-4 pb-28 lg:pb-8")}>
       <Hero estado={cargando ? "cargando" : estado.disponible === false ? "pronto" : funcionando ? "activo" : "esperando"}
         desde={estado?.desde ?? null} formatAmount={formatAmount} />
 
@@ -201,11 +277,11 @@ export default function MovimientosPage() {
           </AnimatePresence>
 
           {/* Por confirmar */}
-          {movs.length > 0 && (
+          {total > 0 && (
             <section className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-bold">{tr("Por confirmar ({0})", [movs.length])}</h2>
-                {movs.length > 1 && (
+                <h2 className="text-sm lg:text-base font-bold">{tr("Por confirmar ({0})", [total])}</h2>
+                {total > 1 && (
                   <button type="button" onClick={registrarTodos} disabled={registrandoTodos}
                     className="text-[12px] font-semibold text-kiri-emerald px-2 py-1 rounded-lg hover:bg-kiri-emerald/10 disabled:opacity-50 flex items-center gap-1">
                     {registrandoTodos ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}{tr("Registrar todos")}
@@ -214,9 +290,12 @@ export default function MovimientosPage() {
               </div>
               <ul className="space-y-2.5">
                 <AnimatePresence initial={false}>
-                  {movs.map(m => (
-                    <TarjetaMovimiento key={m.id} m={m} b={borrador(m)} onCambio={c => setCambios(x => ({ ...x, [m.id]: { ...x[m.id], ...c } }))}
-                      categorias={categorias} tarjetas={tarjetas} formatAmount={formatAmount} onRegistrar={registrar} onDescartar={descartar} />
+                  {traspasos.map(t => (
+                    <TarjetaTraspaso key={t.salida.id + t.entrada.id} t={t} formatAmount={formatAmount} onConfirmar={confirmarTraspaso} onSeparar={separarTraspaso} />
+                  ))}
+                  {sueltos.map(m => (
+                    <TarjetaMovimiento key={m.id} m={m} b={borrador(m)} onCambio={c => cambiar(m.id, c)}
+                      categorias={categorias} deudas={debts} formatAmount={formatAmount} onRegistrar={registrar} onDescartar={descartar} onCrearCredito={crearCredito} onEntreMisCuentas={entreMisCuentas} />
                   ))}
                 </AnimatePresence>
               </ul>
@@ -231,21 +310,32 @@ export default function MovimientosPage() {
             </motion.div>
           )}
 
-          {/* Guía: una sola vez */}
-          <AnimatePresence initial={false}>
-            {mostrarGuia ? (
-              <motion.div key="guia" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-                <GuiaReenvio direccion={estado.direccion} bancos={estado.bancosDetalle ?? estado.bancos.map(n => ({ id: n, nombre: n, dominios: [] }))}
-                  correoCuenta={estado.correoCuenta ?? null} gmailPorAprobar={!!estado.reenvioGmailUrl} onAprobarGmail={aprobarGmail} activo={funcionando} />
-              </motion.div>
-            ) : (
-              <motion.button key="ver" type="button" onClick={() => setVerGuia(true)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                className="w-full flex items-center justify-between rounded-2xl border border-border bg-card px-4 py-3 text-left">
-                <span className="flex items-center gap-2 text-[13px] font-semibold"><Mail className="h-4 w-4 text-kiri-emerald" />{tr("Tu dirección y los pasos")}</span>
-                <ChevronDown className="h-4 w-4 text-muted-foreground" />
-              </motion.button>
-            )}
-          </AnimatePresence>
+          {/* Guía: una sola vez. El mismo botón la abre y la recoge */}
+          <section className="rounded-3xl border border-border bg-card">
+            <button type="button" aria-expanded={guiaAbierta} aria-controls="guia-reenvio" onClick={() => { vibrar("toque"); setVerGuia(!guiaAbierta) }}
+              className="w-full flex items-center gap-3 rounded-3xl px-4 py-3.5 text-left hover:bg-muted/30 transition-colors">
+              <span className="h-9 w-9 shrink-0 rounded-2xl bg-kiri-emerald/10 text-kiri-emerald flex items-center justify-center"><Mail className="h-4 w-4" /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-black leading-tight">{funcionando ? tr("Tu dirección y los pasos") : tr("Actívalo una sola vez")}</span>
+                <span className="block text-[12px] text-muted-foreground">{funcionando ? tr("Por si quieres revisarlo o cambiar algo.") : tr("Unos 5 minutos. Después cada compra llega sola.")}</span>
+              </span>
+              <span className="shrink-0 flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-[11px] font-bold text-muted-foreground">
+                {guiaAbierta ? tr("Recoger") : tr("Abrir")}
+                <motion.span animate={{ rotate: guiaAbierta ? 180 : 0 }}><ChevronDown className="h-3.5 w-3.5" /></motion.span>
+              </span>
+            </button>
+            <AnimatePresence initial={false}>
+              {guiaAbierta && (
+                <motion.div key="guia" id="guia-reenvio" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }} className="overflow-hidden">
+                  <div className="px-4 pb-4 pt-1">
+                    <GuiaReenvio direccion={estado.direccion} bancos={estado.bancosDetalle ?? estado.bancos.map(n => ({ id: n, nombre: n, dominios: [] }))}
+                      correoCuenta={estado.correoCuenta ?? null} gmailPorAprobar={!!estado.reenvioGmailUrl} onAprobarGmail={aprobarGmail} activo={funcionando} />
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </section>
 
           <BancosQueLee bancos={estado.bancos} />
 
@@ -280,7 +370,7 @@ function Hero({ estado, desde, formatAmount }: { estado: "cargando" | "pro" | "p
     : null
 
   return (
-    <div className="relative overflow-hidden rounded-3xl px-5 pt-5 pb-4 text-white" style={{ background: "linear-gradient(160deg,#065f46,#022c22)" }}>
+    <div className="relative overflow-hidden rounded-3xl px-5 pt-5 pb-4 text-white lg:grid lg:grid-cols-[1fr_1.1fr] lg:items-center lg:gap-8 lg:p-7" style={{ background: "linear-gradient(160deg,#065f46,#022c22)" }}>
       {[0, 1, 2, 3, 4].map(k => (
         <motion.span key={k} aria-hidden className="absolute bottom-0 h-1 w-1 rounded-full bg-emerald-200/70" style={{ left: `${12 + k * 19}%` }}
           animate={reducir ? undefined : { y: [0, -140], opacity: [0, 0.8, 0] }}
@@ -288,7 +378,7 @@ function Hero({ estado, desde, formatAmount }: { estado: "cargando" | "pro" | "p
       ))}
 
       <div className="relative">
-        <h1 className="text-2xl font-black leading-tight">{tr("Tus gastos se anotan solos")}</h1>
+        <h1 className="text-2xl lg:text-3xl font-black leading-tight">{tr("Tus gastos se anotan solos")}</h1>
         <p className="mt-1 text-[13px] text-white/75 flex items-center gap-1.5"><Timer className="h-3.5 w-3.5" />{tr("Una sola vez · 2 minutos")}</p>
         {pastilla && (
           <span className={cn("mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold", pastilla.clase)}>
@@ -298,8 +388,9 @@ function Hero({ estado, desde, formatAmount }: { estado: "cargando" | "pro" | "p
         )}
       </div>
 
+      <div className="relative">
       {/* El viaje de una alerta */}
-      <div className="relative mt-5 flex items-center justify-between">
+      <div className="relative mt-5 lg:mt-0 flex items-center justify-between">
         <Nodo icono={<Landmark className="h-5 w-5" />} texto={tr("Tu banco")} />
         <div className="relative flex-1 mx-2 h-10 -mt-4">
           <div className="absolute top-1/2 left-0 right-0 border-t-2 border-dashed border-white/25" />
@@ -331,6 +422,7 @@ function Hero({ estado, desde, formatAmount }: { estado: "cargando" | "pro" | "p
           </motion.div>
         </AnimatePresence>
       </div>
+      </div>
     </div>
   )
 }
@@ -353,16 +445,24 @@ function BancosQueLee({ bancos }: { bancos: string[] }) {
   return (
     <div className="space-y-1.5">
       <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground px-1">{tr("Kiri lee {0} bancos", [bancos.length])}</p>
-      <div className="relative overflow-hidden [mask-image:linear-gradient(90deg,transparent,black_10%,black_90%,transparent)]">
+      {/* En computador caben todos a la vista; en el celular van pasando */}
+      <div className="hidden lg:flex flex-wrap gap-1.5">
+        {bancos.map(b => <FichaBanco key={b} nombre={b} />)}
+      </div>
+      <div className="lg:hidden relative overflow-hidden [mask-image:linear-gradient(90deg,transparent,black_10%,black_90%,transparent)]">
         <motion.div className={cn("flex gap-1.5 w-max", reducir && "flex-wrap w-auto")}
           animate={reducir ? undefined : { x: ["0%", "-50%"] }} transition={{ duration: bancos.length * 2.2, repeat: Infinity, ease: "linear" }}>
-          {(reducir ? bancos : fila).map((b, k) => (
-            <span key={k} className="shrink-0 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium flex items-center gap-1">
-              <Landmark className="h-3 w-3 text-kiri-emerald" />{b}
-            </span>
-          ))}
+          {(reducir ? bancos : fila).map((b, k) => <FichaBanco key={k} nombre={b} />)}
         </motion.div>
       </div>
     </div>
+  )
+}
+
+function FichaBanco({ nombre }: { nombre: string }) {
+  return (
+    <span className="shrink-0 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium flex items-center gap-1">
+      <Landmark className="h-3 w-3 text-kiri-emerald" />{nombre}
+    </span>
   )
 }
