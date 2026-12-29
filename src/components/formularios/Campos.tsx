@@ -8,13 +8,14 @@
  * - SelectorDia: tira de días del mes para tocar (en vez de escribir "15").
  * - DiasPago: uno (mensual) o dos (quincenal) selectores de día.
  * - ChipsMonto: montos rápidos.
+ * - TiraFlechas: fila que se desliza; en computador sale con flechas a los lados.
  * - Atajos: chips con ícono que llenan el formulario de un toque.
  * - MasOpciones: lo opcional se guarda plegado.
  * - MontoGrande: el monto como protagonista, centrado y grande.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { ChevronDown, type LucideIcon } from "lucide-react"
+import { ChevronDown, ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { tr } from "@/lib/i18n"
 import { MoneyInput } from "@/components/ui/money-input"
@@ -142,6 +143,52 @@ export function ChipsMonto({ montos, valor, onPick, className, etiqueta = montoC
           </motion.button>
         )
       })}
+    </div>
+  )
+}
+
+// ─── Fila que se desliza, con flechas ─────────────────────────────────────────
+/**
+ * En el celular se desliza con el dedo. Con mouse no hay cómo, así que salen
+ * dos flechas (solo si de verdad hay más de lo que cabe) que se apagan al
+ * llegar a cada punta.
+ */
+export function TiraFlechas({ children, className }: { children: ReactNode; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [hay, setHay] = useState({ antes: false, despues: false })
+  const medir = useCallback(() => {
+    const el = ref.current
+    if (!el) return
+    const antes = el.scrollLeft > 4, despues = el.scrollLeft + el.clientWidth < el.scrollWidth - 4
+    setHay(h => h.antes === antes && h.despues === despues ? h : { antes, despues })
+  }, [])
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    medir()
+    const ro = new ResizeObserver(medir)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [medir])
+  // Cambió lo que hay adentro (se eligió otro, llegó la lista…)
+  useEffect(medir, [children, medir])
+  const mover = (hacia: 1 | -1) => ref.current?.scrollBy({ left: hacia * ref.current.clientWidth * 0.75, behavior: "smooth" })
+  const conFlechas = hay.antes || hay.despues
+  const flecha = (hacia: 1 | -1, activa: boolean) => {
+    const Icono = hacia < 0 ? ChevronLeft : ChevronRight
+    return (
+      <motion.button type="button" onClick={() => mover(hacia)} disabled={!activa} aria-label={hacia < 0 ? tr("Ver los anteriores") : tr("Ver más")}
+        whileTap={{ scale: 0.85, x: hacia * 3 }}
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-kiri-emerald/30 bg-kiri-emerald/10 text-kiri-emerald transition-[background-color,opacity] hover:bg-kiri-emerald/20 disabled:pointer-events-none disabled:opacity-30 [@media(pointer:coarse)]:hidden">
+        <Icono className="h-4 w-4" strokeWidth={2.5} />
+      </motion.button>
+    )
+  }
+  return (
+    <div className="flex min-w-0 items-center gap-1.5">
+      {conFlechas && flecha(-1, hay.antes)}
+      <div ref={ref} onScroll={medir} className={cn("no-scrollbar flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-0.5", className)}>{children}</div>
+      {conFlechas && flecha(1, hay.despues)}
     </div>
   )
 }

@@ -375,13 +375,14 @@ export const userApi = {
    * últimas que calculó la app); definen cuánto de este ingreso se sugiere
    * ahorrar. `sinAhorro` para plata que vuelve (ej. un préstamo cancelado).
    */
-  async walletIncome(monto: number, tipo: 'salario' | 'extra', descripcion?: string, opciones: { obligaciones?: number; sinAhorro?: boolean } = {}) {
+  async walletIncome(monto: number, tipo: 'salario' | 'extra', descripcion?: string, opciones: { obligaciones?: number; sinAhorro?: boolean; fecha?: string } = {}) {
     const obligaciones = opciones.sinAhorro ? 1e12 : (opciones.obligaciones ?? obligacionesPendientesActuales() ?? 0)
     const res = await api<{ record: Record<string, unknown>; wallet: WalletState }>('/users/wallet/income', {
       method: 'POST',
       body: {
         monto, tipo, ...(descripcion?.trim() ? { descripcion: descripcion.trim().slice(0, 120) } : {}),
         obligacionesPendientes: Math.max(0, Math.min(Math.round(obligaciones), 1e12)),
+        ...(opciones.fecha ? { fecha: opciones.fecha } : {}),
       },
     })
     // El árbol celebra con sol y monedas (ver lib/garden-events.ts)
@@ -394,7 +395,7 @@ export const userApi = {
    * queda monto + comisión, dividido en `cuotas` desde el próximo extracto.
    * En Balance sale como "Avance TC" y no cuenta como ingreso real.
    */
-  async walletAvanceTarjeta(body: { tarjetaId: string; monto: number; cuotas: number; comision: number; descripcion?: string }) {
+  async walletAvanceTarjeta(body: { tarjetaId: string; monto: number; cuotas: number; comision: number; descripcion?: string; fecha?: string }) {
     return api<{ record: Record<string, unknown>; wallet: WalletState; avisoCupo: AvisoCupo | null }>('/users/wallet/avance-tarjeta', {
       method: 'POST',
       body: { ...body, descripcion: body.descripcion?.trim() ? body.descripcion.trim().slice(0, 120) : undefined },
@@ -499,8 +500,8 @@ export const debtsApi = {
    * opciones.saldoReal: saldo que quedó según el banco (el interés real sale de ahí).
    * opciones.cuotaCompleta: con este valor quedó pagada la cuota del periodo.
    */
-  async pay(id: string, monto?: number, periodo?: string, opciones: { saldoReal?: number; cuotaCompleta?: boolean } = {}) {
-    const res = await api<{ debt: Record<string, unknown>; pagado: number; saldoNuevo: number; liquidada: boolean; enCeros?: boolean; periodo: string; esPeriodoActual: boolean; amortizacion: { montoPagado: number; pagoInteres: number; abonoCapital: number }; tasaObservadaMensual: number | null; cuotaAjustada: boolean }>(`/debts/${id}/pay`, {
+  async pay(id: string, monto?: number, periodo?: string, opciones: { saldoReal?: number; cuotaCompleta?: boolean; fecha?: string } = {}) {
+    const res = await api<{ debt: Record<string, unknown>; pagoId?: string; pagado: number; saldoNuevo: number; liquidada: boolean; enCeros?: boolean; periodo: string; esPeriodoActual: boolean; amortizacion: { montoPagado: number; pagoInteres: number; abonoCapital: number }; tasaObservadaMensual: number | null; cuotaAjustada: boolean }>(`/debts/${id}/pay`, {
       method: 'POST',
       body: { ...(monto ? { monto } : {}), ...(periodo ? { periodo } : {}), ...opciones },
     })
@@ -654,10 +655,11 @@ export const impulseApi = {
    * `esHormiga` omitido = el backend lo clasifica solo. `budgetCategoryId`
    * omitido = Kiri sugiere la categoría (historial o palabras clave); null =
    * sin categoría. `descontarBilletera` = el backend descuenta el bolsillo
-   * libre en la misma transacción (si no, lo hace quien llama).
+   * libre en la misma transacción (si no, lo hace quien llama). `fecha` = cuándo
+   * se hizo, si se registra después (sale así en el historial).
    */
-  async create(data: { nombre: string; monto: number; categoria: string; tarjetaId?: string; cuotas?: number; esHormiga?: boolean; budgetCategoryId?: string | null; sharedCategoryId?: string | null; descontarBilletera?: boolean }) {
-    const res = await api<{ expense: Record<string, unknown>; categoriaAutomatica?: 'historial' | 'palabra_clave' | null; alertaCategoria?: AlertaCategoria | null; hogar?: HogarAlerta | null; avisoCupo?: AvisoCupo | null; billeteraDescontada?: boolean }>('/impulse-expenses', {
+  async create(data: { nombre: string; monto: number; categoria: string; tarjetaId?: string; cuotas?: number; esHormiga?: boolean; budgetCategoryId?: string | null; sharedCategoryId?: string | null; descontarBilletera?: boolean; fecha?: string }) {
+    const res = await api<{ expense: Record<string, unknown>; categoriaAutomatica?: 'historial' | 'palabra_clave' | null; alertaCategoria?: AlertaCategoria | null; hogar?: HogarAlerta | null; avisoCupo?: AvisoCupo | null; billeteraDescontada?: boolean; esPeriodoActual?: boolean }>('/impulse-expenses', {
       method: 'POST',
       body: data,
     })
@@ -1841,6 +1843,23 @@ export interface MovimientoBanco {
   /** El texto de la alerta del banco */
   texto: string
   createdAt: string
+  /** Qué se hizo (solo gastos): una compra, un avance de tarjeta o el pago de una tarjeta o crédito */
+  operacion?: 'compra' | 'avance' | 'pago_credito' | null
+  /** A cuántas cuotas, si la alerta lo dice */
+  cuotas?: number | null
+  /** La tarjeta o crédito del usuario al que va, si Kiri lo reconoció */
+  creditoSugeridoId?: string | null
+  /** Parece su sueldo: se acerca o pasa del sueldo base, o el banco lo llama nómina */
+  nomina?: 'monto' | 'texto' | null
+}
+
+/** Una salida y una entrada que parecen una transferencia entre las cuentas del usuario */
+export interface TraspasoBanco {
+  monto: number
+  salida: { id: string; banco: string; ultimos4: string | null; fecha: string }
+  entrada: { id: string; banco: string; ultimos4: string | null; fecha: string }
+  /** Una mitad ya se había registrado: hay que deshacerla al confirmar */
+  yaRegistrado: { lado: 'gasto' | 'ingreso'; registroId: string } | null
 }
 
 export const movimientosBancoApi = {
@@ -1854,9 +1873,17 @@ export const movimientosBancoApi = {
     return api<{ ok: true }>('/movimientos-banco/gmail-listo', { method: 'POST' })
   },
   async lista() {
-    return api<{ movimientos: MovimientoBanco[] }>('/movimientos-banco')
+    return api<{ movimientos: MovimientoBanco[]; traspasos?: TraspasoBanco[] }>('/movimientos-banco')
   },
-  async registrado(id: string, ref: { gastoId: string } | { ingresoId: string }) {
+  /** Fue entre sus propias cuentas: no es gasto ni ingreso */
+  async traspaso(ids: string[]) {
+    return api<{ ok: true }>('/movimientos-banco/traspaso', { method: 'POST', body: { ids } })
+  },
+  /** No lo fue: cada uno se registra aparte */
+  async separar(ids: string[]) {
+    return api<{ ok: true }>('/movimientos-banco/separar', { method: 'POST', body: { ids } })
+  },
+  async registrado(id: string, ref: { gastoId: string } | { ingresoId: string } | { pagoId: string }) {
     return api<{ ok: true }>(`/movimientos-banco/${id}/registrado`, { method: 'POST', body: ref })
   },
   async descartar(id: string) {

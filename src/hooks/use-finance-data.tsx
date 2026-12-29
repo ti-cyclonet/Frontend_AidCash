@@ -634,7 +634,7 @@ function useFinanceDataInternal() {
    * Kiri sugiere la categoría (historial del usuario o palabras clave); null =
    * "sin categoría" explícito.
    */
-  const addImpulseExpense = async (data: { nombre: string; monto: number; categoria: ImpulseCategory; tarjetaId?: string; cuotas?: number; esHormiga?: boolean; budgetCategoryId?: string | null; sharedCategoryId?: string | null }) => {
+  const addImpulseExpense = async (data: { nombre: string; monto: number; categoria: ImpulseCategory; tarjetaId?: string; cuotas?: number; esHormiga?: boolean; budgetCategoryId?: string | null; sharedCategoryId?: string | null; fecha?: string }) => {
     if (!userId) return null
     const { data: result, error: errorGasto } = await impulseApi.create({
       nombre: data.nombre,
@@ -646,11 +646,13 @@ function useFinanceDataInternal() {
       budgetCategoryId: data.budgetCategoryId,
       sharedCategoryId: data.sharedCategoryId,
       descontarBilletera: true,
+      fecha: data.fecha,
     })
     if (errorGasto) avisarError(tr("No se pudo registrar el gasto"), errorGasto)
     if (result?.expense) {
       const mapped = mapImpulse(result.expense)
-      setImpulseExpenses(prev => [mapped, ...prev])
+      // Uno con fecha de un periodo anterior no va en la lista de este
+      if (result.esPeriodoActual !== false) setImpulseExpenses(prev => [mapped, ...prev])
       // Aviso para quien esté viendo el Árbol Kiri en ese momento (misma idea
       // que kiri:wallet-updated) — dispara la reacción de "tormenta" sin
       // acoplar este hook a la página del jardín.
