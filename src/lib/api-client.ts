@@ -1855,7 +1855,12 @@ export interface MovimientoBanco {
   creditoSugeridoId?: string | null
   /** Parece su sueldo: se acerca o pasa del sueldo base, o el banco lo llama nómina */
   nomina?: 'monto' | 'texto' | null
+  /** Lo mandó alguien que le debe plata al usuario. yaAnotadoId: ese pago ya estaba registrado */
+  prestamo?: { clave: string; persona: string; yaAnotadoId: string | null } | null
 }
+
+/** Alguien que le debe al usuario, sumando sus préstamos ("Me deben" y Social) */
+export interface Deudor { clave: string; persona: string; origen: 'social' | 'externo'; saldo: number }
 
 /** Una salida y una entrada que parecen una transferencia entre las cuentas del usuario */
 export interface TraspasoBanco {
@@ -1877,7 +1882,7 @@ export const movimientosBancoApi = {
     return api<{ ok: true }>('/movimientos-banco/gmail-listo', { method: 'POST' })
   },
   async lista() {
-    return api<{ movimientos: MovimientoBanco[]; traspasos?: TraspasoBanco[] }>('/movimientos-banco')
+    return api<{ movimientos: MovimientoBanco[]; traspasos?: TraspasoBanco[]; deudores?: Deudor[] }>('/movimientos-banco')
   },
   /** Responde "¿este correo es tuyo?" */
   async remitente(correo: string, esMio: boolean) {
@@ -1893,6 +1898,10 @@ export const movimientosBancoApi = {
   },
   async registrado(id: string, ref: { gastoId: string } | { ingresoId: string } | { pagoId: string }) {
     return api<{ ok: true }>(`/movimientos-banco/${id}/registrado`, { method: 'POST', body: ref })
+  },
+  /** Le pagaron un préstamo: baja lo que esa persona debe y la plata entra (lo que sobre, como plata extra) */
+  async abono(id: string, body: { clave: string; fecha: string } | { yaAnotadoId: string }) {
+    return api<{ ok: true; abonado: number; sobra: number; restante?: number; persona?: string }>(`/movimientos-banco/${id}/abono`, { method: 'POST', body })
   },
   async descartar(id: string) {
     return api<{ ok: true }>(`/movimientos-banco/${id}/descartar`, { method: 'POST' })

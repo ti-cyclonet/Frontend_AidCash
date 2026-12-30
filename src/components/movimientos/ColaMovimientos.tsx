@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { ArrowLeftRight, Check, ChevronRight, Leaf, Loader2, type LucideIcon } from "lucide-react"
-import type { BudgetCategory, MovimientoBanco, TraspasoBanco } from "@/lib/api-client"
+import type { BudgetCategory, Deudor, MovimientoBanco, TraspasoBanco } from "@/lib/api-client"
 import type { Debt } from "@/lib/types"
 import { tr } from "@/lib/i18n"
 import { vibrar } from "@/lib/nativo"
@@ -21,13 +21,14 @@ const FILAS = 5
 
 interface Item { id: string; ids: string[]; monto: number; signo: string; banco: string; fecha: string; icono: LucideIcon; color: string; titulo: string; falta: boolean; tarjeta: ReactNode }
 
-export function ColaMovimientos({ movs, traspasos, borrador, onCambio, categorias, deudas, formatAmount, abrirId, onRegistrar, onDescartar, onCrearCredito, onEntreMisCuentas, onConfirmarTraspaso, onSepararTraspaso, onTodos, registrandoTodos }: {
+export function ColaMovimientos({ movs, traspasos, borrador, onCambio, categorias, deudas, deudores, formatAmount, abrirId, onRegistrar, onDescartar, onCrearCredito, onEntreMisCuentas, onConfirmarTraspaso, onSepararTraspaso, onTodos, registrandoTodos }: {
   movs: MovimientoBanco[]
   traspasos: TraspasoBanco[]
   borrador: (m: MovimientoBanco) => Borrador
   onCambio: (id: string, c: Partial<Borrador>) => void
   categorias: BudgetCategory[]
   deudas: Debt[]
+  deudores: Deudor[]
   formatAmount: (n: number) => string
   /** El de la notificación que tocó: va de primero */
   abrirId: string | null
@@ -62,10 +63,10 @@ export function ColaMovimientos({ movs, traspasos, borrador, onCambio, categoria
         onConfirmar={async x => { const ok = await onConfirmarTraspaso(x); if (ok) anotado(tr("No cuenta como gasto ni como ingreso.")); return ok }} />,
     })),
     ...movs.map((m): Item => {
-      const b = borrador(m), cara = caraDe(m, b, categorias)
+      const b = borrador(m), cara = caraDe(m, b, categorias, deudores)
       return {
         id: m.id, ids: [m.id], monto: m.monto, signo: m.tipo === "ingreso" ? "+" : "", banco: m.banco, fecha: b.fecha, ...cara, falta: !!loQueFalta(m, b),
-        tarjeta: <TarjetaMovimiento m={m} b={b} onCambio={c => onCambio(m.id, c)} categorias={categorias} deudas={deudas} formatAmount={formatAmount}
+        tarjeta: <TarjetaMovimiento m={m} b={b} onCambio={c => onCambio(m.id, c)} categorias={categorias} deudas={deudas} deudores={deudores} formatAmount={formatAmount}
           onRegistrar={async x => { const ok = await onRegistrar(x); if (ok) anotado(`${formatAmount(m.monto)} · ${cara.titulo}`); return ok }}
           onDescartar={onDescartar} onCrearCredito={onCrearCredito} onEntreMisCuentas={onEntreMisCuentas} />,
       }

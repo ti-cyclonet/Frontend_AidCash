@@ -8,7 +8,8 @@
  *
  * Lo que se pagó a crédito (tarjeta, Addi, RappiCard…) no sale de la billetera:
  * va a la tarjeta o crédito que tenga en Kiri. También reconoce los avances y
- * el pago de la tarjeta, y sugiere como sueldo lo que se parece al sueldo base.
+ * el pago de la tarjeta, sugiere como sueldo lo que se parece al sueldo base y,
+ * si lo mandó alguien que le debía plata, se lo descuenta de ese préstamo.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { AnimatePresence, motion } from "framer-motion"
@@ -17,7 +18,7 @@ import {
   GraduationCap, HandCoins, HeartPulse, HelpCircle, Home, Landmark, Laptop, Lightbulb, Loader2, Minus, ParkingCircle, PawPrint, Pencil, Pill, Plane, Plus,
   Scissors, Shirt, ShoppingBag, ShoppingCart, Sparkles, Tv, User, UtensilsCrossed, Wallet, Wine, Wrench, X, type LucideIcon,
 } from "lucide-react"
-import type { BudgetCategory, MovimientoBanco } from "@/lib/api-client"
+import type { BudgetCategory, Deudor, MovimientoBanco } from "@/lib/api-client"
 import type { Debt } from "@/lib/types"
 import { isCreditCard } from "@/lib/debt-utils"
 import { Segmentado, type Atajo } from "@/components/formularios/Campos"
@@ -27,6 +28,7 @@ import { esGastoHormiga } from "@/lib/hormiga"
 import { vibrar } from "@/lib/nativo"
 import { localeFecha, tr } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
+import { BajaLoQueDebe, ElegirDeudor } from "./PagoDePrestamo"
 import { BOTON, BOTON_SUAVE, TARJETA, Viaje, type PuntoViaje } from "./Viaje"
 
 /** Una compra, un avance (entra plata y queda la deuda) o el pago de una tarjeta o crédito */
@@ -45,7 +47,10 @@ export interface Borrador {
   /** Tarjeta o crédito de la compra o el avance, o la deuda que se pagó */
   creditoId: string | null
   cuotas: number
-  tipoIngreso: "salario" | "extra"
+  /** "prestamo": le pagaron algo que había prestado */
+  tipoIngreso: "salario" | "extra" | "prestamo"
+  /** Quién le pagó (Deudor.clave) */
+  deudorClave: string | null
   /** Cuándo pasó de verdad (ISO): con esa fecha queda en el historial */
   fecha: string
 }
@@ -68,14 +73,18 @@ export function borradorInicial(m: MovimientoBanco): Borrador {
     aCredito: m.tipo === "gasto" && (m.medio === "tarjeta_credito" || !!m.creditoSugeridoId),
     creditoId: m.creditoSugeridoId ?? null,
     cuotas: m.cuotas ?? 1,
-    tipoIngreso: m.nomina ? "salario" : "extra",
+    tipoIngreso: m.prestamo ? "prestamo" : m.nomina ? "salario" : "extra",
+    deudorClave: m.prestamo?.clave ?? null,
     fecha: m.fecha,
   }
 }
 
+/** El pago que Kiri sugiere ya estaba registrado (y no se eligió a otra persona) */
+export const pagoYaAnotado = (m: MovimientoBanco, b: Borrador): string | null => b.tipoIngreso === "prestamo" && b.deudorClave === m.prestamo?.clave ? m.prestamo.yaAnotadoId : null
+
 /** Qué falta para poder registrarlo (null = está listo) */
-export function loQueFalta(m: MovimientoBanco, b: Borrador): "nombre" | "credito" | null {
-  if (m.tipo !== "gasto") return null
+export function loQueFalta(m: MovimientoBanco, b: Borrador): "nombre" | "credito" | "persona" | null {
+  if (m.tipo !== "gasto") return b.tipoIngreso === "prestamo" && !b.deudorClave ? "persona" : null
   if (b.modo === "compra" && !b.nombre.trim()) return "nombre"
   return (b.modo !== "compra" || b.aCredito) && !b.creditoId ? "credito" : null
 }
@@ -108,14 +117,16 @@ export function haceCuanto(fecha: Date): string {
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 
-type Panel = "nombre" | "categoria" | "pago" | "otra"
+type Panel = "persona" | "nombre" | "categoria" | "pago" | "otra"
 
-export function TarjetaMovimiento({ m, b, onCambio, categorias, deudas, formatAmount, onRegistrar, onDescartar, onCrearCredito, onEntreMisCuentas }: {
+export function TarjetaMovimiento({ m, b, onCambio, categorias, deudas, deudores, formatAmount, onRegistrar, onDescartar, onCrearCredito, onEntreMisCuentas }: {
   m: MovimientoBanco
   b: Borrador
   onCambio: (cambio: Partial<Borrador>) => void
   categorias: BudgetCategory[]
   deudas: Debt[]
+  /** A quiénes les prestó y cuánto le deben */
+  deudores: Deudor[]
   formatAmount: (n: number) => string
   onRegistrar: (m: MovimientoBanco) => Promise<boolean>
   onDescartar: (m: MovimientoBanco) => Promise<void>
@@ -128,9 +139,13 @@ export function TarjetaMovimiento({ m, b, onCambio, categorias, deudas, formatAm
   const esCompra = esGasto && b.modo === "compra"
   const conCredito = esGasto && (b.modo !== "compra" || b.aCredito)
   const falta = loQueFalta(m, b)
+  const esPrestamo = !esGasto && b.tipoIngreso === "prestamo"
+  const deudor = esPrestamo ? deudores.find(d => d.clave === b.deudorClave) ?? null : null
+  const yaAnotado = !!pagoYaAnotado(m, b)
+  const quien = deudor?.persona ?? (yaAnotado ? m.prestamo!.persona : "")
 
   // Una sola cosa abierta a la vez; si le falta un dato, arranca justo ahí
-  const [panel, setPanel] = useState<Panel | null>(falta === "nombre" ? "nombre" : falta === "credito" ? "pago" : null)
+  const [panel, setPanel] = useState<Panel | null>(falta === "credito" ? "pago" : falta)
   const abrir = (p: Panel) => { vibrar("toque"); setPanel(x => x === p ? null : p) }
   const [ocupado, setOcupado] = useState<"si" | "no" | null>(null)
   const [aviso, setAviso] = useState(0)
@@ -179,7 +194,7 @@ export function TarjetaMovimiento({ m, b, onCambio, categorias, deudas, formatAm
 
   const registrar = async () => {
     // Le falta algo: se abre esa pregunta y se sacude para que la vea
-    if (falta) { setPanel(falta === "nombre" ? "nombre" : "pago"); setAviso(n => n + 1); vibrar("fuerte"); return }
+    if (falta) { setPanel(falta === "credito" ? "pago" : falta); setAviso(n => n + 1); vibrar("fuerte"); return }
     setOcupado("si")
     vibrar("toque")
     if (!(await onRegistrar(m))) setOcupado(null)
@@ -194,12 +209,15 @@ export function TarjetaMovimiento({ m, b, onCambio, categorias, deudas, formatAm
   const lugar: PuntoViaje = b.nombre.trim()
     ? { icono: Icono, titulo: rubro ?? tr("Gasto"), detalle: categoria && categoria.nombre !== rubro ? categoria.nombre : m.banco, color: categoria?.color ?? "#e11d48" }
     : { icono: HelpCircle, titulo: tr("¿En qué fue?"), detalle: m.banco, color: "#e11d48", punteado: true }
-  const [de, a] = !esGasto ? [{ icono: Landmark, titulo: m.banco, detalle: m.ultimos4 ? `*${m.ultimos4}` : tr("Te llegó"), color: "#0ea5e9" }, billetera(tr("Entra"))]
+  const persona: PuntoViaje = quien
+    ? { icono: User, titulo: quien, detalle: m.banco, color: "#0ea5e9" }
+    : { icono: HelpCircle, titulo: tr("¿Quién te pagó?"), detalle: tr("Elígelo abajo"), color: "#0ea5e9", punteado: true }
+  const [de, a] = esPrestamo ? [persona, billetera(tr("Vuelve a ti"))] : !esGasto ? [{ icono: Landmark, titulo: m.banco, detalle: m.ultimos4 ? `*${m.ultimos4}` : tr("Te llegó"), color: "#0ea5e9" }, billetera(tr("Entra"))]
     : b.modo === "avance" ? [deuda(tr("Queda como deuda")), billetera(tr("Entra"))]
     : b.modo === "pago" ? [billetera(tr("Sale")), deuda(tr("Baja tu deuda"))]
     : [b.aCredito ? deuda(tr("Se suma a tu deuda")) : billetera(tr("Sale")), lugar]
 
-  const frase = !esGasto ? tr("Te llegó de")
+  const frase = esPrestamo ? tr("Te pagó lo que le prestaste") : !esGasto ? tr("Te llegó de")
     : b.modo === "avance" ? tr("Sacaste un avance en efectivo")
     : b.modo === "pago" ? tr("Pagaste tu tarjeta o crédito") : tr("Gastaste en")
 
@@ -213,7 +231,14 @@ export function TarjetaMovimiento({ m, b, onCambio, categorias, deudas, formatAm
       <div className="text-center">
         <p className={cn("text-3xl font-black tabular-nums leading-tight", !esGasto && "text-kiri-emerald dark:text-emerald-400")}>{!esGasto && "+"}{formatAmount(m.monto)}</p>
         <p className="mt-0.5 text-[14px] text-muted-foreground">{frase}</p>
-        {(esCompra || !esGasto) && (
+        {esPrestamo && (
+          <button type="button" onClick={() => abrir("persona")} aria-expanded={panel === "persona"}
+            className="mx-auto mt-0.5 flex max-w-full items-center justify-center gap-1.5 rounded-xl px-2 py-0.5 text-lg font-black leading-tight transition-colors hover:bg-muted/60">
+            <span className={cn("truncate", !quien && "text-rose-600 dark:text-rose-400")}>{quien || tr("¿Quién te pagó?")}</span>
+            <Pencil className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          </button>
+        )}
+        {(esCompra || (!esGasto && !esPrestamo)) && (
           <button type="button" onClick={() => abrir("nombre")} aria-expanded={panel === "nombre"}
             className="mx-auto mt-0.5 flex max-w-full items-center justify-center gap-1.5 rounded-xl px-2 py-0.5 text-lg font-black leading-tight transition-colors hover:bg-muted/60">
             <span className={cn("truncate", !b.nombre.trim() && "text-rose-600 dark:text-rose-400")}>{b.nombre.trim() || (esGasto ? tr("¿En qué fue?") : tr("¿De quién?"))}</span>
@@ -225,12 +250,19 @@ export function TarjetaMovimiento({ m, b, onCambio, categorias, deudas, formatAm
       {/* Un ingreso solo pregunta esto */}
       {!esGasto && (
         <div className="space-y-1.5">
-          <Segmentado valor={b.tipoIngreso} onChange={v => onCambio({ tipoIngreso: v })} opciones={[
+          {/* "Me pagaron" solo si le prestó a alguien */}
+          <Segmentado className="[&_button]:px-1 [&_span]:whitespace-nowrap" valor={b.tipoIngreso} onChange={v => {
+            onCambio({ tipoIngreso: v, ...(v === "prestamo" && !b.deudorClave && deudores.length === 1 ? { deudorClave: deudores[0].clave } : {}) })
+            setPanel(v === "prestamo" && !b.deudorClave && deudores.length > 1 ? "persona" : null)
+          }} opciones={deudores.length || m.prestamo ? [
+            { v: "salario", t: tr("Mi sueldo") }, { v: "extra", t: tr("Plata extra") }, { v: "prestamo", t: tr("Me pagaron") },
+          ] : [
             { v: "salario", t: tr("Es mi sueldo"), icono: Wallet }, { v: "extra", t: tr("Es plata extra"), icono: Sparkles },
           ]} />
           {m.nomina && b.tipoIngreso === "salario" && <p className="text-center text-[11.5px] text-muted-foreground">{m.nomina === "texto" ? tr("Tu banco dice que es la nómina.") : tr("Se parece a tu sueldo. Si no es, cámbialo.")}</p>}
         </div>
       )}
+      {esPrestamo && <BajaLoQueDebe m={m} deudor={deudor} yaAnotado={yaAnotado} formatAmount={formatAmount} />}
 
       {/* Lo que Kiri entendió: se toca solo lo que haya que corregir */}
       <div className="flex flex-wrap justify-center gap-2">
@@ -257,6 +289,13 @@ export function TarjetaMovimiento({ m, b, onCambio, categorias, deudas, formatAm
             transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }} className="overflow-hidden">
             <motion.div key={aviso} animate={aviso ? { x: [0, -7, 7, -4, 4, 0] } : undefined} transition={{ duration: 0.4 }}
               className={cn("space-y-3 rounded-2xl p-3.5", aviso && falta ? "bg-rose-500/10" : "bg-muted/40")}>
+              {panel === "persona" && (
+                <>
+                  <Pregunta>{tr("¿Quién te pagó?")}</Pregunta>
+                  <ElegirDeudor deudores={deudores} clave={b.deudorClave} formatAmount={formatAmount} onElegir={clave => { vibrar("toque"); onCambio({ deudorClave: clave }); setPanel(null) }} />
+                </>
+              )}
+
               {panel === "nombre" && (
                 <>
                   <Pregunta>{esGasto ? tr("¿En qué fue este gasto?") : tr("¿De quién o de qué llegó?")}</Pregunta>
@@ -369,7 +408,7 @@ export function TarjetaMovimiento({ m, b, onCambio, categorias, deudas, formatAm
           {tr("No es eso")}
         </button>
         <button type="button" disabled={!!ocupado} onClick={registrar} className={cn(BOTON, "flex-1")}>
-          {ocupado === "si" ? <Loader2 className="h-5 w-5 animate-spin" /> : <Check className="h-5 w-5" strokeWidth={3} />}{tr("Registrar")}
+          {ocupado === "si" ? <Loader2 className="h-5 w-5 animate-spin" /> : <Check className="h-5 w-5" strokeWidth={3} />}{yaAnotado ? tr("Confirmar") : tr("Registrar")}
         </button>
       </div>
     </div>
@@ -408,8 +447,9 @@ function Opcion({ icono: Icono, ocupado, onClick, children }: { icono: LucideIco
 }
 
 /** Ícono y color con que sale en la fila de "Siguen" */
-export function caraDe(m: MovimientoBanco, b: Borrador, categorias: BudgetCategory[]): { icono: LucideIcon; color: string; titulo: string } {
+export function caraDe(m: MovimientoBanco, b: Borrador, categorias: BudgetCategory[], deudores: Deudor[]): { icono: LucideIcon; color: string; titulo: string } {
   const cat = categorias.find(c => c.id === b.categoriaId)
+  if (m.tipo === "ingreso" && b.tipoIngreso === "prestamo") return { icono: HandCoins, color: "#0ea5e9", titulo: deudores.find(d => d.clave === b.deudorClave)?.persona ?? (b.deudorClave ? m.prestamo?.persona : null) ?? tr("¿Quién te pagó?") }
   if (m.tipo === "ingreso") return { icono: ArrowDownLeft, color: "#2d6a4f", titulo: b.nombre.trim() || (b.tipoIngreso === "salario" ? tr("Sueldo") : tr("Ingreso")) }
   if (b.modo === "avance") return { icono: Banknote, color: "#7c3aed", titulo: tr("Avance de tarjeta") }
   if (b.modo === "pago") return { icono: HandCoins, color: "#7c3aed", titulo: b.nombre.trim() || tr("Pago de crédito") }

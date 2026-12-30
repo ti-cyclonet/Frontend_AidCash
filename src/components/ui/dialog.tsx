@@ -34,7 +34,7 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
  * En el celular todos los diálogos (formularios, confirmaciones, dictado…)
  * son una hoja que sube desde abajo con rebote, con su agarradera: se puede
  * arrastrar hacia abajo para cerrarla. El contenido entra escalonado
- * (clase kiri-hoja en globals.css). En pantallas grandes sigue centrado.
+ * (clase kiri-hoja en globals.css) y sube encima del teclado (TecladoInit). En pantallas grandes sigue centrado.
  */
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
@@ -67,7 +67,7 @@ const DialogContent = React.forwardRef<
           // se salía de la pantalla del celular
           "kiri-hoja outline-none fixed left-[50%] top-[50%] z-50 grid grid-cols-[minmax(0,1fr)] [&>*]:min-w-0 w-[calc(100%-2rem)] max-w-[388px] lg:max-w-lg max-h-[85vh] overflow-y-auto overscroll-contain translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-5 lg:p-7 shadow-2xl duration-200 rounded-3xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%]",
           // Celular: hoja desde abajo
-          "max-sm:left-0 max-sm:right-0 max-sm:top-auto max-sm:bottom-0 max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-[28px] max-sm:border-x-0 max-sm:border-b-0 max-sm:max-h-[92dvh] max-sm:pt-7 max-sm:pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]",
+          "max-sm:left-0 max-sm:right-0 max-sm:top-auto max-sm:bottom-[var(--teclado,0px)] max-sm:transition-[bottom] max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-[28px] max-sm:border-x-0 max-sm:border-b-0 max-sm:max-h-[min(92dvh,calc(var(--alto-visible,100dvh)-0.75rem))] max-sm:pt-7 max-sm:pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]",
           className
         )}
         {...props}

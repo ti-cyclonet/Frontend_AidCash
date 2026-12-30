@@ -125,7 +125,7 @@ export const MODULE_GUIDES: ModuleGuideData[] = [
       { icon: "🏦", title: tr("Saldo real del banco"), description: tr("Al pagar una cuota, o cuando quieras con \"Actualizar saldo\" en cada tarjeta, escribe cuánto dice tu banco que debes: Kiri separa los intereses y cargos (o las compras que no registraste), te muestra tu tasa real y la usa en sus próximas estimaciones.") },
       { icon: "✅", title: tr("Cuota más baja"), description: tr("Si pagaste otro valor (ej. llegó $180.000 y no $182.000), marca \"Con este valor quedó pagada la cuota\" y no queda saldo pendiente ese periodo.") },
       { icon: "⏪", title: tr("Atrasos, adelantos y deshacer"), description: tr("Kiri marca las cuotas atrasadas de periodos anteriores, te deja adelantar la próxima y deshacer solo el último abono o todo el pago del periodo.") },
-      { icon: "🤝", title: tr("Me deben"), description: tr("Registra plata que prestaste a personas que no usan Kiri: sale de tu disponible, registras sus abonos y le recuerdas por WhatsApp con un toque.") },
+      { icon: "🤝", title: tr("Me deben"), description: tr("Todo lo que te deben: lo que prestaste en Social y a personas que no usan Kiri. A estas les registras los abonos y les recuerdas por WhatsApp con un toque.") },
       { icon: "⚡", title: tr("Estrategias de deuda"), description: tr("Compara 'Bola de Nieve' y 'Avalancha' para decidir qué deuda pagar primero.") },
     ],
   },

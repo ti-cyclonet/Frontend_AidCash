@@ -12,7 +12,7 @@ import {
 } from "lucide-react"
 import { IconoEmoji } from "@/components/iconos/IconoKiri"
 import { UserAvatar } from "@/components/social/UserAvatar"
-import { agruparPorPersona } from "@/components/social/PorPersona"
+import { PrestamosDeSocial } from "@/components/obligaciones/PrestamosDeSocial"
 import { Debt, FixedExpense, PagosPeriodo, CuotaAtrasada } from "@/lib/types"
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
@@ -55,7 +55,7 @@ import { tr, localeFecha } from "@/lib/i18n"
 import { celebrarLogro } from "@/components/referidos/CompartirLogro"
 import { getPeriodDateRange, getPeriodRangeLabel } from "@/lib/period-filter"
 import { esDelPeriodo, pendienteDelPeriodo, pagadoDelPeriodo, ordenarObligaciones } from "@/lib/obligaciones-periodo"
-import { fechaDelPrestamo, prestamoEnPeriodo } from "@/lib/obligaciones-pendientes"
+import { prestamoEnPeriodo } from "@/lib/obligaciones-pendientes"
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 type Tab = "gastos_fijos" | "deudas" | "me_deben"
@@ -208,7 +208,13 @@ export default function ObligacionesPage() {
   // "Este periodo" va primero y por defecto: al entrar se ve cuánto toca pagar
   const [statusFilter, setStatusFilter] = useState<FiltroEstado>("periodo")
   const rangoPeriodo = useMemo(() => getPeriodDateRange(incomeFrequency, diasCobro ?? ""), [incomeFrequency, diasCobro])
-  // El cielo del árbol: lo que toca pagar este periodo, entre fijos y deudas
+  // Lo de Social que se paga en este periodo: préstamos y mi parte de lo compartido
+  const deSocial = useMemo(() => {
+    const montos = [...socialLoans.map(l => prestamoEnPeriodo(l, rangoPeriodo)), ...partes.map(o => o.miFalta > 0 ? prestamoEnPeriodo({ remainingAmount: o.miFalta, fechaCompromiso: o.fechaVence }, rangoPeriodo) : 0)].filter(m => m > 0)
+    return { falta: montos.reduce((a, m) => a + m, 0), cuantas: montos.length }
+  }, [socialLoans, partes, rangoPeriodo])
+  // El cielo del árbol: lo que toca pagar este periodo. El clima sale solo de
+  // fijos y deudas (como en el jardín); el total también suma lo de Social.
   const cielo = useMemo(() => {
     const items = [
       ...fixedExpenses.filter(fe => esDelPeriodo(fe, rangoPeriodo)).map(fe => ({ tipo: "fixed" as const, item: fe, nombre: fe.nombre,
@@ -223,9 +229,9 @@ export default function ObligacionesPage() {
     const vencidas = pendientes.filter(x => x.info.status === "vencido").length
     const proximas = pendientes.filter(x => x.info.status === "proximo").length
     const urgente = [...pendientes].sort((a, b) => (a.info.status === "vencido" ? -1 : 0) - (b.info.status === "vencido" ? -1 : 0) || a.info.daysUntil - b.info.daysUntil)[0] ?? null
-    return { total: items.length, falta, pagado, vencidas, proximas, urgente,
-      fijosPendientes: pendientes.filter(x => x.tipo === "fixed").length, deudasPendientes: pendientes.filter(x => x.tipo === "debt").length }
-  }, [fixedExpenses, debts, rangoPeriodo])
+    return { total: items.length + deSocial.cuantas, falta: falta + deSocial.falta, social: deSocial.falta, pagado, vencidas, proximas, urgente,
+      fijosPendientes: pendientes.filter(x => x.tipo === "fixed").length, deudasPendientes: pendientes.filter(x => x.tipo === "debt").length + deSocial.cuantas }
+  }, [fixedExpenses, debts, rangoPeriodo, deSocial])
 
   const pasaFiltro = <T extends Debt | FixedExpense>(item: T) =>
     statusFilter === "todas" ? true
@@ -902,7 +908,7 @@ export default function ObligacionesPage() {
           }} />
       )}
 
-      {/* ── Pestañas (Me deben: plata que TE deben personas que no usan Kiri) ── */}
+      {/* ── Pestañas (Me deben: plata que TE deben, en Social o por fuera) ── */}
       <Segmentado valor={activeTab} onChange={setActiveTab} color="bg-cyclon-periwinkle" opciones={[
         { v: "gastos_fijos" as Tab, t: tr("Gastos fijos"), d: cielo.fijosPendientes > 0 ? tr("{0} por pagar", [cielo.fijosPendientes]) : tr("Al día") },
         { v: "deudas" as Tab, t: tr("Deudas"), d: cielo.deudasPendientes > 0 ? tr("{0} por pagar", [cielo.deudasPendientes]) : tr("Al día") },
@@ -973,8 +979,10 @@ export default function ObligacionesPage() {
         <div className="space-y-3">
           <FiltrosEstado value={statusFilter} onChange={setStatusFilter} />
           {statusFilter === "periodo" && !loading && (
-            <ResumenPeriodo items={debts.filter(d => esDelPeriodo(d, rangoPeriodo))} rango={getPeriodRangeLabel(incomeFrequency, diasCobro ?? "")} rangoFechas={rangoPeriodo} formatAmount={formatAmount} tipo="deudas" />
+            <ResumenPeriodo items={debts.filter(d => esDelPeriodo(d, rangoPeriodo))} rango={getPeriodRangeLabel(incomeFrequency, diasCobro ?? "")} rangoFechas={rangoPeriodo} formatAmount={formatAmount} tipo="deudas" social={deSocial} />
           )}
+          {/* Lo que debo en Social, arriba: al final de una lista larga no se veía */}
+          <PrestamosDeSocial prestamos={socialLoans} lado="debo" rango={rangoPeriodo} formatAmount={formatAmount} />
 
           {loading ? (
             <p className="text-sm text-muted-foreground text-center py-8">{tr("Cargando...")}</p>
@@ -1085,49 +1093,6 @@ export default function ObligacionesPage() {
           })}
         </div>
       )}
-
-          {/* ── Préstamos Sociales (P2P aprobados) ── */}
-          {socialLoans.length > 0 && (
-            <div className="space-y-2 pt-3 border-t border-border/50">
-              <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                <Users className="h-3 w-3" />{" "}{tr("Préstamos P2P")}</p>
-              {/* Una fila por persona (no cada préstamo): tocarla lleva a Social con sus préstamos abiertos */}
-              {agruparPorPersona(socialLoans, l => l.lender ? { id: l.lender.id, nombre: l.lender.nombre, avatarUrl: l.lender.avatarUrl } : null, { id: "?", nombre: tr("Otra persona") }).map(g => {
-                const restante = g.items.reduce((a, l) => a + l.remainingAmount, 0)
-                const fechas = g.items.map(l => ({ fecha: fechaDelPrestamo(l), cuenta: prestamoEnPeriodo(l, rangoPeriodo) > 0 }))
-                  .filter((x): x is { fecha: Date; cuenta: boolean } => !!x.fecha)
-                  .sort((a, b) => a.fecha.getTime() - b.fecha.getTime())
-                const proxima = fechas[0]
-                const enPeriodo = fechas.some(x => x.cuenta)
-                return (
-                  <button
-                    key={g.persona.id}
-                    type="button"
-                    onClick={() => router.push(g.persona.id === "?" ? "/social?tab=loans" : `/social?tab=loans&persona=${g.persona.id}`)}
-                    className="w-full text-left rounded-2xl bg-card shadow-sm p-4 flex items-center gap-3 hover:ring-2 hover:ring-cyclon-lavender/30 transition-all"
-                  >
-                    <UserAvatar nombre={g.persona.nombre} avatarUrl={g.persona.avatarUrl} className="h-11 w-11 shrink-0" fallbackClassName="bg-cyclon-lavender/15 text-cyclon-lavender" />
-                    <div className="flex-1 min-w-0">
-                      <p className="font-bold text-sm truncate">{g.persona.nombre}</p>
-                      <p className="text-[11px] text-muted-foreground truncate">
-                        {g.items.length === 1 ? tr("1 préstamo") : tr("{0} préstamos", [g.items.length])}
-                        {" · "}
-                        <span className="font-bold text-amber-600">{tr("Le debes {0}", [formatAmount(restante)])}</span>
-                      </p>
-                      <p className={cn("text-[10px] font-semibold truncate", enPeriodo ? "text-amber-600" : "text-muted-foreground")}>
-                        {!proxima
-                          ? tr("Sin fecha de pago: no suma en tus obligaciones")
-                          : enPeriodo
-                            ? tr("Próximo pago el {0} · suma en este periodo", [proxima.fecha.toLocaleDateString(localeFecha(), { day: "numeric", month: "short" })])
-                            : tr("Próximo pago el {0}", [proxima.fecha.toLocaleDateString(localeFecha(), { day: "numeric", month: "short" })])}
-                      </p>
-                    </div>
-                    <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
-                  </button>
-                )
-              })}
-            </div>
-          )}
         </div>
       )}
 
@@ -2932,13 +2897,15 @@ function FiltrosEstado({ value, onChange }: { value: FiltroEstado; onChange: (f:
  * todo). Arriba lo que falta este periodo; el botón paga lo más urgente.
  */
 function HeroCielo({ cielo, formatAmount, rango, onPagarUrgente }: {
-  cielo: { total: number; falta: number; pagado: number; vencidas: number; proximas: number; urgente: { nombre: string; info: { status: string } } | null }
+  cielo: { total: number; falta: number; social: number; pagado: number; vencidas: number; proximas: number; urgente: { nombre: string; info: { status: string } } | null }
   formatAmount: (n: number) => string
   rango: string
   onPagarUrgente: () => void
 }) {
   const clima = climaDe(cielo.vencidas, cielo.proximas)
   const todoPagado = cielo.total > 0 && cielo.falta <= 0
+  // Fijos y deudas al día, aunque falte algo de Social (de eso dependen las monedas y el árbol)
+  const propioAlDia = todoPagado || (cielo.pagado > 0 && cielo.falta - cielo.social <= 0)
   const totalPeriodo = cielo.falta + cielo.pagado
   const pct = totalPeriodo > 0 ? Math.round((cielo.pagado / totalPeriodo) * 100) : 0
   const mensaje = cielo.total === 0
@@ -2946,6 +2913,7 @@ function HeroCielo({ cielo, formatAmount, rango, onPagarUrgente }: {
     : todoPagado ? tr("Todo pagado: tu árbol está a pleno sol y dio frutos.")
       : clima === "tormenta" ? (cielo.vencidas === 1 ? tr("Hay tormenta en tu árbol: 1 pago vencido.") : tr("Hay tormenta en tu árbol: {0} pagos vencidos.", [cielo.vencidas]))
         : clima === "nublado" ? (cielo.proximas === 1 ? tr("Se nubla tu árbol: 1 pago vence pronto.") : tr("Se nubla tu árbol: {0} pagos vencen pronto.", [cielo.proximas]))
+          : cielo.social > 0 && cielo.falta - cielo.social <= 0 ? tr("Solo te falta lo que debes en Social.")
           : tr("Cielo despejado: vas a tiempo con tus pagos.")
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
@@ -2957,6 +2925,7 @@ function HeroCielo({ cielo, formatAmount, rango, onPagarUrgente }: {
           <p className="text-[11px] font-bold uppercase tracking-wider text-white/70">{todoPagado ? tr("Pagaste este periodo") : tr("Te toca pagar este periodo")}</p>
           <OdometerAmount value={todoPagado ? cielo.pagado : cielo.falta} formatAmount={formatAmount} className="text-[32px] leading-none font-black" />
           <p className="text-[11px] text-white/70">{rango}</p>
+          {cielo.social > 0 && <p className="flex items-center gap-1 text-[11px] font-semibold text-white/85"><Users className="h-3 w-3 shrink-0" />{tr("{0} son de Social", [formatAmount(cielo.social)])}</p>}
         </div>
         <CieloArbol clima={clima} todoPagado={todoPagado} className="w-36 -mr-2 -mb-1" />
       </div>
@@ -2970,8 +2939,8 @@ function HeroCielo({ cielo, formatAmount, rango, onPagarUrgente }: {
             <p className="text-[10.5px] text-white/75">{tr("Pagaste {0} de {1}", [formatAmount(cielo.pagado), formatAmount(totalPeriodo)])}</p>
           </div>
         )}
-        <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold", todoPagado ? "bg-emerald-300/30 text-emerald-50" : "bg-amber-300/25 text-amber-100")}>
-          <IconoEmoji e="🪙" className="h-3 w-3" sinColor />{todoPagado ? tr("Ganaste +50 monedas este periodo") : tr("+50 monedas al dejar todo al día")}
+        <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold", propioAlDia ? "bg-emerald-300/30 text-emerald-50" : "bg-amber-300/25 text-amber-100")}>
+          <IconoEmoji e="🪙" className="h-3 w-3" sinColor />{propioAlDia ? tr("Ganaste +50 monedas este periodo") : tr("+50 monedas al dejar todo al día")}
         </span>
       </div>
       <div className="relative grid grid-cols-2 gap-2 p-4 pt-3">
@@ -2981,6 +2950,8 @@ function HeroCielo({ cielo, formatAmount, rango, onPagarUrgente }: {
             <CheckCircle2 className={cn("h-4 w-4 shrink-0", cielo.urgente.info.status === "vencido" ? "text-red-500" : "text-emerald-600")} />
             <span className="min-w-0 flex flex-col items-start leading-tight"><span className="text-[10px] font-bold text-slate-500">{cielo.urgente.info.status === "vencido" ? tr("Pagar ya") : tr("Lo más urgente")}</span><span className="max-w-full truncate">{cielo.urgente.nombre}</span></span>
           </motion.button>
+        ) : cielo.social > 0 ? (
+          <Link href="/social?tab=loans" className="h-11 rounded-2xl bg-white text-slate-800 text-[13px] font-black flex items-center justify-center gap-1.5 shadow-lg"><Users className="h-4 w-4 text-emerald-600" />{tr("Pagar en Social")}</Link>
         ) : (
           <div className="h-11 rounded-2xl bg-white/15 text-[13px] font-bold flex items-center justify-center gap-1.5"><CheckCircle2 className="h-4 w-4" />{tr("Todo al día")}</div>
         )}
@@ -2993,19 +2964,22 @@ function HeroCielo({ cielo, formatAmount, rango, onPagarUrgente }: {
 }
 
 /** Cuánto toca pagar en el periodo actual: lo que falta, lo ya pagado y cuántas quedan. */
-function ResumenPeriodo({ items, rango, rangoFechas, formatAmount, tipo }: {
+function ResumenPeriodo({ items, rango, rangoFechas, formatAmount, tipo, social = { falta: 0, cuantas: 0 } }: {
   items: (Debt | FixedExpense)[]
   rango: string
   rangoFechas: { start: Date; end: Date }
   formatAmount: (n: number) => string
   tipo: "gastos" | "deudas"
+  /** Lo que debe en Social y se paga en este periodo */
+  social?: { falta: number; cuantas: number }
 }) {
-  const falta = items.reduce((a, i) => a + pendienteDelPeriodo(i, rangoFechas), 0)
+  const falta = items.reduce((a, i) => a + pendienteDelPeriodo(i, rangoFechas), 0) + social.falta
+  const cuantas = items.length + social.cuantas
   const pagado = items.reduce((a, i) => a + pagadoDelPeriodo(i), 0)
-  const pendientes = items.filter(i => pendienteDelPeriodo(i, rangoFechas) > 0).length
+  const pendientes = items.filter(i => pendienteDelPeriodo(i, rangoFechas) > 0).length + social.cuantas
   const total = falta + pagado
   const pct = total > 0 ? Math.round((pagado / total) * 100) : 0
-  if (items.length === 0) {
+  if (cuantas === 0) {
     return (
       <div className="rounded-2xl bg-emerald-500/10 px-4 py-3 text-xs font-bold text-emerald-700 dark:text-emerald-300">
         {tipo === "gastos" ? tr("Este periodo ({0}) no te toca pagar ningún gasto fijo", [rango]) : tr("Este periodo ({0}) no te toca pagar ninguna deuda", [rango])}
@@ -3029,8 +3003,8 @@ function ResumenPeriodo({ items, rango, rangoFechas, formatAmount, tipo }: {
       </div>
       <p className="text-[11px] text-muted-foreground">
         {pendientes > 0
-          ? tr("{0} de {1} por pagar · ya pagaste {2} de {3}", [pendientes, items.length, formatAmount(pagado), formatAmount(total)])
-          : tr("Pagaste las {0} de este periodo", [items.length])}
+          ? tr("{0} de {1} por pagar · ya pagaste {2} de {3}", [pendientes, cuantas, formatAmount(pagado), formatAmount(total)])
+          : tr("Pagaste las {0} de este periodo", [cuantas])}
       </p>
     </div>
   )
