@@ -628,7 +628,7 @@ function useFinanceDataInternal() {
       if (result.hogar) {
         const h = result.hogar
         toast({
-          title: h.alerta === 'excedido' ? tr("Se pasaron en {0}", [h.categoria]) : tr("{0} Sumado a {1} del hogar", [h.icono, h.categoria]),
+          title: h.alerta === 'excedido' ? tr("Se pasaron en {0}", [h.categoria]) : tr("Sumado a {0} del hogar", [h.categoria]),
           description: tr("Llevan ${0} de ${1} {2} ({3}%). Le avisamos a tu pareja.", [Math.round(h.gastado).toLocaleString('es-CO'), Math.round(h.limite).toLocaleString('es-CO'), h.periodo === 'quincenal' ? tr("esta quincena") : tr("este mes"), h.porcentaje]),
           variant: h.alerta === 'excedido' ? 'destructive' : undefined,
         })

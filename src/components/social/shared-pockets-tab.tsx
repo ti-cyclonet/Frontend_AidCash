@@ -18,6 +18,7 @@ import { useToast } from "@/hooks/use-toast"
 import { useAppContext } from "@/lib/app-context"
 import type { SharedPocket, Connection } from "@/lib/types"
 import { tr } from "@/lib/i18n"
+import { nombreCorto, nombresDe, otrosMiembros } from "@/lib/miembros-bolsillo"
 import { AjustarMontoDialog } from "@/components/social/ajustar-monto-dialog"
 import { SelectorTipoGrupo, ETIQUETA_GRUPO } from "@/components/social/SelectorTipoGrupo"
 import { ajustarAlGrupo, cabeEnGrupo, type TipoGrupo } from "@/lib/grupos"
@@ -29,15 +30,10 @@ function initials(name: string) {
   return name.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase()
 }
 
-function getPeerFromPocket(pocket: SharedPocket, myId: string) {
-  // New format uses members array
-  const members = (pocket as any).members as { id: string; nombre: string; correo: string; role: string }[] | undefined
-  if (members) {
-    const peer = members.find(m => m.id !== myId)
-    return peer ? { id: peer.id, nombre: peer.nombre, correo: peer.correo } : undefined
-  }
-  // Fallback for old format
-  return (pocket as any).userAId === myId ? (pocket as any).userB : (pocket as any).userA
+/** Con quién es el ahorro: una persona, o el grupo completo si son varias. */
+function conQuien(pocket: SharedPocket, myId: string) {
+  const otros = otrosMiembros(pocket, myId)
+  return otros.length ? { id: otros.map(m => m.id).join("_"), nombre: nombresDe(otros) } : null
 }
 
 // ─── Props ────────────────────────────────────────────────────────────────────
@@ -116,13 +112,13 @@ export function SharedPocketsTab({ myId, acceptedConnections, focoId }: SharedPo
   }, [acceptedConnections, myId])
   const grupos = useMemo(() => agruparPorPersona(
     pockets,
-    pk => { const p = getPeerFromPocket(pk, myId); return p ? { id: p.id, nombre: p.nombre, avatarUrl: fotoDe.get(p.id) } : null },
+    pk => { const p = conQuien(pk, myId); return p ? { ...p, avatarUrl: fotoDe.get(p.id) } : null },
     { id: "?", nombre: tr("Otra persona") },
   ), [pockets, myId, fotoDe])
   const { abiertas, alternar, abrir } = usePersonasAbiertas()
   const resaltado = useEnfocar(focoId, !loading, () => {
     const pk = pockets.find(x => x.id === focoId)
-    return pk ? (getPeerFromPocket(pk, myId)?.id ?? "?") : null
+    return pk ? (conQuien(pk, myId)?.id ?? "?") : null
   }, abrir, id => setExpandedId(id))
 
   // ── Socket: recarga al recibir depósito ────────────────────────────────────
@@ -238,7 +234,8 @@ export function SharedPocketsTab({ myId, acceptedConnections, focoId }: SharedPo
               resumen={[g.items.length === 1 ? tr("1 ahorro") : tr("{0} ahorros", [g.items.length]), porAprobar > 0 ? tr("{0} por aprobar", [porAprobar]) : null].filter(Boolean).join(" · ")}
               detalle={{ texto: formatAmount(total), tono: "neutro" }}>
               {g.items.map(pocket => {
-          const peer = getPeerFromPocket(pocket, myId)
+          const miembros = pocket.members ?? []
+          const otros = otrosMiembros(pocket, myId)
           const progress = pocket.meta > 0 ? Math.min((pocket.balance / pocket.meta) * 100, 100) : 0
           const isExpanded = expandedId === pocket.id
 
@@ -280,15 +277,15 @@ export function SharedPocketsTab({ myId, acceptedConnections, focoId }: SharedPo
                 </button>
 
                 {/* Cuánto ha puesto cada uno */}
-                {isExpanded && Array.isArray((pocket as unknown as { members?: unknown[] }).members) && (
+                {isExpanded && miembros.length > 0 && (
                   <div className="border-t border-border/50 px-4 py-3 space-y-1.5">
                     <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">{tr("Lo que ha puesto cada uno")}</p>
-                    {((pocket as unknown as { members: { id: string; nombre: string; aportado?: number }[] }).members).map(m => {
+                    {miembros.map(m => {
                       const pct = pocket.balance > 0 ? Math.max(0, Math.min(100, Math.round(((m.aportado ?? 0) / pocket.balance) * 100))) : 0
                       return (
                         <div key={m.id} className="space-y-0.5">
                           <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold">{m.id === myId ? tr("Tú") : m.nombre.split(" ")[0]}</span>
+                            <span className="font-bold">{m.id === myId ? tr("Tú") : nombreCorto(m, miembros)}</span>
                             <span className="tabular-nums">{formatAmount(m.aportado ?? 0)}<span className="text-[10px] text-muted-foreground">{" · "}{pct}%</span></span>
                           </div>
                           <div className="h-1 rounded-full bg-muted overflow-hidden"><div className="h-full rounded-full bg-cyclon-lavender" style={{ width: `${pct}%` }} /></div>
@@ -351,18 +348,20 @@ export function SharedPocketsTab({ myId, acceptedConnections, focoId }: SharedPo
                         const pendiente = nota0.includes("RETIRO_PENDIENTE")
                         const nota = nota0.replace(/^\[[A-Z_]+\]\s*/, "").trim()
                         const mio = dep.userId === myId
-                        const quien = mio ? tr("Tú") : (peer?.nombre ?? "Pareja")
-                        const verbo = retiro ? (pendiente ? tr("pidió retirar") : tr("retiró")) : previo ? tr("registró") : tr("depositó")
+                        // Quien hizo ESTE movimiento (en un grupo hay varias personas)
+                        const autor = mio ? tr("Tú") : (miembros.find(m => m.id === dep.userId)?.nombre ?? tr("Otra persona"))
+                        const verbo = retiro ? (pendiente ? (mio ? tr("pediste retirar") : tr("pidió retirar")) : (mio ? tr("retiraste") : tr("retiró")))
+                          : previo ? (mio ? tr("registraste") : tr("registró")) : (mio ? tr("depositaste") : tr("depositó"))
                         return (
                           <li key={dep.id} className="text-xs space-y-1.5">
                             <div className="flex items-center gap-2">
                               <Avatar className="h-6 w-6 shrink-0">
                                 <AvatarFallback className="text-[9px] font-bold bg-muted">
-                                  {mio ? tr("Yo") : initials(peer?.nombre ?? "?")}
+                                  {mio ? tr("Yo") : initials(autor)}
                                 </AvatarFallback>
                               </Avatar>
                               <span className="text-muted-foreground flex-1 min-w-0">
-                                {quien} {mio && !retiro && !previo ? "depositaste" : mio && previo ? "registraste" : mio && retiro ? (pendiente ? "pediste retirar" : "retiraste") : verbo}
+                                {autor} {verbo}
                                 {previo && <span className="ml-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-muted">{tr("ya ahorrado")}</span>}
                                 {pendiente && <span className="ml-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400">{tr("por aprobar")}</span>}
                                 {nota && ` · "${nota}"`}
@@ -382,7 +381,7 @@ export function SharedPocketsTab({ myId, acceptedConnections, focoId }: SharedPo
                                   className="h-7 px-3 rounded-xl text-destructive hover:bg-destructive/10 font-bold text-[10px]">{tr("Rechazar")}</Button>
                               </div>
                             )}
-                            {pendiente && mio && <p className="pl-8 text-[10px] text-muted-foreground">{tr("Esperando que {0} lo apruebe.", [peer?.nombre?.split(" ")[0] ?? tr("la otra persona")])}</p>}
+                            {pendiente && mio && <p className="pl-8 text-[10px] text-muted-foreground">{tr("Esperando que {0} lo apruebe.", [otros.length === 1 ? nombreCorto(otros[0], miembros) : otros.length > 1 ? tr("otro miembro") : tr("la otra persona")])}</p>}
                           </li>
                         )
                       })}

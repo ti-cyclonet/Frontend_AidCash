@@ -100,19 +100,23 @@ export interface SharedDeposit {
   createdAt: string;
 }
 
+export interface MiembroBolsillo {
+  id: string;
+  nombre: string;
+  role?: string;
+  /** Lo que ha puesto en total (aportes menos retiros aprobados) */
+  aportado?: number;
+}
+
 export interface SharedPocket {
   id: string;
   nombre: string;
   /** Entre amigos, familiar o en pareja (decide quién puede estar) */
   tipoGrupo?: "AMIGOS" | "FAMILIA" | "PAREJA";
-  userAId: string;
-  userBId: string;
   balance: number;
   meta: number;
   createdAt: string;
-  updatedAt: string;
-  userA?: SocialUser;
-  userB?: SocialUser;
+  members?: MiembroBolsillo[];
   deposits?: SharedDeposit[];
 }
 
