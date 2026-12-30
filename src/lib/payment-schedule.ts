@@ -1,5 +1,5 @@
 import { tr, localeFecha } from "@/lib/i18n"
-import { diasDeLaObligacion, etiqueta, fechaDelPeriodo } from "@/lib/obligaciones-pendientes"
+import { diasDeLaObligacion, etiqueta, fechaDelPeriodo, mesDeCobroAnual } from "@/lib/obligaciones-pendientes"
 
 /** Cuándo se paga una obligación y cómo mostrarlo */
 export interface NextPaymentInfo {
@@ -57,7 +57,7 @@ export function infoDePago(item: ItemConFecha, now: Date = new Date()): NextPaym
     if (item.proximaCuotaCubierta) periodo = periodoDespuesDe(frecuencia, dias, periodo, hoy)
     if (item.activoDesdePeriodo && item.activoDesdePeriodo > periodo) periodo = item.activoDesdePeriodo
   }
-  const fecha = fechaDelPeriodo(dias, periodo) ?? hoy
+  const fecha = fechaDelPeriodo(dias, periodo, mesDeCobroAnual(item)) ?? hoy
   const daysUntil = Math.round((fecha.getTime() - hoy.getTime()) / 86_400_000)
   const nextDate = fecha.toLocaleDateString(localeFecha(), { day: 'numeric', month: 'long' })
 

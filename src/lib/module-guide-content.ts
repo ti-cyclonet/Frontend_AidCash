@@ -249,7 +249,7 @@ export const MODULE_GUIDES: ModuleGuideData[] = [
     number: 9,
     title: tr("Tu plan Kiri"),
     Icon: Crown,
-    navBlurb: tr("FREE, PLUS y PRO: qué incluye cada uno"),
+    navBlurb: tr("BÁSICO, PLUS y PRO: qué incluye cada uno"),
     subtitle: tr("Empieza gratis y crece cuando lo necesites."),
     description: tr("En Mi plan (desde Perfil) ves Invita y gana, tu acceso a FactoNet para ver y pagar tus facturas con los mismos datos de Kiri, y cuánto llevas usado este mes. En \"Cambiar de plan\" están los tres planes con lo que trae cada uno y sus precios, mensual o anual; te cambias ahí mismo con tu contraseña de Kiri."),
     textColor: "text-amber-600 dark:text-amber-400",
@@ -258,7 +258,8 @@ export const MODULE_GUIDES: ModuleGuideData[] = [
     borderColor: "border-amber-500/20",
     primeraVez: [tr("Pruebas KIRI BÁSICO 30 días gratis, sin tarjeta."), tr("PLUS y PRO suman más IA y funciones."), tr("Mira aquí cuánto llevas usado este mes.")],
     items: [
-      { icon: "🌱", title: tr("KIRI BÁSICO · $6.900/mes"), description: tr("O $69.000 al año. Para empezar: registra gastos, ingresos, deudas y gastos fijos sin límite, con tu plan semanal, árbol, misiones, tienda y fondo de emergencia. Incluye 5 categorías, 3 bolsillos, 1 registro en Me deben, 5 conexiones, 3 meses de historial y Kiri Coach con 30 mensajes al mes. Lo pruebas 30 días gratis, sin tarjeta; al terminar eliges tu plan y nada de lo que registraste se borra.") },
+      { icon: "🌱", title: tr("KIRI BÁSICO · $6.900/mes"), description: tr("O $69.000 al año. Para empezar: registra gastos, ingresos, deudas y gastos fijos sin límite, con tu plan semanal, árbol, misiones, tienda y fondo de emergencia. Incluye 5 categorías, 3 bolsillos, 1 registro en Me deben, 5 conexiones, 3 meses de historial y Kiri Coach con 30 mensajes al mes. Lo pruebas 30 días gratis, sin tarjeta, y nada de lo que registraste se borra.") },
+      { icon: "📅", title: tr("Cuando termina tu prueba"), description: tr("Kiri te muestra los tres planes. Si no eliges ninguno, sigues en una versión limitada: registras a mano y conservas tu árbol y tu racha, pero sin Kiri Coach, dictado ni escáner, sin tu plan de cada semana, con 2 categorías, 1 bolsillo y el historial del mes. Al elegir un plan vuelve todo.") },
       { icon: "🏷️", title: tr("Tu primer mes"), description: tr("La primera vez que te suscribes, pagando mensual, tu primer mes vale $3.900 en KIRI BÁSICO, $10.400 en KIRI PLUS o $22.400 en KIRI PRO. Después pagas el precio normal.") },
       { icon: "✨", title: tr("KIRI PLUS · $14.900/mes"), description: tr("O $139.000 al año. 20 categorías, 10 bolsillos y deudas sin límite; préstamos y deudas compartidas, 3 bolsillos compartidos, proyecciones a 24 meses con recorte de gastos hormiga, 24 meses de historial y PDF. Kiri Coach te escribe cada semana cómo te fue, y cada mes llega un cofre raro a tu isla; 1 capullo por semana salva tu racha. Al activarlo recibes 300 monedas y un aspecto para tu árbol.") },
       { icon: "👑", title: tr("KIRI PRO · $24.900/mes"), description: tr("O $229.000 al año. Todo Kiri para ti: tus compras se anotan solas con las alertas del banco por correo, registros sin límite, escáner que separa el recibo por productos, escenarios guardados, historial completo, más IA, insignias exclusivas y soporte prioritario, Kiri Coach que te escribe cada semana, un cofre legendario cada mes, 2 capullos por semana para tu racha y, al activarlo, 400 monedas y a Don Gnomo en tu isla. Y si compartes los gastos de la casa, también el presupuesto del hogar.") },

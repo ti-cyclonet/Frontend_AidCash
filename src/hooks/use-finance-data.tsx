@@ -133,6 +133,7 @@ function mapFixed(row: Record<string, unknown>): FixedExpense {
     frecuencia: ((row.frecuencia as FixedExpense['frecuencia']) ?? 'mensual'),
     metodoPago: (row.metodoPago ?? row.metodo_pago) as string | null ?? null,
     renovacionAuto: (row.renovacionAuto ?? row.renovacion_auto ?? false) as boolean,
+    origen: (row.origen ?? null) as string | null,
     pagadoEstePeriodo: (row.pagadoEstePeriodo ?? row.pagado_este_periodo ?? false) as boolean,
     montoPagadoEstePeriodo: row.montoPagadoEstePeriodo != null ? Number(row.montoPagadoEstePeriodo) : (row.monto_pagado_este_periodo != null ? Number(row.monto_pagado_este_periodo) : null),
     cuotaPeriodo: num(row.cuotaPeriodo),

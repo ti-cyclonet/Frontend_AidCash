@@ -48,7 +48,7 @@ export default function PerfilPage() {
     : tier === "PRO" ? tr("Registros sin límite, hogar y más IA")
       : tier === "PLUS" ? tr("Más espacio, PDF, préstamos y más IA")
       : plan?.acceso === "prueba" ? tr("Prueba gratis · te quedan {0} días", [plan.pruebaBasico?.diasRestantes ?? 0])
-      : plan?.acceso === "vencido" ? tr("Terminó tu prueba · elige tu plan")
+      : plan?.acceso === "limitado" ? tr("Versión limitada · elige tu plan")
       : tr("Tu quincena en orden · mira lo que desbloqueas")
 
   const handleLogout = async () => {

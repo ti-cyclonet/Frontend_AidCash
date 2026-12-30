@@ -32,7 +32,7 @@ export interface PlanData {
   pruebaHasta?: string | null
   /** Con un plan ganado encima de uno pago: el plan que de verdad paga. */
   tierContrato?: PlanTier | null
-  /** Si puede usar la app: plan pago, prueba del Básico, prueba vencida (solo Mi plan y Perfil) o sin conexión */
+  /** Cómo usa la app: plan pago, prueba del Básico, versión limitada (terminó la prueba y no eligió plan) o sin conexión */
   acceso?: AccesoPlan
   /** Prueba gratis de KIRI BÁSICO (30 días) */
   pruebaBasico?: { hasta: string; diasRestantes: number; diasTotales: number } | null
@@ -46,7 +46,15 @@ export interface PlanData {
   referidos?: ResumenReferidos
 }
 
-export type AccesoPlan = "pago" | "prueba" | "vencido" | "libre"
+export type AccesoPlan = "pago" | "prueba" | "limitado" | "libre"
+
+/** Lo que recibió al activar su plan (monedas y, en PLUS, una especie de árbol; en PRO, Don Gnomo). */
+export interface BienvenidaPlan {
+  tier: PlanTier
+  regalo: { monedas: number; especie: string | null; gnomo: boolean } | null
+  /** Próximo cobro del plan, como quedó en Obligaciones (lo anota el servidor) */
+  cobro: { monto: number; fecha: string; despues: number; anual: boolean; parcial?: boolean } | null
+}
 
 export interface NivelReferido { clave: string; amigos: number; pagados: number; titulo: string; icono: string; logrado: boolean }
 export interface ResumenReferidos {
@@ -98,9 +106,11 @@ interface PlanContextValue {
   /** Tope de una variable del plan (nCategorias, mesesProyeccion…); null si no se conoce. */
   limite: (variable: string) => number | null
   tier: PlanTier
+  /** Terminó su prueba y no tiene plan: versión limitada (no es un plan) */
+  limitado: boolean
   refreshPlan: () => Promise<void>
   welcomePackage: string | null
-  welcomePlanPrice: number | null
+  bienvenida: BienvenidaPlan | null
   dismissWelcome: () => void
 }
 
@@ -117,7 +127,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   const FREE_FEATURES: Record<string, boolean> = {
     budgetManagement: true, impulseExpenses: true, debtsTracking: true, fixedExpenses: true,
     savingsPockets: true, emergencyFund: true, extraIncomes: true, gamification: true,
-    basicReports: true, aiCoach: true, socialConnections: true,
+    basicReports: true, weeklyPlan: true, aiCoach: true, socialConnections: true,
     advancedReports: false, debtStrategies: false, p2pLoans: false, sharedDebts: false, sharedPockets: false,
     householdBudget: false, openBanking: false, receiptItems: false, savedScenarios: false,
     exclusiveBadges: false, prioritySupport: false, resumenSemanalCoach: false, cofreMensual: false,
@@ -138,7 +148,8 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   const PLAN_FREE: PlanData = { planName: tr("KIRI BÁSICO"), tier: "FREE", fuente: "gratis", features: FREE_FEATURES, limits: FREE_LIMITS, hasPlan: false, acceso: "libre" }
 
   const [welcomePackage, setWelcomePackage] = useState<string | null>(null)
-  const [welcomePlanPrice, setWelcomePlanPrice] = useState<number | null>(null)
+
+  const [bienvenida, setBienvenida] = useState<BienvenidaPlan | null>(null)
 
   const fetchPlan = useCallback(async () => {
     if (!user) {
@@ -149,12 +160,12 @@ export function PlanProvider({ children }: { children: ReactNode }) {
 
     // Check for pending plan-upgrade welcome notification
     try {
-      const { data: welcomeData } = await api<{ pendingWelcome: string | null; planPrice: number | null }>("/plan/welcome")
+      const { data: welcomeData } = await api<{ pendingWelcome: string | null } & Partial<BienvenidaPlan>>("/plan/welcome")
       if (welcomeData?.pendingWelcome) {
+        setBienvenida({ tier: welcomeData.tier ?? "FREE", regalo: welcomeData.regalo ?? null, cobro: welcomeData.cobro ?? null })
         setWelcomePackage(welcomeData.pendingWelcome)
-        if (welcomeData.planPrice) {
-          setWelcomePlanPrice(welcomeData.planPrice)
-        }
+        // El servidor ya dejó el plan en Obligaciones: que las listas abiertas lo muestren
+        window.dispatchEvent(new Event("kiri:wallet-updated"))
       }
     } catch {
       // ignore
@@ -207,10 +218,10 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     await fetchPlan()
   }, [fetchPlan])
 
-  const dismissWelcome = useCallback(() => setWelcomePackage(null), [])
+  const dismissWelcome = useCallback(() => { setWelcomePackage(null); api("/plan/welcome/visto", { method: "POST" }) }, [])
 
   return (
-    <PlanContext.Provider value={{ plan, loading, hasFeature, limite, tier, refreshPlan, welcomePackage, welcomePlanPrice, dismissWelcome }}>
+    <PlanContext.Provider value={{ plan, loading, hasFeature, limite, tier, limitado: plan?.acceso === "limitado", refreshPlan, welcomePackage, bienvenida, dismissWelcome }}>
       {children}
     </PlanContext.Provider>
   )

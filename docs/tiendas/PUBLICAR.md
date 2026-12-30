@@ -46,7 +46,7 @@ Las monedas **no se venden**: se ganan en el jardín. No crees productos `kiri_m
 
 ### Prueba gratis y precio de bienvenida (desde 2026-12-10)
 
-Kiri ya no tiene plan gratis. Toda cuenta prueba **KIRI BÁSICO 30 días** (la da el backend al crear la cuenta, igual en la web y en la app; no es una prueba de la tienda). Al terminar, sin suscripción, la app solo deja entrar a Mi plan y Perfil (ahí sigue "Eliminar mi cuenta") hasta que elija un plan; no se borra nada.
+Kiri ya no tiene plan gratis. Toda cuenta prueba **KIRI BÁSICO 30 días** (la da el backend al crear la cuenta, igual en la web y en la app; no es una prueba de la tienda). Al terminar, la app muestra los planes; quien no elige ninguno sigue en una versión limitada (sin IA ni plan semanal, 2 categorías, 1 bolsillo, historial del mes). No es un plan ni se anuncia como tal en las fichas de las tiendas; no se borra nada.
 
 - En las tiendas **no** configures prueba gratis en las suscripciones (la prueba ya la tuvo con su cuenta).
 - Configura en cada suscripción una **oferta introductoria** de tipo *Pay as you go* (pago por periodo), 1 periodo de 1 mes, para clientes nuevos: 3.900 (BÁSICO), 10.400 (PLUS) y 22.400 (PRO). Es el mismo precio de bienvenida que cobra la web en la primera factura.

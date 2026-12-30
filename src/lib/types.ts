@@ -359,6 +359,8 @@ export interface FixedExpense {
   frecuencia: FixedExpenseFrequency;
   metodoPago?: string | null;
   renovacionAuto: boolean;
+  /** 'plan_kiri' = su suscripción de Kiri, la anota el servidor */
+  origen?: string | null;
   pagadoEstePeriodo: boolean;
   /** Lo que toca en este periodo (la mitad del monto en una quincenal) */
   cuotaPeriodo?: number;

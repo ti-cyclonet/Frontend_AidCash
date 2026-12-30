@@ -25,6 +25,7 @@ import {
   type Accion, type RespuestaRecibo, type UsoIA, type UsoIAMes, type SimulacionIA,
 } from "@/lib/kiri-acciones"
 import { usePlan } from "@/lib/plan-context"
+import { avisarLimitada } from "@/components/plan/VersionLimitada"
 import { tr } from "@/lib/i18n"
 
 // Los simuladores traen la librería de gráficas (recharts): se cargan solo cuando el
@@ -131,9 +132,21 @@ export function CoachFab() {
   const [loading, setLoading] = useState(false)
   const [iaActiva, setIaActiva] = useState<boolean | null>(null)
   const [usoIA, setUsoIA] = useState<UsoIAMes | null>(null)
-  const { hasFeature } = usePlan()
+  const { hasFeature, limitado } = usePlan()
   const actualizarUso = (tipo: "coach" | "dictado" | "escaneo", u?: UsoIA) => {
     if (u) setUsoIA(prev => prev ? { ...prev, [tipo]: { ...prev[tipo], ...u } } : prev)
+  }
+  // Versión limitada: sin IA, salvo los usos ganados invitando amigos. En un ref
+  // porque los avisos de otros módulos se escuchan una sola vez (closures viejas).
+  const bloqueoIA = useRef<(tipo: "coach" | "dictado" | "escaneo") => boolean>(() => false)
+  bloqueoIA.current = tipo => {
+    if (!limitado || (usoIA?.[tipo]?.restantes ?? 0) > 0) return false
+    avisarLimitada({
+      coach: tr("Kiri Coach no está en la versión limitada. Con KIRI BÁSICO tienes 30 mensajes al mes."),
+      dictado: tr("Dictar por voz no está en la versión limitada. Con KIRI BÁSICO tienes 20 dictados al mes."),
+      escaneo: tr("Escanear recibos no está en la versión limitada. Con KIRI BÁSICO tienes 10 escaneos al mes."),
+    }[tipo])
+    return true
   }
   const [showSatellites, setShowSatellites] = useState(false)
   const [isMobile, setIsMobile] = useState(false)
@@ -195,9 +208,9 @@ export function CoachFab() {
 
   // Cuotas del mes (se vuelven a pedir cada vez que se abre algo)
   useEffect(() => {
-    if (!(isOpen || voiceOpen || scanOpen)) return
+    if (!(isOpen || voiceOpen || scanOpen || limitado)) return
     iaApi.uso().then(({ data }) => { if (data) setUsoIA(data) })
-  }, [isOpen, voiceOpen, scanOpen])
+  }, [isOpen, voiceOpen, scanOpen, limitado])
 
   // "Ver planes" desde el aviso de límite: cerrar el chat para que se vea Mi plan
   useEffect(() => {
@@ -274,6 +287,7 @@ export function CoachFab() {
   // Otros módulos pueden abrir el chat con una pregunta (ej. "Tu futuro" en el simulador, o un enlace viejo a Proyecciones)
   useEffect(() => {
     const onAsk = (e: Event) => {
+      if (bloqueoIA.current("coach")) return
       const mensaje = (e as CustomEvent<{ mensaje?: string }>).detail?.mensaje
       setIsOpen(true)
       if (mensaje) setTimeout(() => enviar(mensaje), 50)
@@ -492,6 +506,7 @@ export function CoachFab() {
 
   const abrirVoz = () => {
     setShowSatellites(false)
+    if (bloqueoIA.current("dictado")) return
     // El chat (z-60) tapaba el diálogo del dictado: se cierra para que se vea
     setIsOpen(false)
     setChatEscuchando(false)
@@ -571,6 +586,7 @@ export function CoachFab() {
   // ══════════════════════════════════════════════════════════════════════════
   const abrirScanner = () => {
     setShowSatellites(false)
+    if (bloqueoIA.current("escaneo")) return
     setScanOpen(true)
     resetScan()
   }
@@ -687,7 +703,7 @@ export function CoachFab() {
               </div>
             ))}
           </div>
-          <BotonCoach onClick={() => setIsOpen(true)} hover={fabHover} />
+          <BotonCoach onClick={() => { if (!bloqueoIA.current("coach")) setIsOpen(true) }} hover={fabHover} />
         </div>
       )}
 

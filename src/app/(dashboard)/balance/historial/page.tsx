@@ -76,7 +76,7 @@ export default function HistorialPage() {
   const [busqueda, setBusqueda] = useState("")
   const [mesModalOpen, setMesModalOpen] = useState(false)
   // Cuántos meses de historial ve según el plan (FREE 3, PLUS 24, PRO sin límite)
-  const { limite } = usePlan()
+  const { limite, limitado } = usePlan()
   const mesesPlan = limite("mesesHistorial") ?? 999999
   const { refetch } = useFinanceData()
   const { toast } = useToast()
@@ -217,7 +217,7 @@ export default function HistorialPage() {
           </div>
         </header>
 
-        {/* Buen momento: el mes se acaba y en FREE se oculta del historial el día 1 */}
+        {/* Buen momento: el mes se acaba y en la versión limitada se oculta del historial el día 1 */}
         {mesesPlan <= 1 && (() => {
           const hoy = new Date(), fin = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).getDate()
           if (fin - hoy.getDate() > 4) return null
@@ -379,8 +379,8 @@ export default function HistorialPage() {
                       setMesModalOpen(false)
                       if (m.bloqueado) {
                         window.dispatchEvent(new CustomEvent("kiri:limite", { detail: {
-                          codigo: "FUNCION", mejora: { plan: tr("KIRI PLUS") },
-                          mensaje: tr("En tu plan ves los últimos {0} meses de historial. Con KIRI PLUS ves 24 meses y con KIRI PRO todo tu historial.", [mesesPlan]),
+                          codigo: "FUNCION", mejora: { plan: limitado ? "KIRI BÁSICO" : tr("KIRI PLUS") },
+                          mensaje: limitado ? tr("En la versión limitada ves solo el mes actual. Con KIRI BÁSICO ves 3 meses de historial y con KIRI PLUS 24.") : tr("En tu plan ves los últimos {0} meses de historial. Con KIRI PLUS ves 24 meses y con KIRI PRO todo tu historial.", [mesesPlan]),
                         } }))
                         return
                       }

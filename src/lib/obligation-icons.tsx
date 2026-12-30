@@ -3,7 +3,7 @@
 import {
   Zap, Wifi, Home, Car, Heart, GraduationCap, Smartphone,
   Tv, Music, Dumbbell, ShoppingBag, CreditCard, Building2,
-  Landmark, Receipt, Droplets, Flame,
+  Landmark, Receipt, Droplets, Flame, Sprout,
 } from "lucide-react"
 import { tr } from "@/lib/i18n"
 
@@ -23,6 +23,9 @@ interface ObligationIcon {
 }
 
 const ICON_RULES: { keywords: string[]; icon: React.ReactNode; color: string; bgColor: string }[] = [
+  // Su plan de Kiri
+  { keywords: ["kiri finance"],
+    icon: <Sprout className="h-4 w-4" />, color: "text-kiri-emerald", bgColor: "bg-kiri-emerald/10" },
   // Streaming & Entretenimiento
   { keywords: ["netflix", "disney", "hbo", "prime video", "paramount", "star+", "crunchyroll"],
     icon: <Tv className="h-4 w-4" />, color: "text-red-500", bgColor: "bg-red-500/10" },

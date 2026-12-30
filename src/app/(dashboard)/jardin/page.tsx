@@ -17,6 +17,7 @@ import { InviteLinkModal } from "@/components/social/InviteLinkPanel"
 import { calcularClima, type ObligacionClima } from "@/lib/garden-clima"
 import { tocarTrueno, prepararAudio, tocarToque, tocarPremio } from "@/lib/thunder-sound"
 import { usePlan } from "@/lib/plan-context"
+import { AvisoLimitada } from "@/components/plan/VersionLimitada"
 import { OfertaPlan, irAPlanes } from "@/components/plan/OfertaPlan"
 import {
   useJardinJuego, useCombo, useToquesSeguidos, useCosechaFrutos, FrutosArbol, ComboBadge, PremioSacudida, type PremioDelArbol, BotonRegar, HoyEnTuJardin, VuelosXP,
@@ -244,7 +245,7 @@ export default function JardinPage() {
   const { user: authUser } = useAuth()
   const { debts, fixedExpenses, totalAhorrado, savingsHistory, loading: financeLoading } = useFinanceData()
   const { streakActual, badgesDesbloqueados, capullos, xpFromMissions, xpFromWatering, xpFromJardin, xpFromRacha, loading: streakLoading } = useStreaks(incomeFrequency)
-  const { plan } = usePlan()
+  const { plan, limitado } = usePlan()
   const { budgetCategories } = useBudgetCategories()
 
   const [wallet, setWallet] = useState<WalletState>({
@@ -866,6 +867,8 @@ export default function JardinPage() {
           </div>
           <Button size="sm" onClick={() => irAPlanes(router, "prueba_por_terminar")} className="shrink-0 bg-kiri-emerald text-white hover:bg-kiri-emerald/90">{tr("Elegir plan")}</Button>
         </motion.div>
+      ) : limitado ? (
+        <AvisoLimitada origen="limitada_jardin" />
       ) : streakActual >= 7 ? (
         <OfertaPlan origen="racha" icono={Flame} cerrable compacta
           titulo={tr("{0} días seguidos cuidando tu plata. Mira a dónde te lleva ese ritmo con tus proyecciones de KIRI PLUS", [streakActual])} />

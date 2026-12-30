@@ -10,8 +10,9 @@ import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { motion, useReducedMotion } from "framer-motion"
-import { CalendarDays, ChevronRight, Gift, Check, ShoppingBag, Sparkles, Target, Wallet, Flag } from "lucide-react"
+import { CalendarDays, ChevronRight, Gift, Check, ShoppingBag, Sparkles, Target, Wallet, Flag, Lock, Sprout } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { usePlan } from "@/lib/plan-context"
 import { planSemanalApi, type PlanSemanal } from "@/lib/api-client"
 import { useStreaks } from "@/hooks/use-streaks"
 import { useMissions } from "@/hooks/use-missions"
@@ -65,13 +66,16 @@ export function SemanaHero({ obligaciones, saldo, frequency, diasCobro, formatAm
   const [plan, setPlan] = useState<PlanSemanal | null>(null)
   const [cargado, setCargado] = useState(false)
   const periodo = periodoActual(frequency, diasCobro)
+  // Versión limitada: sin plan semanal (y sin pedirlo, que abriría el aviso de límite)
+  const { plan: miPlan, limitado } = usePlan()
+  const puedePedir = listo && !!miPlan && !limitado
 
   const cargar = useCallback(async () => {
-    if (!listo) return
+    if (!puedePedir) return
     const { data } = await planSemanalApi.get(obligaciones)
     setCargado(true)
     if (data) setPlan(data)
-  }, [obligaciones, listo])
+  }, [obligaciones, puedePedir])
 
   useEffect(() => { const t = setTimeout(cargar, 250); return () => clearTimeout(t) }, [cargar, saldo])
   useEffect(() => {
@@ -126,7 +130,15 @@ export function SemanaHero({ obligaciones, saldo, frequency, diasCobro, formatAm
       {/* Semana */}
       <div className="relative mt-5 flex items-center gap-4">
         <div className="flex-1 min-w-0">
-          {!cargado ? (
+          {limitado ? (
+            <>
+              <p className="flex items-center gap-1.5 text-sm font-black"><Lock className="h-3.5 w-3.5 text-kiri-mint" />{tr("Tu plan de cada semana está en pausa")}</p>
+              <p className="mt-0.5 text-[11px] leading-snug text-white/70">{tr("Con un plan, Kiri te dice cuánto puedes gastar cada semana hasta tu próximo cobro.")}</p>
+              <Link href="/mi-plan?origen=limitada_inicio#planes" className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-black text-kiri-forest">
+                <Sprout className="h-3.5 w-3.5" />{tr("Ver planes")}
+              </Link>
+            </>
+          ) : !cargado ? (
             <div className="space-y-2"><div className="h-3 w-32 rounded bg-white/15 animate-pulse" /><div className="h-8 w-40 rounded bg-white/15 animate-pulse" /></div>
           ) : sinPlan ? (
             <>
@@ -159,7 +171,7 @@ export function SemanaHero({ obligaciones, saldo, frequency, diasCobro, formatAm
             </>
           )}
         </div>
-        {cargado && !sinPlan && (
+        {cargado && !sinPlan && !limitado && (
           <Link href="/gestion" aria-label={tr("Ver tu plan de la semana")} className="relative h-24 w-24 shrink-0">
             <svg viewBox="0 0 80 80" className="h-full w-full -rotate-90">
               <circle cx="40" cy="40" r={r} fill="none" strokeWidth="8" className="stroke-white/10" />

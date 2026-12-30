@@ -10,7 +10,7 @@
  */
 
 export const LEGAL_VERSIONS = {
-  terms: "kiri-terminos-2026-12-10",
+  terms: "kiri-terminos-2026-12-30",
   habeasData: "kiri-datos-2026-09-30",
 } as const
 
@@ -37,7 +37,7 @@ export const KIRI_TERMS: LegalDocument = {
   key: "terminos",
   title: "Términos y Condiciones de Uso de Kiri Finance",
   version: LEGAL_VERSIONS.terms,
-  updated: "10 de diciembre de 2026",
+  updated: "30 de diciembre de 2026",
   intro:
     "Kiri Finance (\"Kiri\") es una aplicación de finanzas personales operada por CycloNet S.A.S. Te ayuda a registrar y " +
     "organizar tus ingresos, gastos, deudas y ahorros. Al crear tu cuenta o seguir usando Kiri aceptas estos términos.",
@@ -79,7 +79,7 @@ export const KIRI_TERMS: LegalDocument = {
       items: [
         "Kiri Finance tiene tres planes pagos: KIRI BÁSICO, KIRI PLUS y KIRI PRO, mensuales o anuales, con el precio y los beneficios publicados en \"Mi plan\" al momento de contratar.",
         "Al crear tu cuenta (o, si ya la tenías, al entrar después de esta actualización) tienes 30 días de prueba gratis de KIRI BÁSICO, sin tarjeta y sin cobro automático al terminar. Kiri te avisa antes de que termine.",
-        "Al terminar la prueba, para seguir usando Kiri debes elegir un plan. Mientras no lo hagas solo podrás entrar a \"Mi plan\" y a tu perfil (donde también puedes eliminar tu cuenta). Tus registros no se borran: al suscribirte vuelve todo como estaba.",
+        "Al terminar la prueba, Kiri te muestra los planes. Si no eliges ninguno, sigues usando Kiri en una versión limitada: registras a mano tus gastos, ingresos, deudas y gastos fijos y conservas tu árbol y tu racha, pero sin Kiri Coach, dictado ni escáner, sin el plan de cada semana y con menos categorías, bolsillos e historial. Esa versión no es un plan y sus límites pueden cambiar. Tus registros no se borran: al suscribirte vuelve todo como estaba.",
         "La primera vez que te suscribes, pagando mensual, tu primer mes tiene un precio de bienvenida publicado en \"Mi plan\"; desde el segundo mes pagas el precio normal.",
         "Las recompensas de \"Invita y gana\" (monedas, cofres, aspectos para tu árbol, días de KIRI BÁSICO o descuentos en tu factura) se describen en \"Mi plan\" y pueden cambiar; las ya entregadas se respetan.",
         "Al suscribirte desde la web se genera un contrato que firmas al aceptar estos Términos; las facturas se gestionan en Authoriza y se pagan por FactoNet. En la app del celular también puedes suscribirte con la App Store o Google Play, que cobran según sus propias condiciones.",
