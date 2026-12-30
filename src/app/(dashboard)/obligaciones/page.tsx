@@ -57,6 +57,7 @@ import { getPeriodDateRange, getPeriodRangeLabel } from "@/lib/period-filter"
 import { esDelPeriodo, pendienteDelPeriodo, pagadoDelPeriodo, ordenarObligaciones } from "@/lib/obligaciones-periodo"
 import { prestamoEnPeriodo } from "@/lib/obligaciones-pendientes"
 import { getDisplayAmount } from "@/lib/distribucion-billetera"
+import { AvisoTasaAnual } from "@/components/obligaciones/AvisoTasaAnual"
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 type Tab = "gastos_fijos" | "deudas" | "me_deben"
@@ -92,6 +93,8 @@ const emptyDebtForm: DebtForm = {
 const emptyFixedForm: FixedForm = { nombre: "", monto: "", frecuencia: "mensual", diasPago: "" }
 
 /** Lo que falta de la cuota de este periodo (lo dice el servidor: sabe si la cuota se editó después de pagar) */
+/** Lo que se paga la primera vez de un gasto que todavía no empieza */
+const cuotaPorVenir = (x: FixedExpense) => (!x.activoDesdePeriodo || !x.periodoSiguiente || x.activoDesdePeriodo <= x.periodoSiguiente ? x.cuotaSiguiente : undefined) ?? getDisplayAmount(x)
 const faltaDe = (x: Debt | FixedExpense | null) => !x ? 0 : x.faltaEstePeriodo ?? Math.max(0, getDisplayAmount(x) - (x.montoPagadoEstePeriodo ?? 0))
 
 /** Su primera cuota es la del próximo periodo: lo que se pague ahora es un adelanto de esa */
@@ -169,6 +172,12 @@ export default function ObligacionesPage() {
     if (searchParams.get('tab') === 'me_deben') setActiveTab('me_deben')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams])
+
+  // Desde la bienvenida de un plan: su gasto fijo, a la vista aunque se pague el otro periodo
+  const verPlan = searchParams.get('ver') === 'plan'
+  useEffect(() => {
+    if (verPlan) { setActiveTab('gastos_fijos'); setStatusFilter('todas') }
+  }, [verPlan])
 
   // "Registrar gasto" ahora vive en Gestión > Gastos: los enlaces viejos
   // (?registrarGasto=1&categoria=...) se mandan para allá.
@@ -982,7 +991,7 @@ info: infoDePago(d) })),
           ) : (
             <>
               {ordenarObligaciones(fixedExpenses.filter(pasaFiltro), periodPriorityIds).map((fe, i) => (
-                <motion.div key={fe.id} layout className="relative has-[[aria-expanded=true]]:z-40" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.05, type: "spring", stiffness: 320, damping: 28 }}>
+                <motion.div key={fe.id} layout ref={verPlan && fe.origen === "plan_kiri" ? irAlPlan : undefined} className="relative scroll-mt-24 has-[[aria-expanded=true]]:z-40" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.05, type: "spring", stiffness: 320, damping: 28 }}>
                 <FixedCard
                   key={fe.id}
                   item={fe}
@@ -1010,6 +1019,7 @@ info: infoDePago(d) })),
                 />
                 </motion.div>
               ))}
+              {statusFilter === "periodo" && <VieneDespues items={fixedExpenses.filter(fe => fe.pendienteProximoPeriodo && !esDelPeriodo(fe, rangoPeriodo))} formatAmount={formatAmount} onVer={() => setStatusFilter("todas")} />}
             </>
           )}
           <Link href="/balance" className="flex items-center justify-center gap-1.5 text-[11px] font-bold text-cyclon-lavender/70 hover:text-cyclon-lavender transition-colors pt-1">{tr("Ver historial completo en Balance →")}</Link>
@@ -2559,7 +2569,7 @@ function FixedCard({ item, tarjetaNombre, formatAmount, onEdit, onDelete, onTogg
   const montoPagado = item.montoPagadoEstePeriodo ?? 0
   const isPartiallyPaid = esParcial(item)
   // La cuota de este periodo: la mitad en una quincenal, o la que ya pagó aunque después haya cambiado el monto
-  const cuota = getDisplayAmount(item)
+  const cuota = item.pendienteProximoPeriodo ? cuotaPorVenir(item) : getDisplayAmount(item)
   const obligIcon = getObligationIcon(item.nombre)
 
   // Yellow highlight for period priority
@@ -2700,6 +2710,7 @@ function DebtFormFields({
             <Input inputMode="decimal" value={form.tasaInteres ?? ""} onChange={e => set({ tasaInteres: e.target.value.replace(/[^\d.,]/g, "") })} className="h-11 rounded-xl" placeholder={tr("Opcional")} />
           </div>
         </div>
+        <AvisoTasaAnual valor={form.tasaInteres} onUsar={v => set({ tasaInteres: v })} />
         <div className="space-y-1.5">
           <Label className="text-xs font-bold">{tr("Recordarme pagar el día")}</Label>
           <Input type="number" min={1} max={31} value={form.diasPago} onChange={e => set({ diasPago: e.target.value })} className="h-11 rounded-xl w-28 text-center font-bold" placeholder={tr("Fin de mes")} />
@@ -2762,6 +2773,7 @@ function DebtFormFields({
           </div>
         )}
       </div>
+      {isEdit && <AvisoTasaAnual valor={form.tasaInteres} onUsar={v => set({ tasaInteres: v })} />}
 
       {/* Frecuencia de pago */}
       <div className="space-y-1.5">
@@ -2940,6 +2952,37 @@ const ATAJOS_FIJO: Atajo[] = [
 ]
 
 // ─── Filtro "Este periodo" y su resumen ─────────────────────────────────────
+
+/** Al abrir desde la bienvenida: baja hasta la tarjeta del plan (una vez, cuando ya se acomodó la lista) */
+const irAlPlan = (el: HTMLDivElement | null) => {
+  if (!el || el.dataset.visto) return
+  el.dataset.visto = "1"
+  window.setTimeout(() => el.scrollIntoView({ block: "center", behavior: "smooth" }), 500)
+}
+
+/** Gastos nuevos que empiezan a pagarse el otro periodo: sin esto parecía que no habían quedado guardados. */
+function VieneDespues({ items, formatAmount, onVer }: { items: FixedExpense[]; formatAmount: (n: number) => string; onVer: () => void }) {
+  if (items.length === 0) return null
+  return (
+    <div className="pt-1">
+      <p className="mb-1 px-1 text-[11px] font-bold text-muted-foreground">{tr("Viene después")}</p>
+      {items.map(fe => {
+        const icono = getObligationIcon(fe.nombre)
+        return (
+          <button key={fe.id} type="button" onClick={onVer} className="flex w-full items-center gap-3 border-b border-border/60 px-1 py-2.5 text-left last:border-0">
+            <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-full", icono.bgColor, icono.color)}>{icono.icon}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-bold">{fe.nombre}</span>
+              <span className="block text-[11px] text-muted-foreground">{infoDePago(fe).nextDate}</span>
+            </span>
+            <span className="text-sm font-black">{formatAmount(cuotaPorVenir(fe))}</span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 
 type FiltroEstado = "periodo" | "todas" | "pendientes" | "pagadas"
 

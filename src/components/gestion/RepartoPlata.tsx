@@ -11,6 +11,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { CalendarRange, CreditCard, Lock, PiggyBank, ShoppingBag, Sprout } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { OdometerAmount } from "@/components/ui/odometer-amount"
+import { usePlan } from "@/lib/plan-context"
 import { planSemanalApi, type PlanSemanal } from "@/lib/api-client"
 import { cn } from "@/lib/utils"
 import { tr, localeFecha } from "@/lib/i18n"
@@ -85,13 +86,15 @@ export function ResultadoIngreso({ open, onClose, monto, obligaciones, valores, 
 }) {
   const [plan, setPlan] = useState<PlanSemanal | null>(null)
   const [verReparto, setVerReparto] = useState(false)
+  // En la versión limitada no hay plan semanal: se muestra lo que queda libre
+  const { limitado } = usePlan()
   useEffect(() => {
     if (!open) { setPlan(null); setVerReparto(false); return }
     let vivo = true
-    planSemanalApi.get(obligaciones).then(({ data }) => { if (vivo && data) setPlan(data) })
+    if (!limitado) planSemanalApi.get(obligaciones).then(({ data }) => { if (vivo && data) setPlan(data) })
     const t = window.setTimeout(() => setVerReparto(true), 1700)
     return () => { vivo = false; window.clearTimeout(t) }
-  }, [open, obligaciones])
+  }, [open, obligaciones, limitado])
 
   const actual = plan?.semanas.find(s => s.estado === "actual") ?? null
   const semana = actual ? Math.max(0, actual.meta - actual.gastado) : 0
@@ -119,10 +122,10 @@ export function ResultadoIngreso({ open, onClose, monto, obligaciones, valores, 
               </div>
             ) : (
               <div className="rounded-2xl bg-white/15 p-4">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-white/75 flex items-center gap-1.5"><CalendarRange className="h-3.5 w-3.5" />{tr("Esta semana puedes gastar")}</p>
-                {plan ? (
+                <p className="text-[11px] font-bold uppercase tracking-wider text-white/75 flex items-center gap-1.5"><CalendarRange className="h-3.5 w-3.5" />{limitado ? tr("Te queda libre para gastar") : tr("Esta semana puedes gastar")}</p>
+                {plan || limitado ? (
                   <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 260, damping: 18 }} className="origin-left">
-                    <OdometerAmount value={semana} formatAmount={formatAmount} className="text-[34px] leading-none font-black" />
+                    <OdometerAmount value={limitado ? valores.libre : semana} formatAmount={formatAmount} className="text-[34px] leading-none font-black" />
                   </motion.div>
                 ) : <div className="h-9 w-40 rounded-lg bg-white/20 animate-pulse mt-1" />}
                 {plan && actual && (

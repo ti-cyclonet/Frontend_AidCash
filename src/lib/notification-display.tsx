@@ -3,6 +3,7 @@ import {
   CalendarClock, Wallet, ArrowRightLeft, Droplet, Bell, PartyPopper, Target, Home, Receipt, Sprout, Users, Landmark,
 } from "lucide-react"
 import { SOCKET_EVENTS, KiriNotification } from "@/lib/socket-context"
+import { textoAvisoBolsillo } from "@/lib/miembros-bolsillo"
 import { tr } from "@/lib/i18n"
 
 /**
@@ -64,9 +65,7 @@ export function notifTitle(n: KiriNotification): string {
     case SOCKET_EVENTS.INVITE_REJECTED:
       return tr("Tu invitación fue rechazada")
     case SOCKET_EVENTS.SHARED_DEPOSIT:
-      return d.type === "deposit"
-        ? tr("{0} depositó en \"{1}\"", [(d.by as { nombre?: string })?.nombre ?? tr("Tu contacto"), d.pocketName ?? d.nombre])
-        : tr("{0} creó el bolsillo \"{1}\"", [(d.by as { nombre?: string })?.nombre ?? tr("Tu contacto"), d.nombre])
+      return textoAvisoBolsillo(d)
     case SOCKET_EVENTS.LOAN_REQUESTED:
       return tr("{0} solicita un préstamo", [(d.borrower as { nombre?: string })?.nombre ?? tr("Alguien")])
     case SOCKET_EVENTS.LOAN_APPROVED:

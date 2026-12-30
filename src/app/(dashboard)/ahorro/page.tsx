@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils"
 import { useAppContext } from "@/lib/app-context"
 import { useFinanceData } from "@/hooks/use-finance-data"
 import { EmergencyFundSection } from "@/components/recommendations/emergency-fund"
+import { nombresDe, otrosMiembros } from "@/lib/miembros-bolsillo"
 import { emergencyFundApi, userApi, sharedPocketsApi, savingsPocketsApi, type SavingsPocket as ApiSavingsPocket } from "@/lib/api-client"
 import { marcarLluviaDeAhorro } from "@/lib/garden-events"
 import { useAuth } from "@/lib/auth-context"
@@ -695,7 +696,7 @@ function AhorroContent() {
                   <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
                     <Users className="h-3 w-3" />{" "}{tr("Bolsillos compartidos")}</p>
                   {sharedPockets.map(sp => {
-                    const partnerName = sp.userA?.id === authUser?.id ? sp.userB?.nombre : sp.userA?.nombre
+                    const otros = otrosMiembros(sp, authUser?.id)
                     const pct = sp.meta > 0 ? Math.min((sp.balance / sp.meta) * 100, 100) : 0
                     return (
                       <motion.button key={sp.id} type="button" whileTap={{ scale: 0.98 }} onClick={() => router.push(`/social?tab=pockets&id=${sp.id}`)}
@@ -706,7 +707,7 @@ function AhorroContent() {
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className="font-bold text-sm truncate">{sp.nombre}</p>
-                            <p className="text-[10px] text-muted-foreground">{tr("Con {0}", [partnerName ?? tr("compañero")])}</p>
+                            <p className="text-[10px] text-muted-foreground">{tr("Con {0}", [nombresDe(otros)])}</p>
                           </div>
                           <div className="text-right shrink-0">
                             <p className="text-sm font-black">{formatAmount(sp.balance)}</p>

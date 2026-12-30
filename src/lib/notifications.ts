@@ -15,6 +15,7 @@
 
 import { SocketEvent, SOCKET_EVENTS } from "./socket-context"
 import { tr } from "@/lib/i18n"
+import { textoAvisoBolsillo } from "@/lib/miembros-bolsillo"
 
 // ─── Config de sonido ─────────────────────────────────────────────────────────
 
@@ -143,8 +144,8 @@ const EVENT_MESSAGES: Record<string, (data: Record<string, unknown>) => Notifica
     sound: 'success',
   }),
   [SOCKET_EVENTS.SHARED_DEPOSIT]: (data) => ({
-    title: tr("Depósito compartido"),
-    body: tr("{0} depositó en \"{1}\".", [(data.by as any)?.nombre ?? tr("Alguien"), data.pocketName ?? tr("bolsillo")]),
+    title: tr("Ahorro compartido"),
+    body: textoAvisoBolsillo(data),
     url: '/social',
     tag: 'shared-deposit',
     sound: 'success',

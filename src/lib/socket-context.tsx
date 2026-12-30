@@ -15,6 +15,7 @@ import {
 import { io, Socket } from "socket.io-client"
 import { getAccessToken, notificationsApi } from "@/lib/api-client"
 import { useAuth } from "@/lib/auth-context"
+import { esSoloRefresco } from "@/lib/miembros-bolsillo"
 
 // ─── Nombres de eventos (espejo del backend) ──────────────────────────────────
 
@@ -147,7 +148,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     if (!authUser) { setNotifications([]); return }
     notificationsApi.list().then(({ data }) => {
       if (data?.notifications) {
-        setNotifications(data.notifications.map(n => ({
+        setNotifications(data.notifications.filter(n => !esSoloRefresco(n.data)).map(n => ({
           id: n.id,
           event: n.event as SocketEvent,
           data: n.data,
@@ -198,6 +199,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     // Registrar listeners para todos los eventos de notificación
     ;[...NOTIFICATION_EVENTS, ...OTHER_LIVE_EVENTS].forEach((event) => {
       sock.on(event, (data: Record<string, unknown>) => {
+        if (event === SOCKET_EVENTS.SHARED_DEPOSIT && esSoloRefresco(data)) return
         const notif: KiriNotification = {
           id:        `${Date.now()}-${Math.random()}`,
           event,

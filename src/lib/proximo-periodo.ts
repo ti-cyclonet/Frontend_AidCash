@@ -18,7 +18,7 @@
  * obligaciones".
  */
 import type { Debt, FixedExpense, Loan, ObligacionCompartida, IncomeFrequency } from "@/lib/types"
-import { cuotasPendientes, diasDeLaObligacion, etiqueta, fechaDelDia, fechaDelPrestamo, prestamoEnPeriodo } from "@/lib/obligaciones-pendientes"
+import { cuotasPendientes, diasDeLaObligacion, etiqueta, fechaDelDia, fechaDelPrestamo, mesDeCobroAnual, prestamoEnPeriodo } from "@/lib/obligaciones-pendientes"
 import { cuotasDelPlan } from "@/lib/prestamo-cuotas"
 import { getPeriodDateRange } from "@/lib/period-filter"
 import { tr } from "@/lib/i18n"
@@ -51,14 +51,15 @@ function cuotasEnRango(item: Debt | FixedExpense, rango: Rango, now: Date): { fe
   const dias = diasDeLaObligacion(item)
   const { pendActual, pendSiguiente, cuotaSiguiente } = cuotasPendientes(item)
   // Frecuencias raras (semanal, anual) o sin día de pago: una cuota normal, sin fecha
-  if ((frecuencia !== "mensual" && frecuencia !== "quincenal") || dias.length === 0) {
+  const mesAnual = mesDeCobroAnual(item as { frecuencia?: string; fechaCorte?: string })
+  if ((frecuencia !== "mensual" && frecuencia !== "quincenal" && mesAnual === null) || dias.length === 0) {
     return frecuencia === "mensual" || frecuencia === "quincenal" ? [{ fecha: null, monto: cuotaSiguiente }] : []
   }
   const actual = item.periodoActual ?? etiqueta(frecuencia, dias, now)
   const siguiente = item.periodoSiguiente
   const desde = item.activoDesdePeriodo ?? null
   const fechas = [-1, 0, 1, 2, 3].flatMap(m => dias.map(d => fechaDelDia(now.getFullYear(), now.getMonth() + m, d)))
-    .filter(f => dentro(f, rango))
+    .filter(f => dentro(f, rango) && (mesAnual === null || f.getMonth() === mesAnual))
     .sort((a, b) => a.getTime() - b.getTime())
   const vistos = new Set<string>()
   const salida: { fecha: Date | null; monto: number }[] = []

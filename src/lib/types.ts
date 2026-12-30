@@ -100,19 +100,23 @@ export interface SharedDeposit {
   createdAt: string;
 }
 
+export interface MiembroBolsillo {
+  id: string;
+  nombre: string;
+  role?: string;
+  /** Lo que ha puesto en total (aportes menos retiros aprobados) */
+  aportado?: number;
+}
+
 export interface SharedPocket {
   id: string;
   nombre: string;
   /** Entre amigos, familiar o en pareja (decide quién puede estar) */
   tipoGrupo?: "AMIGOS" | "FAMILIA" | "PAREJA";
-  userAId: string;
-  userBId: string;
   balance: number;
   meta: number;
   createdAt: string;
-  updatedAt: string;
-  userA?: SocialUser;
-  userB?: SocialUser;
+  members?: MiembroBolsillo[];
   deposits?: SharedDeposit[];
 }
 
@@ -359,6 +363,8 @@ export interface FixedExpense {
   frecuencia: FixedExpenseFrequency;
   metodoPago?: string | null;
   renovacionAuto: boolean;
+  /** 'plan_kiri' = su suscripción de Kiri, la anota el servidor */
+  origen?: string | null;
   pagadoEstePeriodo: boolean;
   /** Lo que toca en este periodo (la mitad del monto en una quincenal) */
   cuotaPeriodo?: number;

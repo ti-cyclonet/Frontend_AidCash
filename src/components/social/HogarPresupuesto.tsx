@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Heart, Plus, Pencil, Trash2, ReceiptText, Loader2, Crown } from "lucide-react"
 import Link from "next/link"
 import { Card, CardContent } from "@/components/ui/card"
@@ -51,6 +51,10 @@ export function HogarPresupuesto() {
   const [form, setForm] = useState<Form | null>(null)
   const [guardando, setGuardando] = useState(false)
   const [gastoCat, setGastoCat] = useState<HogarCategoria | null>(null)
+  // La hoja se cierra con animación: conserva la categoría para que el título no quede "Gasto en"
+  const ultimaCat = useRef<HogarCategoria | null>(null)
+  if (gastoCat) ultimaCat.current = gastoCat
+  const catHoja = gastoCat ?? ultimaCat.current
   const [gasto, setGasto] = useState({ nombre: "", monto: "" })
   // Cambio de periodo pendiente de confirmar (mensual ⇄ quincenal)
   const [nuevoPeriodo, setNuevoPeriodo] = useState<"mensual" | "quincenal" | null>(null)
@@ -335,7 +339,10 @@ export function HogarPresupuesto() {
       <Dialog open={!!gastoCat} onOpenChange={v => { if (!v) setGastoCat(null) }}>
         <DialogContent className="sm:max-w-sm [&>*]:min-w-0">
           <DialogHeader>
-            <DialogTitle>{tr("{0} Gasto en {1}", [gastoCat?.icono, gastoCat?.nombre])}</DialogTitle>
+            <DialogTitle className="flex items-center gap-2">
+              {catHoja && <IconoCategoria icono={catHoja.icono} className="h-5 w-5 shrink-0" color={catHoja.color} />}
+              {tr("Gasto en {0}", [catHoja?.nombre])}
+            </DialogTitle>
             <DialogDescription>{tr("Sale de tu billetera y suma al presupuesto del hogar. Le avisamos a {0}.", [pareja])}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">

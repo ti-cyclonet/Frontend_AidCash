@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { usePlan, type PlanTier } from "@/lib/plan-context"
+import { QUEDA_GUARDADO, SIGUE_CONTIGO } from "@/components/plan/AccesoPlan"
+import { SUPERFICIE } from "@/components/presupuesto/jardinPresupuesto"
 import {
   Check, Sparkles, Crown, ExternalLink, FileSignature, AlertTriangle,
   Loader2, CheckCircle2, Clock, Gift, Gauge, Infinity as InfinityIcon, MessageCircle,
@@ -168,14 +170,14 @@ export default function MiPlanPage() {
   const primerDe = (p: PlanDisponible) => {
     const t = tierDe(p.displayName || p.name)
     const rango = { FREE: 0, PLUS: 1, PRO: 2 } as const
-    const sinPagar = plan?.acceso === "prueba" || plan?.acceso === "vencido"
+    const sinPagar = plan?.acceso === "prueba" || plan?.acceso === "limitado"
     if (rango[t] < rango[tierActual as PlanTier] || (rango[t] === rango[tierActual as PlanTier] && !sinPagar)) return 0
     const v = plan?.precioPrimerMes && ciclo === "monthly" && p.price > 0 ? plan.precioPrimerMes[t] : 0
     return v && v < p.price ? v : 0
   }
   const pagaHoy = plan?.acceso === "pago"
   const enPrueba = plan?.acceso === "prueba"
-  const vencido = plan?.acceso === "vencido"
+  const limitado = plan?.acceso === "limitado"
   const referidos = plan?.referidos
   const primerMes = plan?.primerMesInvitado
   const tierPagado = esPrestado ? (plan?.tierContrato ?? "FREE") : tierActual
@@ -188,7 +190,7 @@ export default function MiPlanPage() {
   const RANGO: Record<PlanTier, number> = { FREE: 0, PLUS: 1, PRO: 2 }
   const NOMBRE_TIER: Record<PlanTier, string> = { FREE: "KIRI BÁSICO", PLUS: "KIRI PLUS", PRO: "KIRI PRO" }
   const ofertaBienvenida = plan?.precioPrimerMes
-    ? (["FREE", "PLUS", "PRO"] as PlanTier[]).filter(t => RANGO[t] > RANGO[tierActual as PlanTier] || ((enPrueba || vencido) && t === tierActual))
+    ? (["FREE", "PLUS", "PRO"] as PlanTier[]).filter(t => RANGO[t] > RANGO[tierActual as PlanTier] || ((enPrueba || limitado) && t === tierActual))
     : []
   const textoOferta = ofertaBienvenida.map(t => tr("{0} en {1}", [formatCOP(plan!.precioPrimerMes![t]), NOMBRE_TIER[t]]))
   const diasPrueba = esPrestado && plan?.pruebaHasta
@@ -247,12 +249,13 @@ export default function MiPlanPage() {
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold">{tr("Mi plan")}</h1>
-          <div className="text-muted-foreground mt-1 flex items-center gap-2 flex-wrap">{tr("Tu plan actual:")}{" "}<Badge className={cn("border-0", tierActual === "PRO" ? "bg-amber-400/20 text-amber-700 dark:text-amber-300" : "bg-kiri-emerald/15 text-kiri-emerald")}>{plan?.planName ?? tr("KIRI BÁSICO")}{enPrueba ? ` · ${tr("prueba gratis")}` : vencido ? ` · ${tr("prueba terminada")}` : ""}</Badge>
+          <div className="text-muted-foreground mt-1 flex items-center gap-2 flex-wrap">{limitado ? tr("Sin plan:") : tr("Tu plan actual:")}{" "}<Badge className={cn("border-0", limitado ? "bg-stone-500/15 text-stone-600 dark:text-stone-300" : tierActual === "PRO" ? "bg-amber-400/20 text-amber-700 dark:text-amber-300" : "bg-kiri-emerald/15 text-kiri-emerald")}>{plan?.planName ?? tr("KIRI BÁSICO")}{enPrueba ? ` · ${tr("prueba gratis")}` : ""}</Badge>
           </div>
         </div>
-        <Button onClick={() => setVerPlanes(true)} className={cn("gap-2 shrink-0 w-full sm:w-auto", !tienePlanPago && "bg-amber-500 hover:bg-amber-600 text-white")}>
+        {/* En la versión limitada el botón va en su tarjeta, abajo */}
+        {!limitado && <Button onClick={() => setVerPlanes(true)} className={cn("gap-2 shrink-0 w-full sm:w-auto", !tienePlanPago && "bg-amber-500 hover:bg-amber-600 text-white")}>
           <Crown className="h-4 w-4" />{" "}{tr("Cambiar de plan")}
-        </Button>
+        </Button>}
       </div>
 
       {/* Prueba gratis de KIRI BÁSICO: días que quedan */}
@@ -269,19 +272,33 @@ export default function MiPlanPage() {
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-black">{plan.pruebaBasico.diasRestantes <= 1 ? tr("Hoy es el último día de tu prueba") : tr("Estás probando KIRI BÁSICO gratis: te quedan {0} días", [plan.pruebaBasico.diasRestantes])}</p>
-              <p className="text-xs text-muted-foreground">{tr("Sin tarjeta. Al terminar eliges tu plan para seguir; nada de lo que registraste se borra.")}</p>
+              <p className="text-xs text-muted-foreground">{tr("Sin tarjeta. Al terminar eliges tu plan o sigues en una versión limitada; nada de lo que registraste se borra.")}</p>
             </div>
             <Button onClick={() => setVerPlanes(true)} className="shrink-0 gap-1.5 bg-kiri-emerald text-white hover:bg-kiri-emerald/90"><Sparkles className="h-4 w-4" />{tr("Elegir mi plan")}</Button>
           </div>
         </div>
       )}
 
-      {/* Terminó la prueba: solo Mi plan y Perfil siguen abiertos */}
-      {vencido && !cambioPendiente && !listo && (
-        <div className="rounded-2xl border border-amber-400/50 bg-amber-400/10 p-4">
-          <p className="text-sm font-black">{tr("Terminó tu prueba gratis")}</p>
-          <p className="text-xs text-muted-foreground">{tr("Elige tu plan para seguir usando Kiri. Todo lo que registraste sigue aquí, y tu árbol te espera.")}</p>
-          <Button onClick={() => { planApi.evento("oferta_click", "prueba_terminada"); setOrigenOferta("prueba_terminada"); setVerPlanes(true) }} className="mt-3 w-full gap-1.5 bg-amber-500 text-white hover:bg-amber-600 sm:w-auto"><Crown className="h-4 w-4" />{tr("Elegir mi plan")}</Button>
+      {/* Terminó la prueba y no tiene plan: qué conserva y qué vuelve al elegir uno */}
+      {limitado && !cambioPendiente && !listo && (
+        <div className={cn(SUPERFICIE, "p-5")}>
+          <p className="text-base font-black">{tr("Estás en la versión limitada")}</p>
+          <p className="text-xs text-muted-foreground">{tr("Puedes elegir un plan cuando quieras y todo vuelve como estaba.")}</p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            {([[tr("Sigue contigo"), SIGUE_CONTIGO, true], [tr("Te espera hasta que elijas un plan"), QUEDA_GUARDADO, false]] as const).map(([titulo, filas, si]) => (
+              <div key={titulo}>
+                <p className={cn("mb-2 text-xs font-black", si ? "text-kiri-emerald dark:text-emerald-300" : "text-muted-foreground")}>{titulo}</p>
+                <ul className="space-y-2">
+                  {filas.map(f => (
+                    <li key={f.t} className={cn("flex items-center gap-2.5 text-[12.5px] leading-snug", !si && "text-muted-foreground")}>
+                      <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-lg", si ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-stone-500/10 text-stone-500")}><f.i className="h-3.5 w-3.5" /></span>{f.t}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+          <Button onClick={() => { planApi.evento("oferta_click", "prueba_terminada"); setOrigenOferta("prueba_terminada"); setVerPlanes(true) }} className="mt-4 h-11 w-full gap-1.5 rounded-2xl bg-kiri-emerald font-black text-white hover:bg-kiri-emerald/90"><Crown className="h-4 w-4" />{tr("Elegir mi plan")}</Button>
         </div>
       )}
 
@@ -463,7 +480,7 @@ export default function MiPlanPage() {
                   ) : pendiente ? (
                     <Button onClick={abrirFactonet} disabled={nativo} variant="outline" className="w-full gap-2"><Clock className="h-4 w-4" />{" "}{tr("Pendiente de firma")}</Button>
                   ) : p.price === 0 ? (
-                    <p className="text-[11px] text-muted-foreground text-center">{tr("Ya no hay plan gratis: elige KIRI BÁSICO, PLUS o PRO.")}</p>
+                    <p className="text-[11px] text-muted-foreground text-center">{tr("Elige KIRI BÁSICO, PLUS o PRO.")}</p>
                   ) : tierDe(nombre) === "FREE" && tienePlanPago ? (
                     <p className="text-[11px] text-muted-foreground text-center">{tr("Para bajarte a KIRI BÁSICO, escríbenos desde Perfil → Soporte.")}</p>
                   ) : nativo && pagaConContrato ? (

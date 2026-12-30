@@ -13,9 +13,10 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { ChevronDown } from "lucide-react"
-import { Card, CardContent } from "@/components/ui/card"
+import { DuoPareja, Petalos, tarjetaSocial } from "@/components/social/jardinSocial"
 import { UserAvatar } from "@/components/social/UserAvatar"
 import { cn } from "@/lib/utils"
+import { tr } from "@/lib/i18n"
 
 export interface Persona { id: string; nombre: string; avatarUrl?: string | null }
 export interface GrupoPersona<T> { persona: Persona; items: T[] }
@@ -32,8 +33,13 @@ export function agruparPorPersona<T>(items: T[], personaDe: (item: T) => Persona
   return Array.from(grupos.values())
 }
 
-export function GrupoDePersona({ persona, resumen, detalle, abierto, onToggle, children }: {
+export function GrupoDePersona({ persona, yo, esPareja, resumen, detalle, porRevisar = 0, abierto, onToggle, children }: {
   persona: Persona
+  yo: Persona
+  /** Lo de la pareja se distingue: los dos juntos, en rosado */
+  esPareja?: boolean
+  /** Cuántas cosas esperan mi respuesta */
+  porRevisar?: number
   /** Línea corta debajo del nombre, p. ej. "2 préstamos" */
   resumen: string
   /** Dato destacado a la derecha, p. ej. "Le debes $ 1.135.000" */
@@ -43,31 +49,31 @@ export function GrupoDePersona({ persona, resumen, detalle, abierto, onToggle, c
   children: ReactNode
 }) {
   return (
-    <Card id={`social-persona-${persona.id}`} className="border-none bg-card rounded-3xl shadow-sm overflow-hidden scroll-mt-24">
-      <CardContent className="p-0">
+    <section id={`social-persona-${persona.id}`} className={cn("scroll-mt-24", esPareja ? "relative overflow-hidden rounded-[2rem] border border-pink-200/70 bg-gradient-to-b from-[#FFE4EC] to-[#FFF6F4] dark:border-pink-400/15 dark:from-[#331a26] dark:to-[#1d171a]" : tarjetaSocial("AMIGOS"))}>
+        {esPareja && <Petalos n={3} />}
         <button type="button" onClick={onToggle} aria-expanded={abierto}
-          className="w-full p-4 flex items-center gap-3 text-left hover:bg-muted/30 transition-colors">
-          <UserAvatar nombre={persona.nombre} avatarUrl={persona.avatarUrl} className="h-11 w-11 shrink-0" fallbackClassName="bg-cyclon-lavender/10 text-cyclon-lavender" />
+          className="relative w-full p-4 flex items-center gap-3 text-left">
+          {esPareja ? <DuoPareja yo={yo} pareja={persona} /> : <UserAvatar nombre={persona.nombre} avatarUrl={persona.avatarUrl} className="h-11 w-11 shrink-0 border-2 border-white shadow-md dark:border-card" fallbackClassName="bg-kiri-mint text-kiri-emerald" />}
           <div className="flex-1 min-w-0">
-            <p className="font-bold text-sm truncate">{persona.nombre}</p>
+            <p className={cn("font-black text-sm truncate", esPareja && "text-pink-900 dark:text-pink-100")}>{esPareja ? tr("Tú y {0}", [persona.nombre.split(" ")[0]]) : persona.nombre}</p>
             <p className="text-[11px] text-muted-foreground truncate">{resumen}</p>
             {/* Debajo del nombre (no a la derecha): así el nombre completo cabe en el celular */}
             {detalle && (
               <p className={cn("text-xs font-black tabular-nums truncate mt-0.5",
-                detalle.tono === "debo" ? "text-cyclon-pink" : detalle.tono === "me-deben" ? "text-cyclon-sky" : "text-foreground")}>
+                detalle.tono === "debo" ? "text-orange-700 dark:text-orange-400" : detalle.tono === "me-deben" ? "text-kiri-emerald dark:text-emerald-400" : "text-foreground")}>
                 {detalle.texto}
               </p>
             )}
           </div>
+          {porRevisar > 0 && <span className="shrink-0 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-amber-950">{tr("{0} por revisar", [porRevisar])}</span>}
           <ChevronDown className={cn("h-4 w-4 text-muted-foreground shrink-0 transition-transform", abierto && "rotate-180")} />
         </button>
         {abierto && (
-          <div className="border-t border-border/50 bg-muted/20 p-2.5 space-y-2.5 animate-in fade-in slide-in-from-top-1 duration-200">
+          <div className="relative px-2.5 pb-2.5 space-y-2.5 animate-in fade-in slide-in-from-top-1 duration-200">
             {children}
           </div>
         )}
-      </CardContent>
-    </Card>
+    </section>
   )
 }
 

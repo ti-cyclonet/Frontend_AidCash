@@ -156,9 +156,9 @@ export default function BalancePage() {
           {/* Filtro de tiempo */}
           <Segmentado className="w-full max-w-md" valor={timeframe} onChange={setTimeframe} color="bg-kiri-emerald"
             opciones={TIMEFRAMES.map(tf => ({ v: tf.value, t: tf.label }))} />
-          {/* El plan recortó el rango (KIRI FREE ve 3 meses; PLUS 24) */}
+          {/* El plan recortó el rango (versión limitada 1 mes; BÁSICO 3; PLUS 24) */}
           {report?.historialLimitado && (
-            <Link href="/mi-plan#planes" className="text-[11px] text-center text-muted-foreground bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-1.5 hover:bg-amber-500/15">{tr("Tu plan muestra los últimos {0} meses.", [report.historialLimitado.meses])}{report.historialLimitado.mejora && <strong className="text-amber-700 dark:text-amber-400">{" "}{tr("Con {0} ves más →", [report.historialLimitado.mejora.plan])}</strong>}
+            <Link href="/mi-plan#planes" className="text-[11px] text-center text-muted-foreground bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-1.5 hover:bg-amber-500/15">{report.historialLimitado.meses <= 1 ? tr("En la versión limitada ves solo el mes actual.") : tr("Tu plan muestra los últimos {0} meses.", [report.historialLimitado.meses])}{report.historialLimitado.mejora && <strong className="text-amber-700 dark:text-amber-400">{" "}{tr("Con {0} ves más →", [report.historialLimitado.mejora.plan])}</strong>}
             </Link>
           )}
           <div className="flex flex-wrap items-center justify-center gap-2">

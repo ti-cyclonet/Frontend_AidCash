@@ -40,7 +40,7 @@ export function EncabezadoInicio({ nombre, saldo, formatAmount }: {
   saldo: number
   formatAmount: (n: number) => string
 }) {
-  const { plan, tier } = usePlan()
+  const { plan, tier, limitado } = usePlan()
   const [oculto, setOculto] = useState(false)
   const [s, setS] = useState<ReturnType<typeof saludo> | null>(null)
   useEffect(() => {
@@ -50,10 +50,10 @@ export function EncabezadoInicio({ nombre, saldo, formatAmount }: {
   const alternar = () => setOculto(v => { localStorage.setItem(LLAVE_OCULTO, v ? "0" : "1"); return !v })
 
   // "KIRI PRO (Test)" → "KIRI PRO": lo de los paréntesis no cabe y no le dice nada al usuario
-  const nombrePlan = (plan?.planName || tr("KIRI BÁSICO")).replace(/\s*\(.*?\)\s*/g, " ").trim()
+  const nombrePlan = limitado ? tr("Versión limitada") : (plan?.planName || tr("KIRI BÁSICO")).replace(/\s*\(.*?\)\s*/g, " ").trim()
   const enPrueba = plan?.acceso === "prueba" || plan?.fuente === "prueba"
   const IconoPlan = tier === "PRO" ? Crown : tier === "PLUS" ? Sparkles : Sprout
-  const colorPlan = tier === "PRO"
+  const colorPlan = limitado ? "from-stone-200 to-stone-300 text-stone-700 shadow-stone-500/20" : tier === "PRO"
     ? "from-amber-300 to-amber-500 text-amber-950 shadow-amber-500/30"
     : tier === "PLUS" ? "from-sky-300 to-indigo-400 text-indigo-950 shadow-indigo-500/25"
     : "from-emerald-300 to-emerald-500 text-emerald-950 shadow-emerald-500/25"

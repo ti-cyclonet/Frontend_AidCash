@@ -25,6 +25,8 @@ import { planSemanalApi, PlanSemanal, SemanaPlan, ConsejoPlan } from "@/lib/api-
 import { tr, localeFecha } from "@/lib/i18n"
 import { marcarSemanaDelPlan } from "@/lib/garden-events"
 import { OfertaPlan } from "@/components/plan/OfertaPlan"
+import { PlanSemanalBloqueado } from "@/components/plan/VersionLimitada"
+import { usePlan } from "@/lib/plan-context"
 
 type Fmt = (n: number) => string
 
@@ -40,11 +42,14 @@ const rango = (s: SemanaPlan) => `${fecha(s.inicio).getDate()} – ${diaMes(s.fi
  */
 export function PlanSemanalCard({ obligaciones, saldo, formatAmount, listo = true }: { obligaciones: number; saldo: number; formatAmount: Fmt; listo?: boolean }) {
   const [plan, setPlan] = useState<PlanSemanal | null>(null)
+  // Versión limitada: sin plan semanal (y sin pedirlo, que abriría el aviso de límite)
+  const { plan: miPlan, limitado } = usePlan()
+  const puedePedir = listo && !!miPlan && !limitado
   const [cargando, setCargando] = useState(true)
   const vistos = useRef<Set<string>>(new Set())
 
   const cargar = useCallback(async () => {
-    if (!listo) return
+    if (!puedePedir) return
     const { data } = await planSemanalApi.get(obligaciones)
     setCargando(false)
     if (!data) return
@@ -57,7 +62,7 @@ export function PlanSemanalCard({ obligaciones, saldo, formatAmount, listo = tru
       vistos.current.add(clave)
       marcarSemanaDelPlan(clave, s.estado === "lograda")
     }
-  }, [obligaciones, listo])
+  }, [obligaciones, puedePedir])
 
   // Recalcular cuando cambia el saldo o las obligaciones (con un respiro para no pedir de más)
   useEffect(() => {
@@ -72,6 +77,7 @@ export function PlanSemanalCard({ obligaciones, saldo, formatAmount, listo = tru
     return () => { window.removeEventListener("kiri:wallet-updated", refrescar); window.removeEventListener("focus", refrescar) }
   }, [cargar])
 
+  if (limitado) return <PlanSemanalBloqueado />
   if (cargando && !plan) {
     return <div className="h-64 rounded-3xl bg-muted/40 animate-pulse" />
   }

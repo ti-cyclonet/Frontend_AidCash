@@ -27,10 +27,8 @@ export function ParejaChallenge({ connection, myId }: ParejaChallengeProps) {
 
   useEffect(() => {
     connectionsApi.getShared(connection.id).then(({ data }) => {
-      if (data?.pockets?.length) {
-        // El más reciente entre ambos — normalmente hay uno solo, la meta de pareja
-        setPocket(data.pockets[0])
-      }
+      // Solo un ahorro de los dos: en uno de grupo también ponen otras personas
+      setPocket(data?.pockets?.find(p => p.members.length === 2) ?? null)
     })
   }, [connection.id])
 

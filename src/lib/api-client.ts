@@ -16,6 +16,7 @@ import type { MissionsResponse, RewardResult, SocialUser, FriendsGardenResponse,
 import { LEGAL_VERSIONS } from "./legal/kiri-legal"
 import { marcarLluviaDeAhorro, marcarGastoHormiga, marcarSolDeIngreso, marcarPagoRealizado } from './garden-events'
 import { tr, idioma } from "@/lib/i18n"
+import { marcarLimiteAvisado } from "@/lib/limite-avisado"
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api'
 
@@ -227,17 +228,13 @@ async function apiDirecto<T = unknown>(
     const data = await res.json().catch(() => null)
 
     if (!res.ok) {
-      // Terminó la prueba del Básico sin plan pago: <AccesoPlan> muestra los planes
-      if (res.status === 402 && data?.code === 'PLAN_VENCIDO') {
-        if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('kiri:plan-vencido'))
-        return { data: null, error: data?.error || tr("Elige tu plan para seguir usando Kiri."), status: 402 }
-      }
       // Límite del plan (403 LIMITE/FUNCION) o cuota de IA agotada (429): se
       // avisa a <LimitePlanDialog> para ofrecer "Ver planes" en cualquier pantalla.
       const codigo = data?.codigo as string | undefined
       if (codigo === 'LIMITE' || codigo === 'FUNCION' || codigo === 'CUOTA_IA') {
         const mensaje = (codigo === 'CUOTA_IA' ? data?.error : data?.message) || tr("Tu plan no incluye esto.")
         if (typeof window !== 'undefined') {
+          marcarLimiteAvisado(mensaje)
           window.dispatchEvent(new CustomEvent<LimitePlanEvento>('kiri:limite', {
             detail: { codigo, mensaje, plan: data?.plan, mejora: data?.mejora ?? null },
           }))
@@ -1421,6 +1418,10 @@ export const loansApi = {
     return api<{ loan: Record<string, unknown> }>('/loans/reject', {
       method: 'POST', body: { loanId },
     })
+  },
+  /** Avisarle a quien debe (una vez al día por préstamo) */
+  async recordar(loanId: string) {
+    return api<{ message: string }>(`/loans/${loanId}/recordar`, { method: 'POST' })
   },
   async cancel(loanId: string) {
     return api<{ message: string }>('/loans/cancel', {

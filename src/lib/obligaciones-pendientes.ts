@@ -97,8 +97,14 @@ export function etiqueta(frecuencia: string, dias: number[], fecha: Date): strin
   return `${ym(new Date(fecha.getFullYear(), fecha.getMonth() - 1, 1))}-Q2`
 }
 
-/** Día en que vence la cuota de un periodo (una semanal, al terminar la semana; una anual, en diciembre). */
-export function fechaDelPeriodo(dias: number[], periodo: string): Date | null {
+/** Mes (0-11) en que se cobra una anual con fecha completa ("2027-01-01"); null si solo se sabe el día. */
+export function mesDeCobroAnual(item: { frecuencia?: string; fechaCorte?: string }): number | null {
+  const m = item.frecuencia === "anual" ? /^\d{4}-(\d{2})-\d{2}$/.exec(item.fechaCorte ?? "") : null
+  return m ? Number(m[1]) - 1 : null
+}
+
+/** Día en que vence la cuota de un periodo (una semanal, al terminar la semana; una anual, en su mes o en diciembre si no se sabe). */
+export function fechaDelPeriodo(dias: number[], periodo: string, mesAnual?: number | null): Date | null {
   const m = /^(\d{4})-(\d{2})(?:-Q([12]))?$/.exec(periodo)
   if (m) {
     const [d1, d2] = m[3] ? diasQuincena(dias) : [dias[0] ?? 31, 0]
@@ -109,7 +115,7 @@ export function fechaDelPeriodo(dias: number[], periodo: string): Date | null {
     const f = lunes(new Date(Number(semana[1]), 0, 4))
     return new Date(f.getFullYear(), f.getMonth(), f.getDate() + (Number(semana[2]) - 1) * 7 + 6)
   }
-  return /^\d{4}$/.test(periodo) ? fechaDelDia(Number(periodo), 11, dias[0] ?? 31) : null
+  return /^\d{4}$/.test(periodo) ? fechaDelDia(Number(periodo), mesAnual ?? 11, dias[0] ?? 31) : null
 }
 
 /**
@@ -136,7 +142,8 @@ export function pendienteEnPeriodo(item: ObligacionParaPeriodo, rango: Rango, no
   const { pendActual, pendSiguiente } = cuotasPendientes(item)
 
   // Frecuencias raras (semanal, anual) o sin día: lo de siempre, conservador
-  if ((frecuencia !== "mensual" && frecuencia !== "quincenal") || dias.length === 0) {
+  const mesAnual = mesDeCobroAnual(item)
+  if ((frecuencia !== "mensual" && frecuencia !== "quincenal" && mesAnual === null) || dias.length === 0) {
     const monto = pendActual + atrasos
     return { monto, enPeriodo: true, vencida: atrasos > 0, fecha: null }
   }
@@ -153,7 +160,7 @@ export function pendienteEnPeriodo(item: ObligacionParaPeriodo, rango: Rango, no
   // Cuota del periodo actual: cuenta si vence antes de que termine el periodo
   // (dentro de él, o ya vencida sin pagar). Si vence después, es del siguiente periodo.
   // (una obligación que empieza el próximo periodo no tiene cuota en el actual)
-  const fechaActual = item.pendienteProximoPeriodo ? null : fechaDelPeriodo(dias, actual)
+  const fechaActual = item.pendienteProximoPeriodo ? null : fechaDelPeriodo(dias, actual, mesAnual)
   if (fechaActual) {
     if (dentro(fechaActual)) enPeriodo = true
     if (pendActual > 0 && fechaActual < rango.end) {
@@ -167,7 +174,7 @@ export function pendienteEnPeriodo(item: ObligacionParaPeriodo, rango: Rango, no
   // Cuota del periodo siguiente si su fecha ya cae dentro de este periodo
   // (el periodo del usuario cruza de mes o de quincena)
   if (item.periodoSiguiente) {
-    const fechaSig = fechaDelPeriodo(dias, item.periodoSiguiente)
+    const fechaSig = fechaDelPeriodo(dias, item.periodoSiguiente, mesAnual)
     if (fechaSig && dentro(fechaSig)) {
       enPeriodo = true
       if (pendSiguiente > 0) { monto += pendSiguiente; anotar(fechaSig) }

@@ -51,7 +51,7 @@ export function MascotaKiri({ estado, nivel = 0, className }: { estado: EstadoMa
           <motion.ellipse cx="45" cy="61" rx="1.9" ry="2.3" fill="#1B4332"
             animate={{ scaleY: [1, 1, 0.1, 1] }} transition={{ duration: 3.5, repeat: Infinity, times: [0, 0.9, 0.95, 1] }} style={{ originY: "61px" }} />
           {estado === "escucha"
-            ? <motion.ellipse cx="40" cy="67" rx="2.4" fill="#1B4332" animate={{ ry: 1 + nivel * 3.2 }} transition={{ duration: 0.08 }} />
+            ? <motion.ellipse cx="40" cy="67" rx="2.4" fill="#1B4332" initial={{ ry: 1 }} animate={{ ry: 1 + nivel * 3.2 }} transition={{ duration: 0.08 }} />
             : estado === "piensa"
               ? <path d="M37 67 Q40 66 43 67.5" stroke="#1B4332" strokeWidth="1.6" strokeLinecap="round" fill="none" />
               : <path d="M37 66 Q40 68.5 43 66" stroke="#1B4332" strokeWidth="1.6" strokeLinecap="round" fill="none" />}
