@@ -27,7 +27,9 @@ import { OdometerAmount } from "@/components/ui/odometer-amount"
 import { useFinanceData } from "@/hooks/use-finance-data"
 import { useAppContext } from "@/lib/app-context"
 import { diasDeQuincenas, ingresoDeQuincena, ingresoMensual } from "@/lib/ingresos"
-import { isGenuinelyOverdue, type PeriodInfo } from "@/lib/period-filter"
+import { infoDePago } from "@/lib/payment-schedule"
+import { getDisplayAmount } from "@/lib/distribucion-billetera"
+import { type PeriodInfo } from "@/lib/period-filter"
 import { fechaDelPrestamo } from "@/lib/obligaciones-pendientes"
 import type { ExtraIncome, ExtraIncomeTemporality } from "@/lib/types"
 import { tr, localeFecha } from "@/lib/i18n"
@@ -78,15 +80,15 @@ function usarObligaciones(p: PeriodInfo): ItemObligacion[] {
         orden: parseInt(diaVisible(d.diasPago || "")) || 99,
         monto: p.pendientePorId[d.id] ?? 0, cuota: d.cuotaPeriodo,
         quincenal: d.frecuenciaPago === "quincenal",
-        vencida: isGenuinelyOverdue(d) || (d.montoAtrasado ?? 0) > 0,
+        vencida: infoDePago(d).status === "vencido" || (d.montoAtrasado ?? 0) > 0,
         tipo: (d.tipoDeuda === "TARJETA_CREDITO" ? "tarjeta" : "deuda") as ItemObligacion["tipo"],
       })),
       ...p.periodFixed.map(f => ({
         id: f.id, nombre: f.nombre, dia: diaVisible(f.fechaCorte || ""),
         orden: parseInt(diaVisible(f.fechaCorte || "")) || 99,
-        monto: p.pendientePorId[f.id] ?? 0, cuota: f.monto,
+        monto: p.pendientePorId[f.id] ?? 0, cuota: getDisplayAmount(f),
         quincenal: f.frecuencia === "quincenal",
-        vencida: isGenuinelyOverdue(f) || (f.montoAtrasado ?? 0) > 0,
+        vencida: infoDePago(f).status === "vencido" || (f.montoAtrasado ?? 0) > 0,
         tipo: "fijo" as const,
       })),
       ...p.prestamosDelPeriodo.map(({ prestamo, monto }, i) => {

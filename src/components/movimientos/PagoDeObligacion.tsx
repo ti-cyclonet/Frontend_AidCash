@@ -12,7 +12,7 @@ import type { Debt, FixedExpense, Loan } from "@/lib/types"
 import { isCreditCard } from "@/lib/debt-utils"
 import { getDisplayAmount } from "@/lib/distribucion-billetera"
 import { diasParaVencer } from "@/lib/obligaciones-periodo"
-import { diasDeLaObligacion, etiqueta } from "@/lib/obligaciones-pendientes"
+import { cuotasPendientes, diasDeLaObligacion, etiqueta } from "@/lib/obligaciones-pendientes"
 import { Segmentado } from "@/components/formularios/Campos"
 import { tr } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -52,7 +52,7 @@ function cuotaDe(item: Debt | FixedExpense, fecha: Date): Pick<Obligacion, "cuot
   const frecuencia = "frecuenciaPago" in item ? item.frecuenciaPago : item.frecuencia
   // Se pagó el mes pasado y esa cuota sale atrasada: es esa
   const suya = item.atrasos?.find(a => a.periodo === etiqueta(frecuencia, diasDeLaObligacion(item), fecha))
-  const pendiente = item.pendienteProximoPeriodo || item.pagadoEstePeriodo ? 0 : Math.max(0, cuota - (item.montoPagadoEstePeriodo ?? 0))
+  const pendiente = cuotasPendientes(item).pendActual
   const atraso = suya ?? (pendiente > 0 ? undefined : item.atrasos?.[0])
   if (atraso) return { cuota: atraso.cuota, falta: atraso.falta, estado: "atrasada", periodo: atraso.periodo }
   if (pendiente > 0) return { cuota, falta: pendiente, estado: "pendiente" }

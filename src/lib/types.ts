@@ -208,7 +208,17 @@ export interface Debt {
   montoTotal: number;
   saldoRestante: number;
   cuotaPeriodo: number;
-  montoPagadoEstePeriodo?: number | null; // Monto REAL pagado (puede diferir de cuotaPeriodo)
+  /** Plata que de verdad se pagó este periodo (puede ser distinta de la cuota); null si nada */
+  montoPagadoEstePeriodo?: number | null;
+  /** Falta por pagar de la cuota de este periodo (0 = resuelta) */
+  faltaEstePeriodo?: number;
+  /** La cuota que viene (puede ser otra si la editó con la de ahora ya pagada) */
+  cuotaSiguiente?: number;
+  faltaSiguiente?: number;
+  /** Dijo "ya la pagué": está resuelta pero no salió plata de la billetera */
+  pagadoPorFuera?: boolean;
+  /** Nada que cobrar este periodo (tarjeta sin saldo facturado) */
+  sinCobro?: boolean;
   /** "Pago total": saldo + interés pendiente del periodo (lo que la deja en $0) */
   pagoTotal?: number;
   tasaInteres?: number | null;
@@ -235,8 +245,8 @@ export interface Debt {
   pagosPeriodo?: PagosPeriodo;
   /** Cuota normal, sin el ajuste "solo este periodo" (cuotaPeriodo ya trae el ajuste si aplica). */
   cuotaBase?: number;
-  cuotaAjustadaEstePeriodo?: boolean;
-  /** Pago adelantado de la próxima cuota. */
+  /** La cambió "solo este periodo": la próxima vuelve a ser la normal */
+  cuotaSoloEstePeriodo?: boolean;
   /** Periodo con que se etiquetan sus pagos ahora ("2026-11", "2026-11-Q2") */
   periodoActual?: string;
   activoDesdePeriodo?: string | null;
@@ -350,7 +360,17 @@ export interface FixedExpense {
   metodoPago?: string | null;
   renovacionAuto: boolean;
   pagadoEstePeriodo: boolean;
+  /** Lo que toca en este periodo (la mitad del monto en una quincenal) */
+  cuotaPeriodo?: number;
+  /** Plata que de verdad se pagó este periodo; null si nada */
   montoPagadoEstePeriodo?: number | null;
+  /** Falta por pagar de la cuota de este periodo (0 = resuelta) */
+  faltaEstePeriodo?: number;
+  /** La cuota que viene (puede ser otra si la editó con la de ahora ya pagada) */
+  cuotaSiguiente?: number;
+  faltaSiguiente?: number;
+  /** Dijo "ya la pagué": está resuelta pero no salió plata de la billetera */
+  pagadoPorFuera?: boolean;
   pagoAutomatico?: boolean;
   tarjetaVinculadaId?: string | null;
   budgetCategoryId?: string | null;

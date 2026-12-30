@@ -2,7 +2,7 @@
 
 import { useMemo } from "react"
 import { cn } from "@/lib/utils"
-import { getNextPaymentInfo } from "@/lib/payment-schedule"
+import { infoDePago } from "@/lib/payment-schedule"
 import { tr } from "@/lib/i18n"
 
 export type DueQuestionKind = "vencido" | "hoy"
@@ -18,7 +18,9 @@ export function useDueQuestion(diasPago: string, isQuincenal: boolean, enabled =
     if (!enabled || !diasPago) return null
     const days = diasPago.split(",").map(d => parseInt(d.trim(), 10)).filter(d => !isNaN(d) && d >= 1 && d <= 31)
     if (days.length === 0) return null
-    const info = getNextPaymentInfo(days.join(","), false, isQuincenal)
+    // Una quincenal con un solo día escrito todavía no dice cuándo vence
+    if (isQuincenal && days.length < 2) return null
+    const info = infoDePago({ diasPago: days.join(","), frecuenciaPago: isQuincenal ? "quincenal" : "mensual", pagadoEstePeriodo: false })
     if (info.status === "vencido") return "vencido"
     if (info.status === "proximo" && info.daysUntil === 0) return "hoy"
     return null
@@ -32,10 +34,12 @@ export function useDueQuestion(diasPago: string, isQuincenal: boolean, enabled =
  *  - "Es nueva, inicia el próximo periodo" → no pagada ni vencida; su primer
  *    cobro real es el próximo periodo (activoDesdePeriodo en el backend).
  */
-export function DueQuestion({ kind, yaPago, nueva, onChange, isEdit }: {
+export function DueQuestion({ kind, yaPago, nueva, sinResponder = false, onChange, isEdit }: {
   kind: DueQuestionKind
   yaPago: boolean
   nueva: boolean
+  /** Al editar no se elige nada por el usuario: sin respuesta, el estado queda como estaba */
+  sinResponder?: boolean
   onChange: (v: { yaPago: boolean; nueva: boolean }) => void
   isEdit?: boolean
 }) {
@@ -62,7 +66,7 @@ export function DueQuestion({ kind, yaPago, nueva, onChange, isEdit }: {
           type="button"
           onClick={() => onChange({ yaPago: false, nueva: false })}
           className={cn("h-9 rounded-xl text-xs font-bold border-2 transition-colors",
-            (!yaPago && !nueva) ? "bg-red-500 text-white border-red-500" : "border-muted text-muted-foreground hover:border-red-400/40"
+            (!yaPago && !nueva && !sinResponder) ? "bg-red-500 text-white border-red-500" : "border-muted text-muted-foreground hover:border-red-400/40"
           )}
         >
           {kind === "hoy" ? tr("No, vence hoy") : tr("No, está vencida")}

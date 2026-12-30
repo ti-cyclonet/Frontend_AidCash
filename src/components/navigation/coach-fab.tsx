@@ -21,7 +21,7 @@ import { calculateBudgetAllocation } from "@/lib/budget-logic"
 import { resizeImageToDataUrl } from "@/lib/avatar-upload"
 import { AccionesReview } from "@/components/coach/AccionesReview"
 import {
-  iaApi, useDestinos, useEjecutarAcciones, faltantes, pantallaActual,
+  iaApi, useDestinos, useEjecutarAcciones, faltantes, conFechaDelRecibo, pantallaActual,
   type Accion, type RespuestaRecibo, type UsoIA, type UsoIAMes, type SimulacionIA,
 } from "@/lib/kiri-acciones"
 import { usePlan } from "@/lib/plan-context"
@@ -590,6 +590,7 @@ export function CoachFab() {
       actualizarUso("escaneo", data.uso)
       if (!data.esRecibo) { setScanError(tr("Esa foto no parece un recibo o factura. Intenta con otra más cerca y con buena luz.")); setScanState("error"); return }
       setScanResult(data)
+      data.acciones = conFechaDelRecibo(data.acciones, data.fecha)
       setScanAcciones(data.acciones)
       setScanErrores({})
       setScanState("result")
@@ -622,6 +623,7 @@ export function CoachFab() {
     setScanAcciones(scanResult.items.map(it => ({
       id: nuevoId(), tipo: base && base.tipo !== "sin_destino" ? "gasto" : "sin_destino", nombre: it.descripcion, monto: it.monto,
       categoriaId: base?.categoriaId ?? null, esHormiga: base?.esHormiga ?? null, faltan: [],
+      tarjetaId: base?.tarjetaId ?? null, cuotasTarjeta: base?.cuotasTarjeta ?? null, fecha: base?.fecha ?? null,
     })))
   }
 

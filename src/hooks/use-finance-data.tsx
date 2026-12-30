@@ -70,6 +70,8 @@ function mapPagosPeriodo(raw: unknown): PagosPeriodo | undefined {
   }
 }
 
+const num = (v: unknown) => v != null ? Number(v) : undefined
+
 function mapDebt(row: Record<string, unknown>): Debt {
   return {
     id: row.id as string,
@@ -96,8 +98,14 @@ function mapDebt(row: Record<string, unknown>): Debt {
     nombreParticipanteB: (row.nombreParticipanteB ?? null) as string | null,
     pendienteProximoPeriodo: (row.pendienteProximoPeriodo ?? row.pendiente_proximo_periodo ?? false) as boolean,
     pagosPeriodo: mapPagosPeriodo(row.pagosPeriodo),
-    cuotaBase: row.cuotaBase != null ? Number(row.cuotaBase) : undefined,
-    cuotaAjustadaEstePeriodo: Boolean(row.cuotaAjustadaEstePeriodo),
+    cuotaBase: num(row.cuotaBase),
+    cuotaSoloEstePeriodo: row.cuotaOverride != null && !!row.periodoActual && row.cuotaOverridePeriodo === row.periodoActual,
+    sinCobro: Boolean(row.sinCobro),
+    faltaEstePeriodo: num(row.faltaEstePeriodo),
+    cuotaSiguiente: num(row.cuotaSiguiente),
+    faltaSiguiente: num(row.faltaSiguiente),
+    pagadoPorFuera: Boolean(row.pagadoPorFuera),
+    pagoTotal: num(row.pagoTotal),
     periodoActual: row.periodoActual as string | undefined,
     activoDesdePeriodo: (row.activoDesdePeriodo ?? null) as string | null,
     periodoSiguiente: row.periodoSiguiente as string | undefined,
@@ -127,6 +135,11 @@ function mapFixed(row: Record<string, unknown>): FixedExpense {
     renovacionAuto: (row.renovacionAuto ?? row.renovacion_auto ?? false) as boolean,
     pagadoEstePeriodo: (row.pagadoEstePeriodo ?? row.pagado_este_periodo ?? false) as boolean,
     montoPagadoEstePeriodo: row.montoPagadoEstePeriodo != null ? Number(row.montoPagadoEstePeriodo) : (row.monto_pagado_este_periodo != null ? Number(row.monto_pagado_este_periodo) : null),
+    cuotaPeriodo: num(row.cuotaPeriodo),
+    faltaEstePeriodo: num(row.faltaEstePeriodo),
+    cuotaSiguiente: num(row.cuotaSiguiente),
+    faltaSiguiente: num(row.faltaSiguiente),
+    pagadoPorFuera: Boolean(row.pagadoPorFuera),
     pagoAutomatico: (row.pagoAutomatico ?? row.pago_automatico ?? false) as boolean,
     tarjetaVinculadaId: (row.tarjetaVinculadaId ?? row.tarjeta_vinculada_id ?? null) as string | null,
     budgetCategoryId: (row.budgetCategoryId ?? row.budget_category_id ?? null) as string | null,
@@ -323,23 +336,26 @@ function useFinanceDataInternal() {
     return result.debt
   }
 
+  /** Siempre la vista completa del servidor: mezclarla a mano dejaba la tarjeta con un estado viejo hasta recargar */
+  const ponerDeuda = (raw: Record<string, unknown>) =>
+    setDebts(prev => prev.map(d => d.id === raw.id ? { ...mapDebt(raw), nombreParticipanteB: d.nombreParticipanteB } : d))
+  const ponerFijo = (raw: Record<string, unknown>) =>
+    setFixedExpenses(prev => prev.map(f => f.id === raw.id ? mapFixed(raw) : f))
+
+  /** true si se guardó (si no, el error ya se avisó) */
   const updateDebt = async (
     debtId: string,
     data: Partial<Pick<Debt, 'nombre' | 'montoTotal' | 'saldoRestante' | 'cuotaPeriodo' | 'diasPago' | 'frecuenciaPago' | 'pagoAutomatico' | 'budgetCategoryId' | 'tipoDeuda' | 'cupoTotal' | 'tasaInteres'>> & {
       /** Respuesta a "¿ya pagaste la cuota de este periodo?" al editar. */
       yaPagoEstePeriodo?: boolean
       nuevaProximoPeriodo?: boolean
+      cuotaSoloEstePeriodo?: number | null
     }
-  ) => {
-    const { data: result } = await debtsApi.update(debtId, data)
-    // Usar la deuda que devuelve el backend, no mezclar el patch a mano: el
-    // estado del periodo (pagada / vencida / inicia el próximo mes) depende
-    // del día de pago, la cuota y los pagos — mezclarlo localmente dejaba la
-    // tarjeta mostrando un estado viejo hasta recargar.
-    if (result?.debt) {
-      const mapped = mapDebt(result.debt)
-      setDebts(prev => prev.map(d => d.id === debtId ? { ...mapped, nombreParticipanteB: d.nombreParticipanteB } : d))
-    }
+  ): Promise<boolean> => {
+    const { data: result, error } = await debtsApi.update(debtId, data)
+    if (error || !result?.debt) { avisarError(tr("No se pudieron guardar los cambios"), error); return false }
+    ponerDeuda(result.debt)
+    return true
   }
 
   const deleteDebt = async (debtId: string) => {
@@ -385,13 +401,7 @@ function useFinanceDataInternal() {
       return detalle
     }
 
-    // Actualizar estado local DIRECTAMENTE con los datos del backend (fuente de verdad)
-    // El backend devuelve la deuda completa (misma forma que GET /debts: cuota
-    // exigible, cupo, disponible, intereses detectados…).
-    const backendDebt = data.debt as Record<string, unknown>
-    setDebts(prev => prev.map(d =>
-      d.id === debtId ? { ...mapDebt(backendDebt), nombreParticipanteB: d.nombreParticipanteB } : d
-    ))
+    ponerDeuda(data.debt as Record<string, unknown>)
 
     // NOTA: acá antes vinculábamos la deuda en automático a una categoría
     // "Deudas" si no tenía `budgetCategoryId` propio — sin que el usuario lo
@@ -411,44 +421,17 @@ function useFinanceDataInternal() {
 
   /** "Esa cuota atrasada ya la había pagado por fuera de Kiri". */
   const marcarAtrasoPagado = async (debtId: string, periodo: string) => {
-    const { data } = await debtsApi.marcarPagado(debtId, periodo)
-    if (data?.debt) {
-      const mapped = mapDebt(data.debt)
-      setDebts(prev => prev.map(d => d.id === debtId ? { ...mapped, nombreParticipanteB: d.nombreParticipanteB } : d))
-    }
+    const { data, error } = await debtsApi.marcarPagado(debtId, periodo)
+    if (error || !data?.debt) { avisarError(tr("No se pudieron guardar los cambios"), error); return }
+    ponerDeuda(data.debt)
   }
 
   const undoPayDebt = async (debtId: string, alcance: UndoAlcance = 'todo', periodo: 'actual' | 'siguiente' = 'actual') => {
-    const { data } = await debtsApi.undoPay(debtId, alcance, periodo)
-    if (!data) return
-    // Actualizar estado local DIRECTAMENTE con datos del backend (fuente de
-    // verdad) — con alcance 'ultimo' pueden quedar pagos en el periodo, así
-    // que el estado ya no es siempre "sin pagar".
-    const backendDebt = data.debt as Record<string, unknown>
-    setDebts(prev => prev.map(d =>
-      d.id === debtId ? {
-        ...d,
-        saldoRestante: Number(backendDebt.saldoRestante ?? d.saldoRestante),
-        // Deshacer este pago pudo revivir un plan de cuotas que ya estaba
-        // saldado (se le devolvió su montoAbonado) — el backend ya recalcula
-        // la cuota efectiva; sin esto la tarjeta se quedaba mostrando una
-        // cuota más baja de lo real hasta el próximo refetch completo.
-        cuotaPeriodo: backendDebt.cuotaPeriodo != null ? Number(backendDebt.cuotaPeriodo) : d.cuotaPeriodo,
-        pagadoEstePeriodo: Boolean(backendDebt.pagadoEstePeriodo),
-        montoPagadoEstePeriodo: backendDebt.montoPagadoEstePeriodo != null ? Number(backendDebt.montoPagadoEstePeriodo) : null,
-        pendienteProximoPeriodo: Boolean(backendDebt.pendienteProximoPeriodo ?? d.pendienteProximoPeriodo),
-        pagosPeriodo: mapPagosPeriodo(backendDebt.pagosPeriodo),
-        montoAdelantado: backendDebt.montoAdelantado != null ? Number(backendDebt.montoAdelantado) : null,
-        proximaCuotaCubierta: Boolean(backendDebt.proximaCuotaCubierta),
-        estado: 'activa' as const,
-      } : d
-    ))
-    // Si el pago se hizo con tarjeta, el backend ya revirtió el saldo de esa
-    // OTRA deuda (la tarjeta) — pero acá arriba solo tocamos `debtId`. Sin este
-    // refetch, la tarjeta se queda mostrando el saldo inflado hasta recargar.
-    if (data.revertidoDeTarjeta) {
-      await fetchAll()
-    }
+    const { data, error } = await debtsApi.undoPay(debtId, alcance, periodo)
+    if (error || !data) { avisarError(tr("No se pudo deshacer el pago"), error); return }
+    // Si el pago se hizo con tarjeta, esa OTRA deuda también cambió
+    if (data.revertidoDeTarjeta) await fetchAll()
+    else ponerDeuda(data.debt as Record<string, unknown>)
     return data.wallet
   }
 
@@ -471,7 +454,7 @@ function useFinanceDataInternal() {
       tarjetaVinculadaId: data.tarjetaVinculadaId,
       budgetCategoryId: data.budgetCategoryId,
     })
-    if (error || !result) return null
+    if (error || !result) { avisarError(tr("No se pudo registrar el gasto fijo"), error); return null }
     await fetchAll()
     return result.fixedExpense
   }
@@ -482,13 +465,11 @@ function useFinanceDataInternal() {
       yaPagoEstePeriodo?: boolean
       nuevaProximoPeriodo?: boolean
     }
-  ) => {
-    const { data: result } = await fixedExpensesApi.update(id, data)
-    // Mismo motivo que updateDebt: el estado del periodo lo calcula el backend.
-    if (result?.fixedExpense) {
-      const mapped = mapFixed(result.fixedExpense)
-      setFixedExpenses(prev => prev.map(f => f.id === id ? mapped : f))
-    }
+  ): Promise<boolean> => {
+    const { data: result, error } = await fixedExpensesApi.update(id, data)
+    if (error || !result?.fixedExpense) { avisarError(tr("No se pudieron guardar los cambios"), error); return false }
+    ponerFijo(result.fixedExpense)
+    return true
   }
 
   const deleteFixedExpense = async (id: string) => {
@@ -502,34 +483,21 @@ function useFinanceDataInternal() {
     const fe = fixedExpenses.find(f => f.id === id)
     if (!fe) return
 
-    // Si es quincenal, el monto por periodo es la mitad del total
-    const montoPorPeriodo = (fe as any).frecuencia === "quincenal" ? Math.round(fe.monto / 2) : fe.monto
-    const realPaid = montoPagado ?? montoPorPeriodo
+    // Sin monto, el servidor cobra lo que falta de la cuota (antes se mandaba la
+    // cuota completa y, con un abono previo, se pagaba de más).
+    const realPaid = montoPagado ?? fe.faltaEstePeriodo ?? fe.monto
 
     // Usar el endpoint /pay — el backend maneja la acumulación Y, si NO se pagó
     // con tarjeta, el descuento de cashBalance, todo en una sola transacción
     // atómica (antes el descuento era una segunda llamada aparte que, si
     // fallaba, dejaba el gasto "pagado" sin que el saldo disponible bajara).
-    const { data: payResult, error: payError } = await fixedExpensesApi.pay(id, realPaid, periodo === 'actual' ? undefined : periodo, cuotaCompleta)
+    const { data: payResult, error: payError } = await fixedExpensesApi.pay(id, montoPagado, periodo === 'actual' ? undefined : periodo, cuotaCompleta)
     if (payError) { avisarError(tr("No se pudo registrar el pago"), payError); return }
 
-    // Adelanto o cuota atrasada: el estado del periodo actual no cambia, se
-    // recarga para traer adelantos / atrasos recalculados.
-    if (periodo !== 'actual') {
-      await fetchAll()
-      return
-    }
-
-    // Actualizar estado local con datos del backend (fuente de verdad)
-    if (payResult?.fixedExpense) {
-      const be = payResult.fixedExpense as Record<string, unknown>
-      setFixedExpenses(prev => prev.map(f => f.id === id ? {
-        ...f,
-        pagadoEstePeriodo: (be.pagadoEstePeriodo ?? f.pagadoEstePeriodo) as boolean,
-        montoPagadoEstePeriodo: be.montoPagadoEstePeriodo != null ? Number(be.montoPagadoEstePeriodo) : null,
-        pagosPeriodo: mapPagosPeriodo(be.pagosPeriodo) ?? f.pagosPeriodo,
-      } : f))
-    }
+    // Adelantos y atrasos se muestran completos; con tarjeta, también cambió la tarjeta
+    if (payResult?.pagoConTarjeta) await fetchAll()
+    else if (payResult?.fixedExpense) ponerFijo(payResult.fixedExpense)
+    if (periodo !== 'actual') return
 
     // ═══ AUTO-REGISTRO EN CATEGORÍA: Si el gasto fijo está vinculado a una categoría,
     // NO registrar impulseExpense — el PresupuestoTab ya lo contabiliza via linkedFixedIds.
@@ -560,28 +528,15 @@ function useFinanceDataInternal() {
   /** "Esa cuota atrasada de un gasto fijo ya la había pagado por fuera de Kiri". */
   const marcarAtrasoFijoPagado = async (id: string, periodo: string) => {
     const { error } = await fixedExpensesApi.marcarPagado(id, periodo)
-    if (!error) await fetchAll()
+    if (error) { avisarError(tr("No se pudieron guardar los cambios"), error); return }
+    await fetchAll()
   }
 
   const undoPayFixed = async (id: string, alcance: UndoAlcance = 'todo', periodo: 'actual' | 'siguiente' = 'actual') => {
-    const { data } = await fixedExpensesApi.undoPay(id, alcance, periodo)
-    if (!data) return
-    if (periodo === 'siguiente') {
-      await fetchAll()
-      return data.wallet
-    }
-    const be = data.fixedExpense as Record<string, unknown>
-    setFixedExpenses(prev => prev.map(f => f.id === id ? {
-      ...f,
-      pagadoEstePeriodo: Boolean(be.pagadoEstePeriodo),
-      montoPagadoEstePeriodo: be.montoPagadoEstePeriodo != null ? Number(be.montoPagadoEstePeriodo) : null,
-      pagosPeriodo: mapPagosPeriodo(be.pagosPeriodo),
-    } : f))
-    // Mismo caso que undoPayDebt: si se pagó con tarjeta, esa tarjeta (otra
-    // Debt) ya se revirtió en el backend pero no en este estado local.
-    if (data.revertidoDeTarjeta) {
-      await fetchAll()
-    }
+    const { data, error } = await fixedExpensesApi.undoPay(id, alcance, periodo)
+    if (error || !data) { avisarError(tr("No se pudo deshacer el pago"), error); return }
+    if (data.revertidoDeTarjeta) await fetchAll()
+    else ponerFijo(data.fixedExpense as Record<string, unknown>)
     return data.wallet
   }
 
