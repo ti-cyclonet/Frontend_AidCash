@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { DeudaTotal } from "@/components/obligaciones/DeudaTotal"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -12,7 +12,7 @@ import {
 } from "lucide-react"
 import { IconoEmoji } from "@/components/iconos/IconoKiri"
 import { UserAvatar } from "@/components/social/UserAvatar"
-import { agruparPorPersona } from "@/components/social/PorPersona"
+import { PrestamosDeSocial } from "@/components/obligaciones/PrestamosDeSocial"
 import { Debt, FixedExpense, PagosPeriodo, CuotaAtrasada } from "@/lib/types"
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
@@ -22,7 +22,7 @@ import { Input } from "@/components/ui/input"
 import { MoneyInput } from "@/components/ui/money-input"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
-import { getNextPaymentInfo, formatPeriodo } from "@/lib/payment-schedule"
+import { infoDePago, formatPeriodo } from "@/lib/payment-schedule"
 import { useFinanceData, avisarCupo } from "@/hooks/use-finance-data"
 import { useAppContext } from "@/lib/app-context"
 import { TutorialSlider, useTutorialFirstTime } from "@/components/tutorial/TutorialSlider"
@@ -55,7 +55,8 @@ import { tr, localeFecha } from "@/lib/i18n"
 import { celebrarLogro } from "@/components/referidos/CompartirLogro"
 import { getPeriodDateRange, getPeriodRangeLabel } from "@/lib/period-filter"
 import { esDelPeriodo, pendienteDelPeriodo, pagadoDelPeriodo, ordenarObligaciones } from "@/lib/obligaciones-periodo"
-import { fechaDelPrestamo, prestamoEnPeriodo } from "@/lib/obligaciones-pendientes"
+import { prestamoEnPeriodo } from "@/lib/obligaciones-pendientes"
+import { getDisplayAmount } from "@/lib/distribucion-billetera"
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 type Tab = "gastos_fijos" | "deudas" | "me_deben"
@@ -89,6 +90,19 @@ const emptyDebtForm: DebtForm = {
   fechaFinalProyectada: "", numCuotas: "",
 }
 const emptyFixedForm: FixedForm = { nombre: "", monto: "", frecuencia: "mensual", diasPago: "" }
+
+/** Lo que falta de la cuota de este periodo (lo dice el servidor: sabe si la cuota se editó después de pagar) */
+const faltaDe = (x: Debt | FixedExpense | null) => !x ? 0 : x.faltaEstePeriodo ?? Math.max(0, getDisplayAmount(x) - (x.montoPagadoEstePeriodo ?? 0))
+
+/** Su primera cuota es la del próximo periodo: lo que se pague ahora es un adelanto de esa */
+const empiezaLaProxima = (x: Debt | FixedExpense) => !!x.pendienteProximoPeriodo && !x.montoPagadoEstePeriodo && x.activoDesdePeriodo === x.periodoSiguiente
+
+/** "15" → "15"; "30,15" → "15,30". null si no son días válidos (una quincenal necesita dos distintos). */
+function diasLimpios(dias: string, quincenal: boolean): string | null {
+  const d = [...new Set(dias.split(",").map(x => Number(x.trim())))].sort((a, b) => a - b)
+  if (d.some(n => !Number.isInteger(n) || n < 1 || n > 31)) return null
+  return d.length === (quincenal ? 2 : 1) ? d.join(",") : null
+}
 
 export default function ObligacionesPage() {
   const { showTutorial, dismissTutorial } = useTutorialFirstTime("obligaciones")
@@ -208,29 +222,35 @@ export default function ObligacionesPage() {
   // "Este periodo" va primero y por defecto: al entrar se ve cuánto toca pagar
   const [statusFilter, setStatusFilter] = useState<FiltroEstado>("periodo")
   const rangoPeriodo = useMemo(() => getPeriodDateRange(incomeFrequency, diasCobro ?? ""), [incomeFrequency, diasCobro])
-  // El cielo del árbol: lo que toca pagar este periodo, entre fijos y deudas
+  // Lo de Social que se paga en este periodo: préstamos y mi parte de lo compartido
+  const deSocial = useMemo(() => {
+    const montos = [...socialLoans.map(l => prestamoEnPeriodo(l, rangoPeriodo)), ...partes.map(o => o.miFalta > 0 ? prestamoEnPeriodo({ remainingAmount: o.miFalta, fechaCompromiso: o.fechaVence }, rangoPeriodo) : 0)].filter(m => m > 0)
+    return { falta: montos.reduce((a, m) => a + m, 0), cuantas: montos.length }
+  }, [socialLoans, partes, rangoPeriodo])
+  // El cielo del árbol: lo que toca pagar este periodo. El clima sale solo de
+  // fijos y deudas (como en el jardín); el total también suma lo de Social.
   const cielo = useMemo(() => {
     const items = [
       ...fixedExpenses.filter(fe => esDelPeriodo(fe, rangoPeriodo)).map(fe => ({ tipo: "fixed" as const, item: fe, nombre: fe.nombre,
-        info: getNextPaymentInfo(fe.fechaCorte, fe.pagadoEstePeriodo, fe.frecuencia === "quincenal", fe.pendienteProximoPeriodo) })),
+info: infoDePago(fe) })),
       ...debts.filter(d => esDelPeriodo(d, rangoPeriodo)).map(d => ({ tipo: "debt" as const, item: d, nombre: d.nombre,
-        info: getNextPaymentInfo(d.diasPago, d.pagadoEstePeriodo, d.frecuenciaPago === "quincenal", d.pendienteProximoPeriodo) })),
+info: infoDePago(d) })),
     ]
-    const conPendiente = items.map(x => ({ ...x, falta: pendienteDelPeriodo(x.item, rangoPeriodo) }))
+    const conPendiente = items.map(x => ({ ...x, falta: pendienteDelPeriodo(x.item, rangoPeriodo), vencida: x.info.status === "vencido" || (x.item.montoAtrasado ?? 0) > 0 }))
     const falta = conPendiente.reduce((a, x) => a + x.falta, 0)
     const pagado = items.reduce((a, x) => a + pagadoDelPeriodo(x.item), 0)
     const pendientes = conPendiente.filter(x => x.falta > 0)
-    const vencidas = pendientes.filter(x => x.info.status === "vencido").length
-    const proximas = pendientes.filter(x => x.info.status === "proximo").length
-    const urgente = [...pendientes].sort((a, b) => (a.info.status === "vencido" ? -1 : 0) - (b.info.status === "vencido" ? -1 : 0) || a.info.daysUntil - b.info.daysUntil)[0] ?? null
-    return { total: items.length, falta, pagado, vencidas, proximas, urgente,
-      fijosPendientes: pendientes.filter(x => x.tipo === "fixed").length, deudasPendientes: pendientes.filter(x => x.tipo === "debt").length }
-  }, [fixedExpenses, debts, rangoPeriodo])
+    const vencidas = pendientes.filter(x => x.vencida).length
+    const proximas = pendientes.filter(x => !x.vencida && x.info.daysUntil <= 3).length
+    const urgente = [...pendientes].sort((a, b) => Number(b.vencida) - Number(a.vencida) || a.info.daysUntil - b.info.daysUntil)[0] ?? null
+    return { total: items.length + deSocial.cuantas, falta: falta + deSocial.falta, social: deSocial.falta, pagado, vencidas, proximas, urgente,
+      fijosPendientes: pendientes.filter(x => x.tipo === "fixed").length, deudasPendientes: pendientes.filter(x => x.tipo === "debt").length + deSocial.cuantas }
+  }, [fixedExpenses, debts, rangoPeriodo, deSocial])
 
   const pasaFiltro = <T extends Debt | FixedExpense>(item: T) =>
     statusFilter === "todas" ? true
       : statusFilter === "periodo" ? esDelPeriodo(item, rangoPeriodo)
-      : statusFilter === "pendientes" ? !item.pagadoEstePeriodo
+      : statusFilter === "pendientes" ? !item.pagadoEstePeriodo || (item.montoAtrasado ?? 0) > 0
       : item.pagadoEstePeriodo
 
   // ── Items ocultos (ojo) — persistente en localStorage ────────────────────
@@ -388,20 +408,41 @@ export default function ObligacionesPage() {
   )
   /** Traduce la respuesta a lo que espera PATCH: nada si no se preguntó; `nuevaProximoPeriodo: false` = "sí, está vencida". */
   const dueAnswerPatch = (dueQ: DueQuestionKind | null, form: { yaPagoEstePeriodo?: boolean; nuevaProximoPeriodo?: boolean }) => {
-    if (!dueQ) return {}
+    // Sin respuesta, el estado queda como estaba: editar no lo cambia
+    if (!dueQ || form.yaPagoEstePeriodo === undefined) return {}
     if (form.yaPagoEstePeriodo) return { yaPagoEstePeriodo: true }
     return { nuevaProximoPeriodo: !!form.nuevaProximoPeriodo }
   }
+
+  // ── Un pago a la vez: un doble toque registraba dos ───────────────────────
+  const [pagando, setPagando] = useState(false)
+  const pagandoRef = useRef(false)
+  const unaVez = async (accion: () => Promise<unknown>) => {
+    if (pagandoRef.current) return
+    pagandoRef.current = true; setPagando(true)
+    try { await accion() } finally { pagandoRef.current = false; setPagando(false) }
+  }
+  const actualizarBilletera = async () => {
+    const { data } = await userApi.getWallet()
+    if (data) setWallet(data.wallet)
+  }
+  /** "Ya la pagué por fuera de Kiri": queda resuelta sin tocar la billetera */
+  const marcarPorFuera = (type: "debt" | "fixed", id: string) => unaVez(async () => {
+    const ok = type === "debt" ? await updateDebt(id, { yaPagoEstePeriodo: true }) : await updateFixedExpense(id, { yaPagoEstePeriodo: true })
+    if (!ok) return
+    setPayDebt(null); setPayFixed(null); setInsufficientOpen(false); setInsufficientTarget(null)
+    toast({ title: tr("Marcada como pagada"), description: tr("No se descontó nada de tu billetera.") })
+  })
 
   // ── Deshacer pago: solo el último abono o todo el periodo ─────────────────
   // Si en el periodo hay más de un pago (la cuota + uno o más abonos), se
   // pregunta qué deshacer; si hay uno solo, se deshace directo como siempre.
   const [undoTarget, setUndoTarget] = useState<{ type: "debt" | "fixed"; id: string; nombre: string; pagos: PagosPeriodo; totalPeriodo: number } | null>(null)
   const [undoing, setUndoing] = useState(false)
-  const runUndo = async (type: "debt" | "fixed", id: string, alcance: UndoAlcance) => {
+  const runUndo = (type: "debt" | "fixed", id: string, alcance: UndoAlcance) => unaVez(async () => {
     const w = type === "debt" ? await undoPayDebt(id, alcance) : await undoPayFixed(id, alcance)
     if (w) setWallet(w)
-  }
+  })
   const requestUndo = async (type: "debt" | "fixed", item: Debt | FixedExpense) => {
     const pagos = item.pagosPeriodo
     if (pagos && pagos.cantidad > 1) {
@@ -430,7 +471,7 @@ export default function ObligacionesPage() {
     // este pago) saltaba directo al modal normal, cuyo botón "Pagar" no
     // valida saldo suficiente: podía dejar cashBalance en negativo sin aviso.
     // (comparar contra lo que REALMENTE falta, no la cuota completa si ya hubo un abono)
-    const restante = Math.max(0, debt.cuotaPeriodo - (debt.montoPagadoEstePeriodo ?? 0))
+    const restante = faltaDe(debt)
     if (wallet.cashBalance < restante) {
       setInsufficientTarget({ type: "debt", id: debt.id, nombre: debt.nombre, monto: restante })
       setInsufficientOpen(true)
@@ -440,39 +481,32 @@ export default function ObligacionesPage() {
     setSaldoRealDebt(""); setCuotaCompletaDebt(false)
   }
 
-  const confirmFullPay = async () => {
+  const confirmFullPay = () => unaVez(async () => {
     if (!payDebt) return
-    // Si ya hay un abono parcial este periodo, "pagar" debe cubrir solo lo que
-    // falta — no la cuota completa de nuevo (si no, se paga de más).
-    const restante = payDebt.cuotaPeriodo - (payDebt.montoPagadoEstePeriodo ?? 0)
-    await payAndCelebrate(payDebt.id, restante > 0 ? restante : undefined, 'actual', {
-      saldoReal: saldoRealDebt ? Number(saldoRealDebt) : undefined,
-    })
-    const { data } = await userApi.getWallet()
-    if (data) setWallet(data.wallet)
+    // Solo lo que falta: si ya hubo un abono, no se cobra la cuota completa de nuevo
+    await payAndCelebrate(payDebt.id, faltaDe(payDebt) || undefined, 'actual', { saldoReal: saldoRealDebt ? Number(saldoRealDebt) : undefined })
+    await actualizarBilletera()
     setPayDebt(null)
-  }
+  })
 
   // "Pago total" como en la tarjeta: saldo + interés del periodo, la deja en $0
-  const confirmPagoTotal = async () => {
+  const confirmPagoTotal = () => unaVez(async () => {
     if (!payDebt) return
     await payAndCelebrate(payDebt.id, pagoTotalDe(payDebt))
-    const { data } = await userApi.getWallet()
-    if (data) setWallet(data.wallet)
+    await actualizarBilletera()
     setPayDebt(null)
-  }
+  })
 
-  const confirmPartialPay = async () => {
+  const confirmPartialPay = () => unaVez(async () => {
     if (!payDebt || !partialAmount) return
     const amt = Number(partialAmount)
     await payAndCelebrate(payDebt.id, amt, 'actual', {
       saldoReal: saldoRealDebt ? Number(saldoRealDebt) : undefined,
-      cuotaCompleta: cuotaCompletaDebt,
+      cuotaCompleta: cuotaCompletaDebt && amt < faltaDe(payDebt),
     })
-    const { data } = await userApi.getWallet()
-    if (data) setWallet(data.wallet)
+    await actualizarBilletera()
     setPayDebt(null)
-  }
+  })
 
   // ── Abonar extra a una deuda YA pagada este periodo ──────────────────────────
   // Antes, una vez marcada "pagadoEstePeriodo", la tarjeta solo mostraba
@@ -484,18 +518,17 @@ export default function ObligacionesPage() {
   const [abonoAmount, setAbonoAmount] = useState("")
   const [abonoSaving, setAbonoSaving] = useState(false)
 
-  const confirmAbono = async () => {
+  const confirmAbono = () => unaVez(async () => {
     if (!abonoTarget || !abonoAmount) return
     const amt = Number(abonoAmount)
     if (amt <= 0 || amt > wallet.cashBalance) return
     setAbonoSaving(true)
     await payAndCelebrate(abonoTarget.id, amt)
-    const { data } = await userApi.getWallet()
-    if (data) setWallet(data.wallet)
+    await actualizarBilletera()
     setAbonoSaving(false)
     setAbonoTarget(null)
     setAbonoAmount("")
-  }
+  })
 
   // ── Adelantar la PRÓXIMA cuota ────────────────────────────────────────────
   // Con la cuota del periodo ya pagada, lo que se pague queda asignado al
@@ -504,50 +537,49 @@ export default function ObligacionesPage() {
   const [adelantoTarget, setAdelantoTarget] = useState<{ type: "debt" | "fixed"; id: string; nombre: string; periodo?: string } | null>(null)
   const [adelantoAmount, setAdelantoAmount] = useState("")
   const [adelantoSaving, setAdelantoSaving] = useState(false)
+  /** Un gasto fijo con tarjeta vinculada se carga a ella: no necesita saldo en la billetera */
+  const conTarjeta = (x: Debt | FixedExpense | null | undefined) => debts.find(d => d.id === (x as FixedExpense | null | undefined)?.tarjetaVinculadaId)
+  const alcanza = (x: Debt | FixedExpense | null | undefined, monto: number) => !!conTarjeta(x) || monto <= wallet.cashBalance
   const openAdelanto = (type: "debt" | "fixed", item: Debt | FixedExpense) => {
-    const cuota = type === "debt"
-      ? ((item as Debt).cuotaBase ?? (item as Debt).cuotaPeriodo)
-      : ((item as FixedExpense).frecuencia === "quincenal" ? Math.round((item as FixedExpense).monto / 2) : (item as FixedExpense).monto)
-    const falta = Math.max(0, cuota - (item.montoAdelantado ?? 0))
+    const cuota = item.cuotaSiguiente ?? getDisplayAmount(item)
+    const falta = item.faltaSiguiente ?? Math.max(0, cuota - (item.montoAdelantado ?? 0))
     setAdelantoTarget({ type, id: item.id, nombre: item.nombre, periodo: item.periodoSiguiente })
-    setAdelantoAmount(String(falta || cuota))
+    setAdelantoAmount(String(falta || cuota || ""))
   }
-  const confirmAdelanto = async () => {
+  const adelantoAlcanza = alcanza(adelantoTarget?.type === "fixed" ? fixedExpenses.find(f => f.id === adelantoTarget.id) : null, Number(adelantoAmount))
+  const confirmAdelanto = () => unaVez(async () => {
     if (!adelantoTarget) return
     const amt = Number(adelantoAmount)
-    if (amt <= 0 || amt > wallet.cashBalance) return
+    if (amt <= 0 || !adelantoAlcanza) return
     setAdelantoSaving(true)
     if (adelantoTarget.type === "debt") await payAndCelebrate(adelantoTarget.id, amt, "siguiente")
     else await markFixedPaid(adelantoTarget.id, amt, "siguiente")
-    const { data } = await userApi.getWallet()
-    if (data) setWallet(data.wallet)
+    await actualizarBilletera()
     setAdelantoSaving(false)
     setAdelantoTarget(null)
-  }
-  const undoAdelanto = async (type: "debt" | "fixed", id: string) => {
+  })
+  const undoAdelanto = (type: "debt" | "fixed", id: string) => unaVez(async () => {
     const w = type === "debt" ? await undoPayDebt(id, "todo", "siguiente") : await undoPayFixed(id, "todo", "siguiente")
     if (w) setWallet(w)
-  }
+  })
 
   // ── Cuotas atrasadas (periodos ya cerrados sin cubrir) ─────────────────────
-  const pagarAtraso = async (type: "debt" | "fixed", id: string, atraso: CuotaAtrasada) => {
-    if (wallet.cashBalance < atraso.falta) {
+  const pagarAtraso = (type: "debt" | "fixed", id: string, atraso: CuotaAtrasada) => unaVez(async () => {
+    if (!alcanza(type === "fixed" ? fixedExpenses.find(f => f.id === id) : null, atraso.falta)) {
       toast({ title: tr("Saldo insuficiente"), description: tr("Necesitas {0} y tienes {1} disponibles.", [formatAmount(atraso.falta), formatAmount(wallet.cashBalance)]), variant: "destructive" })
       return
     }
     if (type === "debt") await payAndCelebrate(id, atraso.falta, atraso.periodo)
     else await markFixedPaid(id, atraso.falta, atraso.periodo)
-    const { data } = await userApi.getWallet()
-    if (data) setWallet(data.wallet)
-  }
+    await actualizarBilletera()
+  })
 
   // ── Handlers Pay Fixed ────────────────────────────────────────────────────
   const openPayFixed = (fe: FixedExpense) => {
     // Mismo criterio que openPay: el aviso de saldo insuficiente se muestra
     // siempre que el saldo no alcance, sin importar si hay tarjetas.
-    const montoPorPeriodo = fe.frecuencia === "quincenal" ? Math.round(fe.monto / 2) : fe.monto
-    const restante = Math.max(0, montoPorPeriodo - ((fe as any).montoPagadoEstePeriodo ?? 0))
-    if (wallet.cashBalance < restante) {
+    const restante = faltaDe(fe)
+    if (!alcanza(fe, restante)) {
       setInsufficientTarget({ type: "fixed", id: fe.id, nombre: fe.nombre, monto: restante })
       setInsufficientOpen(true)
       return
@@ -555,25 +587,20 @@ export default function ObligacionesPage() {
     setPayFixed(fe); setIsFixedPartialMode(false); setFixedPartialAmount(""); setShowTCOptions(false); setSelectedTC(null); setTcCuotas("1"); setCuotaCompletaFixed(false)
   }
 
-  const confirmFullPayFixed = async () => {
+  const confirmFullPayFixed = () => unaVez(async () => {
     if (!payFixed) return
-    // Igual que con deudas: si ya hay un abono parcial este periodo, completar
-    // solo lo que falta — no el monto del periodo de nuevo.
-    const montoPorPeriodo = payFixed.frecuencia === "quincenal" ? Math.round(payFixed.monto / 2) : payFixed.monto
-    const restante = montoPorPeriodo - ((payFixed as any).montoPagadoEstePeriodo ?? 0)
-    await markFixedPaid(payFixed.id, restante > 0 ? restante : undefined)
-    const { data } = await userApi.getWallet()
-    if (data) setWallet(data.wallet)
+    await markFixedPaid(payFixed.id, faltaDe(payFixed) || undefined)
+    await actualizarBilletera()
     setPayFixed(null)
-  }
+  })
 
-  const confirmPartialPayFixed = async () => {
+  const confirmPartialPayFixed = () => unaVez(async () => {
     if (!payFixed || !fixedPartialAmount) return
-    await markFixedPaid(payFixed.id, Number(fixedPartialAmount), 'actual', cuotaCompletaFixed)
-    const { data } = await userApi.getWallet()
-    if (data) setWallet(data.wallet)
+    const amt = Number(fixedPartialAmount)
+    await markFixedPaid(payFixed.id, amt, 'actual', cuotaCompletaFixed && amt < faltaDe(payFixed))
+    await actualizarBilletera()
     setPayFixed(null)
-  }
+  })
 
   // ── Abonar extra a un gasto fijo YA pagado este periodo ──────────────────────
   // Mismo caso que abonoTarget/confirmAbono para deudas: una vez marcado
@@ -584,39 +611,34 @@ export default function ObligacionesPage() {
   const [abonoFixedAmount, setAbonoFixedAmount] = useState("")
   const [abonoFixedSaving, setAbonoFixedSaving] = useState(false)
 
-  const confirmAbonoFixed = async () => {
+  const confirmAbonoFixed = () => unaVez(async () => {
     if (!abonoFixedTarget || !abonoFixedAmount) return
     const amt = Number(abonoFixedAmount)
-    if (amt <= 0 || amt > wallet.cashBalance) return
+    if (amt <= 0 || !alcanza(abonoFixedTarget, amt)) return
     setAbonoFixedSaving(true)
     await markFixedPaid(abonoFixedTarget.id, amt)
-    const { data } = await userApi.getWallet()
-    if (data) setWallet(data.wallet)
+    await actualizarBilletera()
     setAbonoFixedSaving(false)
     setAbonoFixedTarget(null)
     setAbonoFixedAmount("")
-  }
+  })
 
   // ── Handlers Saldo Insuficiente ───────────────────────────────────────────
-  const handleInsufficientPartial = async () => {
+  const handleInsufficientPartial = () => unaVez(async () => {
     if (!insufficientTarget) return
     const amt = wallet.cashBalance
-    if (insufficientTarget.type === "debt") {
-      await payAndCelebrate(insufficientTarget.id, amt)
-    } else {
-      await markFixedPaid(insufficientTarget.id, amt)
-    }
-    const { data } = await userApi.getWallet()
-    if (data) setWallet(data.wallet)
+    if (insufficientTarget.type === "debt") await payAndCelebrate(insufficientTarget.id, amt)
+    else await markFixedPaid(insufficientTarget.id, amt)
+    await actualizarBilletera()
     setInsufficientOpen(false); setInsufficientTarget(null)
-  }
+  })
 
   const handleInsufficientFromSavings = async () => {
     // Abrir selector de fuente (bolsillos de ahorro o fondo de emergencia)
     setSavingsSourceOpen(true)
   }
 
-  const handleWithdrawFromPocket = async (pocketId: string) => {
+  const handleWithdrawFromPocket = (pocketId: string) => unaVez(async () => {
     if (!insufficientTarget) return
     const needed = insufficientTarget.monto - wallet.cashBalance
     const pocket = savingsPockets.find(p => p.id === pocketId)
@@ -642,9 +664,9 @@ export default function ObligacionesPage() {
     const { data } = await userApi.getWallet()
     if (data) setWallet(data.wallet)
     setSavingsSourceOpen(false); setInsufficientOpen(false); setInsufficientTarget(null)
-  }
+  })
 
-  const handleWithdrawFromEmergency = async () => {
+  const handleWithdrawFromEmergency = () => unaVez(async () => {
     if (!insufficientTarget) return
     const needed = insufficientTarget.monto - wallet.cashBalance
     if (fondoEmergencia < needed) return
@@ -665,9 +687,9 @@ export default function ObligacionesPage() {
     const { data } = await userApi.getWallet()
     if (data) setWallet(data.wallet)
     setSavingsSourceOpen(false); setInsufficientOpen(false); setInsufficientTarget(null)
-  }
+  })
 
-  const handleQuickIncome = async () => {
+  const handleQuickIncome = () => unaVez(async () => {
     const amt = Number(quickIncomeMonto)
     if (amt <= 0) return
     // Antes el error se ignoraba: los modales se cerraban y no pasaba nada
@@ -678,7 +700,7 @@ export default function ObligacionesPage() {
     if (data) setWallet(data.wallet)
     setQuickIncomeOpen(false); setQuickIncomeMonto("")
     setInsufficientOpen(false); setInsufficientTarget(null)
-  }
+  })
 
   // ── Handlers Add ──────────────────────────────────────────────────────────
   const handleAdd = async () => {
@@ -699,21 +721,24 @@ export default function ObligacionesPage() {
       })
       setAddDebtForm(emptyDebtForm)
     } else {
-      if (!addFixedForm.nombre || !addFixedForm.monto || !addFixedForm.diasPago) {
+      const dias = diasLimpios(addFixedForm.diasPago, addFixedForm.frecuencia === "quincenal")
+      if (!addFixedForm.nombre.trim() || !(Number(addFixedForm.monto) > 0) || !dias) {
         setSaving(false)
         toast({ title: tr("Faltan datos"), description: tr("Completa nombre, monto y día(s) de pago."), variant: "destructive" })
         return
       }
-      await addFixedExpense({
+      const creado = await addFixedExpense({
         nombre: addFixedForm.nombre,
         monto: Number(addFixedForm.monto),
-        fechaCorte: addFixedForm.diasPago,
+        fechaCorte: dias,
         frecuencia: addFixedForm.frecuencia,
         yaPagoEstePeriodo: addFixedDueQ ? addFixedForm.yaPagoEstePeriodo : undefined,
         nuevaProximoPeriodo: addFixedDueQ ? addFixedForm.nuevaProximoPeriodo : undefined,
         tarjetaVinculadaId: addFixedForm.tarjetaVinculadaId,
         budgetCategoryId: addFixedForm.budgetCategoryId,
       })
+      // Si falló, el formulario queda abierto con lo escrito (el error ya se avisó)
+      if (!creado) { setSaving(false); return }
       setAddFixedForm(emptyFixedForm)
     }
     setSaving(false)
@@ -721,16 +746,18 @@ export default function ObligacionesPage() {
   }
 
   // ── Handlers Edit Debt ────────────────────────────────────────────────────
+  const [debtFormInicial, setDebtFormInicial] = useState<DebtForm>(emptyDebtForm)
   const openEditDebt = (debt: Debt) => {
     setEditDebt(debt)
     const esLineaD = debt.esLineaCredito ?? debt.tipoDeuda !== 'PRESTAMO'
-    setEditDebtForm({
+    const form: DebtForm = {
       nombre: debt.nombre,
       montoTotal: String(debt.montoTotal),
       saldoRestante: String(debt.saldoRestante),
-      // En una tarjeta, cuotaPeriodo es la cuota exigible de este mes (con compras
-      // a cuotas, o tope en lo que se debe): se edita la cuota habitual
-      cuotaPeriodo: String(esLineaD ? (debt.cuotaBase ?? debt.cuotaPeriodo) : debt.cuotaPeriodo),
+      // La cuota normal: cuotaPeriodo es la exigible de ahora (con compras a cuotas, o la
+      // que ya se pagó) y guardarla como normal la cambiaba sin querer. Con un ajuste
+      // "solo este periodo" se edita ese ajuste.
+      cuotaPeriodo: String(debt.cuotaSoloEstePeriodo && !esLineaD ? debt.cuotaPeriodo : debt.cuotaBase ?? debt.cuotaPeriodo),
       // Tarjeta sin día ("31") = fin de mes: se muestra vacío
       diasPago: esLineaD && debt.diasPago === '31' ? '' : (debt.diasPago ?? '1'),
       tipoDeuda: debt.tipoDeuda,
@@ -742,94 +769,116 @@ export default function ObligacionesPage() {
       fechaFinalProyectada: "",
       numCuotas: "",
       budgetCategoryId: debt.budgetCategoryId ?? null,
-      yaPagoEstePeriodo: false,
-      nuevaProximoPeriodo: false,
-    })
+    }
+    setEditDebtForm(form)
+    setDebtFormInicial(form)
   }
+
+  const cambioCuota = Number(editDebtForm.cuotaPeriodo) !== Number(debtFormInicial.cuotaPeriodo)
 
   const handleEditDebtSubmit = () => {
     if (!editDebt) return
-    const cuotaNew = Number(editDebtForm.cuotaPeriodo)
-    const esLineaForm = editDebtForm.tipoDeuda !== 'PRESTAMO'
-    const cuotaActual = esLineaForm ? (editDebt.cuotaBase ?? editDebt.cuotaPeriodo) : editDebt.cuotaPeriodo
-    if (cuotaNew !== cuotaActual) {
-      setIsScopeOpen(true)
-    } else {
-      applyDebtEdit("permanente")
-    }
+    const f = editDebtForm
+    const esLineaForm = f.tipoDeuda !== 'PRESTAMO'
+    const problema =
+      !f.nombre.trim() ? tr("Escribe el nombre.")
+        : !esLineaForm && !(Number(f.montoTotal) > 0) ? tr("El monto total tiene que ser mayor que 0.")
+          : f.saldoRestante === "" ? tr("Escribe cuánto debes hoy (puede ser 0).")
+            : !esLineaForm && !(Number(f.cuotaPeriodo) > 0) ? tr("La cuota tiene que ser mayor que 0.")
+              : !diasLimpios(f.diasPago || (esLineaForm ? '31' : ''), !esLineaForm && f.frecuencia === "quincenal") ? tr("Revisa los días de pago: del 1 al 31, y dos distintos si es quincenal.")
+                : null
+    if (problema) { toast({ title: tr("Faltan datos"), description: problema, variant: "destructive" }); return }
+    // Preguntar "¿solo este periodo?" solo si la cuota de ahora todavía se debe:
+    // si ya está pagada, el cambio es para las que vienen.
+    if (cambioCuota && faltaDe(editDebt) > 0 && !editDebt.pendienteProximoPeriodo && !f.yaPagoEstePeriodo) setIsScopeOpen(true)
+    else applyDebtEdit("permanente")
   }
 
-  const applyDebtEdit = async (scope: EditScope) => {
+  /** Con la cuota de ahora ya pagada, el valor nuevo empieza en la que viene */
+  const avisarDesdeLaProxima = (antes: Debt | FixedExpense) => {
+    if (antes.pagadoEstePeriodo) toast({ title: tr("Cambios guardados"), description: antes.pagadoPorFuera ? tr("La cuota de este periodo sigue pagada.") : tr("La cuota de este periodo sigue pagada. El valor nuevo aplica desde la próxima.") })
+  }
+
+  const applyDebtEdit = (scope: EditScope) => unaVez(async () => {
     if (!editDebt) return
     setSavingEdit(true)
-    const newMontoTotal = Number(editDebtForm.montoTotal)
-    const newSaldoRestante = Number(editDebtForm.saldoRestante)
-    const esLineaForm = editDebtForm.tipoDeuda !== 'PRESTAMO'
-    const tasa = Number((editDebtForm.tasaInteres ?? "").replace(",", "."))
-    const patch: Record<string, unknown> = esLineaForm
-      ? {
-          // Tarjeta / crédito de compras: cupo, ocupado y día opcional (vacío = fin de mes)
-          nombre: editDebtForm.nombre,
-          tipoDeuda: editDebtForm.tipoDeuda,
-          cupoTotal: Number(editDebtForm.cupoTotal) > 0 ? Number(editDebtForm.cupoTotal) : null,
-          saldoRestante: newSaldoRestante,
-          diasPago: editDebtForm.diasPago || '31',
-          frecuenciaPago: 'mensual',
-          tasaInteres: tasa > 0 ? tasa : null,
-          budgetCategoryId: editDebtForm.budgetCategoryId ?? null,
-          ...dueAnswerPatch(editDebtDueQ, editDebtForm),
-        }
-      : {
-          nombre: editDebtForm.nombre,
-          tipoDeuda: 'PRESTAMO',
-          montoTotal: newMontoTotal,
-          saldoRestante: newSaldoRestante || newMontoTotal,
-          diasPago: editDebtForm.diasPago,
-          frecuenciaPago: editDebtForm.frecuencia,
-          tasaInteres: tasa > 0 ? tasa : null,
-          budgetCategoryId: editDebtForm.budgetCategoryId ?? null,
-          ...dueAnswerPatch(editDebtDueQ, editDebtForm),
-        }
-    // "Solo este mes": la cuota del periodo actual cambia y la siguiente vuelve
-    // sola a la normal (antes esta opción no enviaba nada y el cambio se perdía).
-    if (scope === "permanente") patch.cuotaPeriodo = Number(editDebtForm.cuotaPeriodo)
-    else patch.cuotaSoloEstePeriodo = Number(editDebtForm.cuotaPeriodo)
-    await updateDebt(editDebt.id, patch)
+    const f = editDebtForm, i = debtFormInicial
+    const esLineaForm = f.tipoDeuda !== 'PRESTAMO'
+    const cambioTipo = f.tipoDeuda !== i.tipoDeuda
+    const cambio = (k: keyof DebtForm) => cambioTipo || f[k] !== i[k]
+    // Solo viaja lo que cambió: mandar todo pisaba el saldo o la cuota con lo que
+    // había en pantalla aunque solo se corrigiera el nombre.
+    const patch: Record<string, unknown> = { ...dueAnswerPatch(editDebtDueQ, f) }
+    if (cambio("nombre")) patch.nombre = f.nombre.trim()
+    if (cambioTipo) patch.tipoDeuda = f.tipoDeuda
+    if (cambio("saldoRestante")) patch.saldoRestante = Number(f.saldoRestante)
+    if (cambio("tasaInteres")) {
+      const tasa = Number((f.tasaInteres ?? "").replace(",", "."))
+      patch.tasaInteres = tasa > 0 ? tasa : null
+    }
+    if (f.budgetCategoryId !== i.budgetCategoryId) patch.budgetCategoryId = f.budgetCategoryId ?? null
+    if (esLineaForm) {
+      // Tarjeta o crédito de compras: cupo y día opcional (vacío = fin de mes)
+      if (cambio("cupoTotal")) patch.cupoTotal = Number(f.cupoTotal) > 0 ? Number(f.cupoTotal) : null
+      if (cambio("diasPago")) patch.diasPago = diasLimpios(f.diasPago || '31', false)
+      if (cambioTipo) patch.frecuenciaPago = 'mensual'
+    } else {
+      if (cambio("montoTotal")) patch.montoTotal = Number(f.montoTotal)
+      if (cambio("frecuencia")) patch.frecuenciaPago = f.frecuencia
+      if (cambio("diasPago")) patch.diasPago = diasLimpios(f.diasPago, f.frecuencia === "quincenal")
+    }
+    // "Solo este periodo": la cuota de ahora cambia y la siguiente vuelve sola a la normal
+    if (cambioCuota) patch[scope === "permanente" ? "cuotaPeriodo" : "cuotaSoloEstePeriodo"] = Number(f.cuotaPeriodo)
+    // Volvió a la normal: se quita el ajuste de este periodo
+    if (cambioCuota && scope === "permanente" && editDebt.cuotaSoloEstePeriodo) patch.cuotaSoloEstePeriodo = null
+    const ok = Object.keys(patch).length === 0 || await updateDebt(editDebt.id, patch)
     setSavingEdit(false)
     setIsScopeOpen(false)
+    if (!ok) return
+    if (cambioCuota) avisarDesdeLaProxima(editDebt)
     setEditDebt(null)
-  }
+  })
 
   // ── Handlers Edit Fixed ───────────────────────────────────────────────────
+  const [fixedFormInicial, setFixedFormInicial] = useState<FixedForm>(emptyFixedForm)
   const openEditFixed = (fe: FixedExpense) => {
     setEditFixed(fe)
-    setEditFixedForm({
+    const form: FixedForm = {
       nombre: fe.nombre,
       monto: String(fe.monto),
       frecuencia: (fe.frecuencia as "mensual" | "quincenal") ?? "mensual",
       diasPago: fe.fechaCorte,
       tarjetaVinculadaId: fe.tarjetaVinculadaId ?? null,
       budgetCategoryId: fe.budgetCategoryId ?? null,
-      yaPagoEstePeriodo: false,
-      nuevaProximoPeriodo: false,
-    })
+    }
+    setEditFixedForm(form)
+    setFixedFormInicial(form)
   }
 
-  const handleEditFixed = async () => {
+  const handleEditFixed = () => unaVez(async () => {
     if (!editFixed) return
+    const f = editFixedForm, i = fixedFormInicial
+    const cambioFechas = f.diasPago !== i.diasPago || f.frecuencia !== i.frecuencia
+    const dias = cambioFechas ? diasLimpios(f.diasPago, f.frecuencia === "quincenal") : f.diasPago
+    const problema = !f.nombre.trim() ? tr("Escribe el nombre.")
+      : !(Number(f.monto) > 0) ? tr("El monto tiene que ser mayor que 0.")
+        : !dias ? tr("Revisa los días de pago: del 1 al 31, y dos distintos si es quincenal.") : null
+    if (problema) { toast({ title: tr("Faltan datos"), description: problema, variant: "destructive" }); return }
+    // Solo viaja lo que cambió
+    const patch: Record<string, unknown> = { ...dueAnswerPatch(editFixedDueQ, f) }
+    if (f.nombre !== i.nombre) patch.nombre = f.nombre.trim()
+    if (Number(f.monto) !== Number(i.monto)) patch.monto = Number(f.monto)
+    if (f.diasPago !== i.diasPago) patch.fechaCorte = dias
+    if (f.frecuencia !== i.frecuencia) patch.frecuencia = f.frecuencia
+    if (f.tarjetaVinculadaId !== i.tarjetaVinculadaId) patch.tarjetaVinculadaId = f.tarjetaVinculadaId ?? null
+    if (f.budgetCategoryId !== i.budgetCategoryId) patch.budgetCategoryId = f.budgetCategoryId ?? null
     setSavingFixed(true)
-    await updateFixedExpense(editFixed.id, {
-      nombre: editFixedForm.nombre,
-      monto: Number(editFixedForm.monto),
-      fechaCorte: editFixedForm.diasPago,
-      frecuencia: editFixedForm.frecuencia,
-      tarjetaVinculadaId: editFixedForm.tarjetaVinculadaId ?? null,
-      budgetCategoryId: editFixedForm.budgetCategoryId ?? null,
-      ...dueAnswerPatch(editFixedDueQ, editFixedForm),
-    })
+    const ok = Object.keys(patch).length === 0 || await updateFixedExpense(editFixed.id, patch)
     setSavingFixed(false)
+    if (!ok) return
+    if ("monto" in patch) avisarDesdeLaProxima(editFixed)
     setEditFixed(null)
-  }
+  })
 
   const confirmDelete = async () => {
     if (!deleteTarget) return
@@ -897,12 +946,15 @@ export default function ObligacionesPage() {
             const u = cielo.urgente
             if (!u) return
             setActiveTab(u.tipo === "debt" ? "deudas" : "gastos_fijos")
-            if (u.tipo === "debt") openPay(u.item as Debt)
+            // Las cuotas atrasadas se pagan (o se marcan) desde su tarjeta
+            if ((u.item.montoAtrasado ?? 0) > 0) setStatusFilter("periodo")
+            else if (u.item.pagadoEstePeriodo || empiezaLaProxima(u.item)) openAdelanto(u.tipo, u.item)
+            else if (u.tipo === "debt") openPay(u.item as Debt)
             else openPayFixed(u.item as FixedExpense)
           }} />
       )}
 
-      {/* ── Pestañas (Me deben: plata que TE deben personas que no usan Kiri) ── */}
+      {/* ── Pestañas (Me deben: plata que TE deben, en Social o por fuera) ── */}
       <Segmentado valor={activeTab} onChange={setActiveTab} color="bg-cyclon-periwinkle" opciones={[
         { v: "gastos_fijos" as Tab, t: tr("Gastos fijos"), d: cielo.fijosPendientes > 0 ? tr("{0} por pagar", [cielo.fijosPendientes]) : tr("Al día") },
         { v: "deudas" as Tab, t: tr("Deudas"), d: cielo.deudasPendientes > 0 ? tr("{0} por pagar", [cielo.deudasPendientes]) : tr("Al día") },
@@ -973,8 +1025,10 @@ export default function ObligacionesPage() {
         <div className="space-y-3">
           <FiltrosEstado value={statusFilter} onChange={setStatusFilter} />
           {statusFilter === "periodo" && !loading && (
-            <ResumenPeriodo items={debts.filter(d => esDelPeriodo(d, rangoPeriodo))} rango={getPeriodRangeLabel(incomeFrequency, diasCobro ?? "")} rangoFechas={rangoPeriodo} formatAmount={formatAmount} tipo="deudas" />
+            <ResumenPeriodo items={debts.filter(d => esDelPeriodo(d, rangoPeriodo))} rango={getPeriodRangeLabel(incomeFrequency, diasCobro ?? "")} rangoFechas={rangoPeriodo} formatAmount={formatAmount} tipo="deudas" social={deSocial} />
           )}
+          {/* Lo que debo en Social, arriba: al final de una lista larga no se veía */}
+          <PrestamosDeSocial prestamos={socialLoans} lado="debo" rango={rangoPeriodo} formatAmount={formatAmount} />
 
           {loading ? (
             <p className="text-sm text-muted-foreground text-center py-8">{tr("Cargando...")}</p>
@@ -1085,49 +1139,6 @@ export default function ObligacionesPage() {
           })}
         </div>
       )}
-
-          {/* ── Préstamos Sociales (P2P aprobados) ── */}
-          {socialLoans.length > 0 && (
-            <div className="space-y-2 pt-3 border-t border-border/50">
-              <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                <Users className="h-3 w-3" />{" "}{tr("Préstamos P2P")}</p>
-              {/* Una fila por persona (no cada préstamo): tocarla lleva a Social con sus préstamos abiertos */}
-              {agruparPorPersona(socialLoans, l => l.lender ? { id: l.lender.id, nombre: l.lender.nombre, avatarUrl: l.lender.avatarUrl } : null, { id: "?", nombre: tr("Otra persona") }).map(g => {
-                const restante = g.items.reduce((a, l) => a + l.remainingAmount, 0)
-                const fechas = g.items.map(l => ({ fecha: fechaDelPrestamo(l), cuenta: prestamoEnPeriodo(l, rangoPeriodo) > 0 }))
-                  .filter((x): x is { fecha: Date; cuenta: boolean } => !!x.fecha)
-                  .sort((a, b) => a.fecha.getTime() - b.fecha.getTime())
-                const proxima = fechas[0]
-                const enPeriodo = fechas.some(x => x.cuenta)
-                return (
-                  <button
-                    key={g.persona.id}
-                    type="button"
-                    onClick={() => router.push(g.persona.id === "?" ? "/social?tab=loans" : `/social?tab=loans&persona=${g.persona.id}`)}
-                    className="w-full text-left rounded-2xl bg-card shadow-sm p-4 flex items-center gap-3 hover:ring-2 hover:ring-cyclon-lavender/30 transition-all"
-                  >
-                    <UserAvatar nombre={g.persona.nombre} avatarUrl={g.persona.avatarUrl} className="h-11 w-11 shrink-0" fallbackClassName="bg-cyclon-lavender/15 text-cyclon-lavender" />
-                    <div className="flex-1 min-w-0">
-                      <p className="font-bold text-sm truncate">{g.persona.nombre}</p>
-                      <p className="text-[11px] text-muted-foreground truncate">
-                        {g.items.length === 1 ? tr("1 préstamo") : tr("{0} préstamos", [g.items.length])}
-                        {" · "}
-                        <span className="font-bold text-amber-600">{tr("Le debes {0}", [formatAmount(restante)])}</span>
-                      </p>
-                      <p className={cn("text-[10px] font-semibold truncate", enPeriodo ? "text-amber-600" : "text-muted-foreground")}>
-                        {!proxima
-                          ? tr("Sin fecha de pago: no suma en tus obligaciones")
-                          : enPeriodo
-                            ? tr("Próximo pago el {0} · suma en este periodo", [proxima.fecha.toLocaleDateString(localeFecha(), { day: "numeric", month: "short" })])
-                            : tr("Próximo pago el {0}", [proxima.fecha.toLocaleDateString(localeFecha(), { day: "numeric", month: "short" })])}
-                      </p>
-                    </div>
-                    <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
-                  </button>
-                )
-              })}
-            </div>
-          )}
         </div>
       )}
 
@@ -1145,21 +1156,21 @@ export default function ObligacionesPage() {
             {payDebt && (
               <SaldoRealBanco
                 debt={payDebt}
-                monto={isPartialMode && Number(partialAmount) > 0 ? Number(partialAmount) : Math.max(0, payDebt.cuotaPeriodo - (payDebt.montoPagadoEstePeriodo ?? 0))}
+                monto={isPartialMode && Number(partialAmount) > 0 ? Number(partialAmount) : faltaDe(payDebt)}
                 value={saldoRealDebt}
                 onChange={setSaldoRealDebt}
                 formatAmount={formatAmount}
               />
             )}
-            <Button onClick={confirmFullPay} className="bg-cyclon-mint text-cyclon-periwinkle hover:bg-cyclon-mint/80 h-14 text-base font-bold rounded-2xl gap-2">
-              <CheckCircle2 className="h-5 w-5" />{payDebt?.esLineaCredito ? tr("Pago mínimo ({0})", [formatAmount(Math.max(0, (payDebt?.cuotaPeriodo ?? 0) - (payDebt?.montoPagadoEstePeriodo ?? 0)))]) : tr("Pagar cuota ({0})", [formatAmount(Math.max(0, (payDebt?.cuotaPeriodo ?? 0) - (payDebt?.montoPagadoEstePeriodo ?? 0)))])}</Button>
+            <Button onClick={confirmFullPay} disabled={pagando} className="bg-cyclon-mint text-cyclon-periwinkle hover:bg-cyclon-mint/80 h-14 text-base font-bold rounded-2xl gap-2">
+              <CheckCircle2 className="h-5 w-5" />{payDebt?.esLineaCredito ? tr("Pago mínimo ({0})", [formatAmount(faltaDe(payDebt))]) : tr("Pagar cuota ({0})", [formatAmount(faltaDe(payDebt))])}</Button>
 
             {/* Pago total: como en el extracto de la tarjeta, deja la deuda en $0 */}
-            {payDebt && pagoTotalDe(payDebt) > Math.max(0, payDebt.cuotaPeriodo - (payDebt.montoPagadoEstePeriodo ?? 0)) + 1 && (
+            {payDebt && pagoTotalDe(payDebt) > faltaDe(payDebt) + 1 && (
               <Button
                 variant="outline"
                 onClick={confirmPagoTotal}
-                disabled={pagoTotalDe(payDebt) > wallet.cashBalance}
+                disabled={pagando || pagoTotalDe(payDebt) > wallet.cashBalance}
                 className="h-12 rounded-2xl border-2 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/5 font-bold text-sm gap-2 flex-col !h-auto py-2"
               >
                 <span>{tr("Pago total ({0})", [formatAmount(pagoTotalDe(payDebt))])}</span>
@@ -1190,7 +1201,7 @@ export default function ObligacionesPage() {
                           selected={selectedDebtTC === tc.id}
                           onSelect={() => setSelectedDebtTC(tc.id === selectedDebtTC ? null : tc.id)}
                           formatAmount={formatAmount}
-                          monto={Math.max(0, (payDebt?.cuotaPeriodo ?? 0) - (payDebt?.montoPagadoEstePeriodo ?? 0))}
+                          monto={faltaDe(payDebt)}
                         />
                       ))}
                       {selectedDebtTC && (
@@ -1205,12 +1216,13 @@ export default function ObligacionesPage() {
                               onChange={e => setDebtTcCuotas(e.target.value)}
                               className="h-10 rounded-xl text-center font-bold"
                             />
-                            <p className="text-[10px] text-muted-foreground">{tr("Se sumará")}{" "}<strong>{formatAmount(Math.round(Math.max(0, (payDebt?.cuotaPeriodo ?? 0) - (payDebt?.montoPagadoEstePeriodo ?? 0)) / (Number(debtTcCuotas) || 1)))}{tr("/mes")}</strong>{" "}{tr("a la cuota de la tarjeta desde el próximo mes, durante {0} {1}.", [debtTcCuotas, Number(debtTcCuotas) === 1 ? tr("mes") : tr("meses")])}</p>
+                            <p className="text-[10px] text-muted-foreground">{tr("Se sumará")}{" "}<strong>{formatAmount(Math.round(faltaDe(payDebt) / (Number(debtTcCuotas) || 1)))}{tr("/mes")}</strong>{" "}{tr("a la cuota de la tarjeta desde el próximo mes, durante {0} {1}.", [debtTcCuotas, Number(debtTcCuotas) === 1 ? tr("mes") : tr("meses")])}</p>
                           </div>
                           <Button
-                            onClick={async () => {
+                            disabled={pagando}
+                            onClick={() => unaVez(async () => {
                               if (!payDebt || !selectedDebtTC) return
-                              const monto = Math.max(0, payDebt.cuotaPeriodo - (payDebt.montoPagadoEstePeriodo ?? 0))
+                              const monto = faltaDe(payDebt)
                               const cuotas = Number(debtTcCuotas) || 1
                               const { data, error } = await debtsApi.payWithCard({
                                 tarjetaId: selectedDebtTC,
@@ -1226,7 +1238,7 @@ export default function ObligacionesPage() {
                               await refetch()
                               window.dispatchEvent(new Event("kiri:wallet-updated"))
                               if (data?.avisoCupo) avisarCupo(data.avisoCupo, nombreTC)
-                            }}
+                            })}
                             className="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold h-11 rounded-xl"
                           >{tr("Confirmar pago con TC")}</Button>
                         </div>
@@ -1244,17 +1256,19 @@ export default function ObligacionesPage() {
                   <Label className="text-xs font-bold">{tr("Monto abonado")}</Label>
                   <MoneyInput value={partialAmount} onChange={v => setPartialAmount(v)} className="h-12 text-xl font-bold rounded-xl" placeholder="0" autoFocus={isPartialMode} />
                 </div>
-                {payDebt && Number(partialAmount) > 0 && Number(partialAmount) < Math.max(0, payDebt.cuotaPeriodo - (payDebt.montoPagadoEstePeriodo ?? 0)) && (
+                {payDebt && Number(partialAmount) > 0 && Number(partialAmount) < faltaDe(payDebt) && (
                   <CuotaCompletaCheck
                     checked={cuotaCompletaDebt}
                     onChange={setCuotaCompletaDebt}
-                    falta={Math.max(0, payDebt.cuotaPeriodo - (payDebt.montoPagadoEstePeriodo ?? 0)) - Number(partialAmount)}
+                    falta={faltaDe(payDebt) - Number(partialAmount)}
                     formatAmount={formatAmount}
                   />
                 )}
-                <Button onClick={confirmPartialPay} disabled={!partialAmount || Number(partialAmount) <= 0} className="w-full bg-cyclon-periwinkle text-white font-bold h-11 rounded-xl">{tr("Confirmar abono")}</Button>
+                {Number(partialAmount) > wallet.cashBalance && <p className="text-[10px] text-red-500 font-bold">{tr("Tu saldo disponible es {0}.", [formatAmount(wallet.cashBalance)])}</p>}
+                <Button onClick={confirmPartialPay} disabled={pagando || !partialAmount || Number(partialAmount) <= 0 || Number(partialAmount) > wallet.cashBalance} className="w-full bg-cyclon-periwinkle text-white font-bold h-11 rounded-xl">{tr("Confirmar abono")}</Button>
               </div>
             </div>
+            {payDebt && <BotonPorFuera disabled={pagando} onClick={() => marcarPorFuera("debt", payDebt.id)} />}
           </div>
         </DialogContent>
       </Dialog>
@@ -1304,7 +1318,7 @@ export default function ObligacionesPage() {
               disabled={abonoSaving || !abonoAmount || Number(abonoAmount) <= 0 || Number(abonoAmount) > wallet.cashBalance}
               className="w-full bg-cyclon-periwinkle text-white font-bold h-11 rounded-xl"
             >
-              {abonoSaving ? "Abonando..." : tr("Confirmar abono")}
+              {abonoSaving ? tr("Abonando...") : tr("Confirmar abono")}
             </Button>
           </div>
         </DialogContent>
@@ -1319,14 +1333,14 @@ export default function ObligacionesPage() {
           </DialogHeader>
           <div className="py-3 flex flex-col gap-3">
             {/* Opción 1: Pagar del sueldo real */}
-            <Button onClick={confirmFullPayFixed} className="bg-cyclon-mint text-cyclon-periwinkle hover:bg-cyclon-mint/80 h-14 text-base font-bold rounded-2xl gap-2">
-              <CheckCircle2 className="h-5 w-5" />{tr("Pagar ({0})", [formatAmount(Math.max(0, (payFixed?.frecuencia === "quincenal" ? Math.round((payFixed?.monto ?? 0) / 2) : (payFixed?.monto ?? 0)) - ((payFixed as any)?.montoPagadoEstePeriodo ?? 0)))])}</Button>
+            <Button onClick={confirmFullPayFixed} disabled={pagando} className="bg-cyclon-mint text-cyclon-periwinkle hover:bg-cyclon-mint/80 h-14 text-base font-bold rounded-2xl gap-2">
+              <CheckCircle2 className="h-5 w-5" />{conTarjeta(payFixed) ? tr("Pagar con {0} ({1})", [conTarjeta(payFixed)!.nombre, formatAmount(faltaDe(payFixed))]) : tr("Pagar ({0})", [formatAmount(faltaDe(payFixed))])}</Button>
 
             {/* Opción 2: Pagar con tarjeta de crédito */}
             {(() => {
               const tarjetas = lineasDeCredito(debts)
               if (tarjetas.length === 0) return null
-              const montoFijoTC = Math.max(0, (payFixed?.frecuencia === "quincenal" ? Math.round((payFixed?.monto ?? 0) / 2) : (payFixed?.monto ?? 0)) - ((payFixed as any)?.montoPagadoEstePeriodo ?? 0))
+              const montoFijoTC = faltaDe(payFixed)
               return (
                 <>
                   <Button
@@ -1360,8 +1374,7 @@ export default function ObligacionesPage() {
                               className="h-10 rounded-xl text-center font-bold"
                             />
                             {(() => {
-                              const montoPorPeriodo = payFixed?.frecuencia === "quincenal" ? Math.round((payFixed?.monto ?? 0) / 2) : (payFixed?.monto ?? 0)
-                              const montoFijo = Math.max(0, montoPorPeriodo - ((payFixed as any)?.montoPagadoEstePeriodo ?? 0))
+                              const montoFijo = faltaDe(payFixed)
                               const cuotasNum = Number(tcCuotas) || 1
                               return (
                                 <p className="text-[10px] text-muted-foreground">{tr("Se sumará")}{" "}<strong>{formatAmount(Math.round(montoFijo / cuotasNum))}{tr("/mes")}</strong>{" "}{tr("a la cuota de la tarjeta desde el próximo mes, durante {0} {1}.", [tcCuotas, cuotasNum === 1 ? tr("mes") : tr("meses")])}</p>
@@ -1369,10 +1382,10 @@ export default function ObligacionesPage() {
                             })()}
                           </div>
                           <Button
-                            onClick={async () => {
+                            disabled={pagando}
+                            onClick={() => unaVez(async () => {
                               if (!payFixed || !selectedTC) return
-                              const montoPorPeriodo = payFixed.frecuencia === "quincenal" ? Math.round(payFixed.monto / 2) : payFixed.monto
-                              const monto = Math.max(0, montoPorPeriodo - ((payFixed as any).montoPagadoEstePeriodo ?? 0))
+                              const monto = faltaDe(payFixed)
                               const cuotas = Number(tcCuotas) || 1
                               const { data, error } = await debtsApi.payWithCard({
                                 tarjetaId: selectedTC,
@@ -1387,7 +1400,7 @@ export default function ObligacionesPage() {
                               await refetch()
                               window.dispatchEvent(new Event("kiri:wallet-updated"))
                               if (data?.avisoCupo) avisarCupo(data.avisoCupo, nombreTC)
-                            }}
+                            })}
                             className="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold h-11 rounded-xl"
                           >{tr("Confirmar pago con TC")}</Button>
                         </div>
@@ -1405,17 +1418,19 @@ export default function ObligacionesPage() {
                 <div className="space-y-1.5">
                   <Label className="text-xs font-bold">{tr("Monto real pagado")}</Label>
                   <MoneyInput value={fixedPartialAmount} onChange={v => setFixedPartialAmount(v)} className="h-12 text-xl font-bold rounded-xl" placeholder="0" autoFocus={isFixedPartialMode} />
-                  <p className="text-[10px] text-muted-foreground">{tr("Si pagaste más o menos del valor esperado ({0}), registra el monto real aquí.", [formatAmount(payFixed?.frecuencia === "quincenal" ? Math.round((payFixed?.monto ?? 0) / 2) : (payFixed?.monto ?? 0))])}</p>
+                  <p className="text-[10px] text-muted-foreground">{tr("Si pagaste más o menos del valor esperado ({0}), registra el monto real aquí.", [formatAmount(faltaDe(payFixed))])}</p>
                 </div>
                 {payFixed && (() => {
-                  const esperado = (payFixed.frecuencia === "quincenal" ? Math.round(payFixed.monto / 2) : payFixed.monto) - (payFixed.montoPagadoEstePeriodo ?? 0)
+                  const esperado = faltaDe(payFixed)
                   const monto = Number(fixedPartialAmount)
                   if (!(monto > 0 && monto < esperado)) return null
                   return <CuotaCompletaCheck checked={cuotaCompletaFixed} onChange={setCuotaCompletaFixed} falta={esperado - monto} formatAmount={formatAmount} />
                 })()}
-                <Button onClick={confirmPartialPayFixed} disabled={!fixedPartialAmount || Number(fixedPartialAmount) <= 0} className="w-full bg-cyclon-periwinkle text-white font-bold h-11 rounded-xl">{tr("Confirmar pago")}</Button>
+                {!alcanza(payFixed, Number(fixedPartialAmount)) && <p className="text-[10px] text-red-500 font-bold">{tr("Tu saldo disponible es {0}.", [formatAmount(wallet.cashBalance)])}</p>}
+                <Button onClick={confirmPartialPayFixed} disabled={pagando || !fixedPartialAmount || Number(fixedPartialAmount) <= 0 || !alcanza(payFixed, Number(fixedPartialAmount))} className="w-full bg-cyclon-periwinkle text-white font-bold h-11 rounded-xl">{tr("Confirmar pago")}</Button>
               </div>
             </div>
+            {payFixed && <BotonPorFuera disabled={pagando} onClick={() => marcarPorFuera("fixed", payFixed.id)} />}
           </div>
         </DialogContent>
       </Dialog>
@@ -1432,17 +1447,17 @@ export default function ObligacionesPage() {
             <div className="space-y-1.5">
               <Label className="text-xs font-bold">{tr("Monto a abonar")}</Label>
               <MoneyInput value={abonoFixedAmount} onChange={v => setAbonoFixedAmount(v)} className="h-12 text-xl font-bold rounded-xl" placeholder="0" autoFocus />
-              <p className="text-[10px] text-muted-foreground">{tr("Se descuenta de tu saldo disponible ({0}) y se suma a lo ya pagado este periodo.", [formatAmount(wallet.cashBalance)])}</p>
+              <p className="text-[10px] text-muted-foreground">{conTarjeta(abonoFixedTarget) ? tr("Se carga a {0} y se suma a lo ya pagado este periodo.", [conTarjeta(abonoFixedTarget)!.nombre]) : tr("Se descuenta de tu saldo disponible ({0}) y se suma a lo ya pagado este periodo.", [formatAmount(wallet.cashBalance)])}</p>
             </div>
-            {Number(abonoFixedAmount) > wallet.cashBalance && (
+            {!alcanza(abonoFixedTarget, Number(abonoFixedAmount)) && (
               <p className="text-[10px] text-red-500 font-bold">{tr("No tienes saldo suficiente para este abono.")}</p>
             )}
             <Button
               onClick={confirmAbonoFixed}
-              disabled={abonoFixedSaving || !abonoFixedAmount || Number(abonoFixedAmount) <= 0 || Number(abonoFixedAmount) > wallet.cashBalance}
+              disabled={abonoFixedSaving || !abonoFixedAmount || Number(abonoFixedAmount) <= 0 || !alcanza(abonoFixedTarget, Number(abonoFixedAmount))}
               className="w-full bg-cyclon-periwinkle text-white font-bold h-11 rounded-xl"
             >
-              {abonoFixedSaving ? "Abonando..." : tr("Confirmar abono")}
+              {abonoFixedSaving ? tr("Abonando...") : tr("Confirmar abono")}
             </Button>
           </div>
         </DialogContent>
@@ -1574,7 +1589,8 @@ export default function ObligacionesPage() {
                 validación del backend (montoPagadoEstePeriodo no es un campo
                 editable ahí) y siempre fallaba con 400. */}
             {(() => {
-              const tarjetas = lineasDeCredito(debts)
+              // Una tarjeta no se paga con ella misma
+              const tarjetas = lineasDeCredito(debts).filter(d => d.id !== insufficientTarget?.id)
               if (tarjetas.length === 0) return null
               const montoTarget = insufficientTarget?.monto ?? 0
               return (
@@ -1637,7 +1653,7 @@ export default function ObligacionesPage() {
                                 })
                                 if (error) {
                                   setPayingInsufficientTC(false)
-                                  toast({ title: tr("No se pudo registrar el pago con tarjeta"), description: tr("Intenta de nuevo."), variant: "destructive" })
+                                  toast({ title: tr("No se pudo registrar el pago con tarjeta"), description: error, variant: "destructive" })
                                   return
                                 }
                                 setInsufficientOpen(false); setInsufficientTarget(null)
@@ -1649,7 +1665,7 @@ export default function ObligacionesPage() {
                               }}
                               className="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold h-11 rounded-xl"
                             >
-                              {payingInsufficientTC ? "Procesando..." : tr("Confirmar pago con TC")}
+                              {payingInsufficientTC ? tr("Procesando...") : tr("Confirmar pago con TC")}
                             </Button>
                           </div>
                         )}
@@ -1668,6 +1684,7 @@ export default function ObligacionesPage() {
               </div>
               <p className="text-xs text-muted-foreground pl-6">{tr("Agregar dinero extra para cubrir la cuota")}</p>
             </button>
+            {insufficientTarget && <BotonPorFuera disabled={pagando} onClick={() => marcarPorFuera(insufficientTarget.type, insufficientTarget.id)} />}
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => { setInsufficientOpen(false); setInsufficientTarget(null) }}>{tr("Cancelar")}</Button>
@@ -1793,7 +1810,7 @@ export default function ObligacionesPage() {
                 <DialogFooter className="gap-2 pt-2">
                   <Button variant="ghost" onClick={() => setIsAddOpen(false)}>{tr("Cancelar")}</Button>
                   <Button onClick={handleAdd} disabled={saving} className="bg-cyclon-periwinkle text-white font-bold rounded-xl px-8">
-                    {saving ? "Guardando..." : tr("Guardar")}
+                    {saving ? tr("Guardando...") : tr("Guardar")}
                   </Button>
                 </DialogFooter>
               </>
@@ -1815,7 +1832,7 @@ export default function ObligacionesPage() {
           <DialogFooter className="gap-2 pt-2">
             <Button variant="ghost" onClick={() => setEditDebt(null)}>{tr("Cancelar")}</Button>
             <Button onClick={handleEditDebtSubmit} disabled={savingEdit} className="bg-cyclon-periwinkle text-white font-bold rounded-xl px-8">
-              {savingEdit ? "Guardando..." : tr("Guardar")}
+              {savingEdit ? tr("Guardando...") : tr("Guardar")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1826,16 +1843,16 @@ export default function ObligacionesPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{tr("¿Cómo aplicar el cambio?")}</DialogTitle>
-            <DialogDescription>{tr("Cambiaste la cuota de")}{" "}<strong>{formatAmount(editDebt?.cuotaPeriodo ?? 0)}</strong> a <strong>{formatAmount(Number(editDebtForm.cuotaPeriodo))}</strong>.</DialogDescription>
+            <DialogDescription>{tr("Cambiaste la cuota de")}{" "}<strong>{formatAmount(Number(debtFormInicial.cuotaPeriodo))}</strong>{" "}{tr("a")}{" "}<strong>{formatAmount(Number(editDebtForm.cuotaPeriodo))}</strong>.</DialogDescription>
           </DialogHeader>
           <div className="py-4 flex flex-col gap-3">
-            <button onClick={() => applyDebtEdit("este_mes")} className="w-full text-left p-4 rounded-2xl border-2 border-cyclon-sky/40 bg-cyclon-sky/5 hover:border-cyclon-sky transition-colors space-y-0.5">
+            <button disabled={pagando} onClick={() => applyDebtEdit("este_mes")} className="w-full text-left p-4 rounded-2xl border-2 border-cyclon-sky/40 bg-cyclon-sky/5 hover:border-cyclon-sky transition-colors space-y-0.5">
               <p className="font-bold text-sm">{tr("Solo este periodo")}</p>
               <p className="text-xs text-muted-foreground">{tr("Solo la cuota de este periodo cambia; la de {0} vuelve sola el próximo periodo.", [formatAmount(editDebt?.cuotaBase ?? editDebt?.cuotaPeriodo ?? 0)])}</p>
             </button>
-            <button onClick={() => applyDebtEdit("permanente")} className="w-full text-left p-4 rounded-2xl border-2 border-cyclon-lavender/40 bg-cyclon-lavender/5 hover:border-cyclon-lavender transition-colors space-y-0.5">
+            <button disabled={pagando} onClick={() => applyDebtEdit("permanente")} className="w-full text-left p-4 rounded-2xl border-2 border-cyclon-lavender/40 bg-cyclon-lavender/5 hover:border-cyclon-lavender transition-colors space-y-0.5">
               <p className="font-bold text-sm">{tr("Cambio permanente")}</p>
-              <p className="text-xs text-muted-foreground">{tr("La nueva cuota se usará en todos los periodos futuros.")}</p>
+              <p className="text-xs text-muted-foreground">{tr("La nueva cuota se usa desde este periodo en adelante.")}</p>
             </button>
           </div>
           <DialogFooter><Button variant="ghost" onClick={() => setIsScopeOpen(false)}>{tr("Cancelar")}</Button></DialogFooter>
@@ -1855,7 +1872,7 @@ export default function ObligacionesPage() {
           <DialogFooter className="gap-2 pt-2">
             <Button variant="ghost" onClick={() => setEditFixed(null)}>{tr("Cancelar")}</Button>
             <Button onClick={handleEditFixed} disabled={savingFixed} className="bg-cyclon-periwinkle text-white font-bold rounded-xl px-8">
-              {savingFixed ? "Guardando..." : tr("Guardar")}
+              {savingFixed ? tr("Guardando...") : tr("Guardar")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1871,14 +1888,14 @@ export default function ObligacionesPage() {
           <div className="space-y-1.5 py-2">
             <Label className="text-xs font-bold">{tr("Monto")}</Label>
             <MoneyInput value={adelantoAmount} onChange={setAdelantoAmount} className="h-12 text-xl font-bold rounded-xl" placeholder="0" />
-            {Number(adelantoAmount) > wallet.cashBalance && (
+            {!adelantoAlcanza && (
               <p className="text-[10px] text-red-500 font-bold">{tr("Tu saldo disponible es {0}.", [formatAmount(wallet.cashBalance)])}</p>
             )}
           </div>
           <DialogFooter className="gap-2">
             <Button variant="ghost" disabled={adelantoSaving} onClick={() => setAdelantoTarget(null)}>{tr("Cancelar")}</Button>
-            <Button onClick={confirmAdelanto} disabled={adelantoSaving || Number(adelantoAmount) <= 0 || Number(adelantoAmount) > wallet.cashBalance} className="bg-cyclon-periwinkle text-white font-bold rounded-xl px-6">
-              {adelantoSaving ? "Guardando..." : tr("Adelantar")}
+            <Button onClick={confirmAdelanto} disabled={adelantoSaving || Number(adelantoAmount) <= 0 || !adelantoAlcanza} className="bg-cyclon-periwinkle text-white font-bold rounded-xl px-6">
+              {adelantoSaving ? tr("Guardando...") : tr("Adelantar")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1937,6 +1954,94 @@ export default function ObligacionesPage() {
 }
 
 
+// ─── Estado y acciones, iguales para deudas y gastos fijos ─────────────────────
+
+/** "Ya la pagué por fuera de Kiri": resuelve la cuota sin descontar de la billetera */
+function BotonPorFuera({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled}
+      className="w-full py-2 text-center text-[11px] text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50">
+      <strong className="text-foreground">{tr("Ya la pagué por fuera de Kiri")}</strong>{" · "}{tr("no descuenta tu saldo")}
+    </button>
+  )
+}
+
+const TONO_ESTADO = {
+  pagado: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300",
+  vencido: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300",
+  proximo: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300",
+  pendiente: "bg-muted text-muted-foreground",
+}
+
+const esParcial = (x: Debt | FixedExpense) => (x.montoPagadoEstePeriodo ?? 0) > 0 && !x.pagadoEstePeriodo
+const sinCobro = (x: Debt | FixedExpense) => "sinCobro" in x && !!x.sinCobro
+
+function EtiquetaEstado({ item }: { item: Debt | FixedExpense }) {
+  const info = infoDePago(item)
+  const [tono, texto]: [keyof typeof TONO_ESTADO, string] =
+    sinCobro(item) ? ((item as Debt).tipoDeuda === "PRESTAMO" ? ["proximo", tr("Falta la cuota")] : (item as Debt).saldoRestante <= 0 ? ["pagado", tr("En ceros ✓")] : ["pendiente", tr("Sin cobro este mes")])
+      : esParcial(item) ? ["proximo", tr("Pago parcial")]
+        : [info.status, info.statusLabel]
+  return <span className={cn("text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0", TONO_ESTADO[tono])}>{texto}</span>
+}
+
+/** Con qué quedó resuelta la cuota y cuánto será la próxima si es distinta */
+function NotaCuota({ item, formatAmount }: { item: Debt | FixedExpense; formatAmount: (n: number) => string }) {
+  const proxima = item.cuotaSiguiente ?? 0
+  const otra = item.pagadoEstePeriodo && !item.proximaCuotaCubierta && proxima > 0 && Math.abs(proxima - (item.cuotaPeriodo ?? 0)) >= 1
+  if (!item.pagadoPorFuera && !otra) return null
+  return (
+    <p className="text-[10px] text-muted-foreground">
+      {item.pagadoPorFuera && tr("La marcaste como pagada por fuera de Kiri.")}{item.pagadoPorFuera && otra && " "}
+      {otra && <strong className="text-foreground">{tr("Próxima cuota: {0}", [formatAmount(proxima)])}</strong>}
+    </p>
+  )
+}
+
+/** Botones de la tarjeta según el estado de la cuota de este periodo */
+function AccionesCuota({ item, formatAmount, onPagar, onUndoPay, onAbonar, onAdelantar, onUndoAdelanto }: {
+  item: Debt | FixedExpense; formatAmount: (n: number) => string
+  onPagar: () => void; onUndoPay: () => void; onAbonar: () => void; onAdelantar: () => void; onUndoAdelanto: () => void
+}) {
+  const gris = "flex-1 rounded-xl h-9 text-xs text-muted-foreground"
+  const azul = "flex-1 bg-cyclon-periwinkle/10 text-cyclon-periwinkle hover:bg-cyclon-periwinkle/20 border-none rounded-xl h-9 font-bold text-xs"
+  const verde = "flex-1 bg-kiri-emerald/10 text-kiri-emerald hover:bg-kiri-emerald/20 border-none rounded-xl h-9 font-bold text-xs"
+  const pagado = item.montoPagadoEstePeriodo ?? 0
+  const activa = !("estado" in item) || item.estado === "activa"
+  const adelantar = !item.proximaCuotaCubierta && activa && <Button onClick={onAdelantar} size="sm" className={verde}>{tr("Adelantar")}</Button>
+  // Tarjeta en ceros: no hay nada que pagar
+  if (sinCobro(item) && (item as Debt).saldoRestante <= 0) return null
+  if (!activa && !item.pagadoEstePeriodo) return null
+  return (
+    <div className="space-y-2">
+      {esParcial(item) && (
+        <p className="text-[10px] text-amber-500 font-bold">{tr("Abonado: {0} de {1} · Falta: {2}", [formatAmount(pagado), formatAmount(getDisplayAmount(item)), formatAmount(faltaDe(item))])}</p>
+      )}
+      {sinCobro(item) ? (
+        <div className="flex gap-2"><Button onClick={onAbonar} size="sm" className={azul}>{tr("Abonar")}</Button></div>
+      ) : item.pagadoEstePeriodo ? (
+        <div className="flex gap-2">
+          {(pagado > 0 || item.pagadoPorFuera) && (
+            <Button onClick={onUndoPay} size="sm" variant="ghost" className={gris}>{item.pagadoPorFuera ? tr("No la he pagado") : tr("Deshacer pago")}</Button>
+          )}
+          <Button onClick={onAbonar} size="sm" className={azul}>{tr("Abonar")}</Button>
+          {adelantar}
+        </div>
+      ) : esParcial(item) ? (
+        <div className="flex gap-2">
+          <Button onClick={onUndoPay} size="sm" variant="ghost" className={gris}>{tr("Deshacer pago")}</Button>
+          <Button onClick={onPagar} size="sm" className={azul}>{tr("Pagar restante")}</Button>
+        </div>
+      ) : empiezaLaProxima(item) ? (
+        adelantar && <div className="flex gap-2">{adelantar}</div>
+      ) : (
+        <BotonPagar estado={infoDePago(item).status} onClick={onPagar} />
+      )}
+      <AdelantoInfo monto={item.montoAdelantado} cubierta={item.proximaCuotaCubierta} periodo={item.periodoSiguiente} formatAmount={formatAmount} onUndo={onUndoAdelanto} />
+    </div>
+  )
+}
+
 // ─── DebtCard ──────────────────────────────────────────────────────────────────
 function DebtCard({ debt, formatAmount, onPay, onUndoPay, onAbonar, onAdelantar, onUndoAdelanto, onPagarAtraso, onMarcarAtraso, onEdit, onDelete, hidden, onToggleHidden, isPeriodPriority, onToggleAutoPay, strategyBadge, onActualizarSaldo }: {
   debt: Debt; formatAmount: (n: number) => string
@@ -1951,12 +2056,13 @@ function DebtCard({ debt, formatAmount, onPay, onUndoPay, onAbonar, onAdelantar,
 }) {
   const [showStrategyInfo, setShowStrategyInfo] = useState(false)
   const esLinea = debt.esLineaCredito ?? debt.tipoDeuda !== 'PRESTAMO'
-  const cuotasRestantes = debt.cuotaPeriodo > 0 ? Math.ceil(debt.saldoRestante / debt.cuotaPeriodo) : 0
+  const cuotaNormal = debt.cuotaBase || debt.cuotaPeriodo
+  const cuotasRestantes = cuotaNormal > 0 ? Math.ceil(debt.saldoRestante / cuotaNormal) : 0
   // Clamp a [0, 100] — en una tarjeta de crédito el saldo puede SUBIR por
   // encima de `montoTotal` (el monto con el que se creó) al hacer nuevas
   // compras con ella, lo que sin este límite mostraba un "% pagado" negativo.
   const progreso = debt.montoTotal > 0 ? Math.max(0, Math.min(100, Math.round(((debt.montoTotal - debt.saldoRestante) / debt.montoTotal) * 100))) : 0
-  const payInfo = getNextPaymentInfo(debt.diasPago, debt.pagadoEstePeriodo, debt.frecuenciaPago === 'quincenal', debt.pendienteProximoPeriodo)
+  const payInfo = infoDePago(debt)
   const obligIcon = getObligationIcon(debt.nombre)
 
   // Yellow highlight for period priority (pending in current period)
@@ -1964,7 +2070,7 @@ function DebtCard({ debt, formatAmount, onPay, onUndoPay, onAbonar, onAdelantar,
 
   return (
     <Card className={cn("relative rounded-3xl border-none shadow-sm transition-all bg-card", payInfo.cardRing, priorityRing, debt.estado === 'saldada' && "opacity-40")}>
-      <BrotePagado pagado={!!debt.pagadoEstePeriodo} />
+      <BrotePagado pagado={!!debt.pagadoEstePeriodo && !debt.sinCobro} />
       <CardContent className="p-4 space-y-3">
         {/* Strategy Badge — clickeable para ver explicación */}
         {strategyBadge && !debt.pagadoEstePeriodo && (
@@ -2012,24 +2118,7 @@ function DebtCard({ debt, formatAmount, onPay, onUndoPay, onAbonar, onAdelantar,
             <div className="flex-1 min-w-0 pt-0.5">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <h3 className="font-bold text-sm leading-tight line-clamp-2 break-words min-w-0">{hidden ? "••••••" : debt.nombre}</h3>
-                {(() => {
-                  const montoPagadoPeriodo = debt.montoPagadoEstePeriodo ?? 0
-                  const isPartial = montoPagadoPeriodo > 0 && !debt.pagadoEstePeriodo
-                  if (esLinea && debt.saldoRestante <= 0) {
-                    return <span className="text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">{tr("En ceros ✓")}</span>
-                  }
-                  if (isPartial) {
-                    return <span className="text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0 bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">{tr("Pago parcial")}</span>
-                  }
-                  return (
-                    <span className={cn("text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0",
-                      payInfo.status === 'pagado' ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" :
-                      payInfo.status === 'vencido' ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300" :
-                      payInfo.status === 'proximo' ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300" :
-                      "bg-muted text-muted-foreground"
-                    )}>{payInfo.statusLabel}</span>
-                  )
-                })()}
+                <EtiquetaEstado item={debt} />
               </div>
               {!hidden && debt.acreedor && <p className="text-[10px] text-muted-foreground truncate">{debt.acreedor}</p>}
               {!hidden && (
@@ -2083,7 +2172,7 @@ function DebtCard({ debt, formatAmount, onPay, onUndoPay, onAbonar, onAdelantar,
                   ? formatAmount(debt.montoPagadoEstePeriodo)
                   : formatAmount(debt.cuotaPeriodo)}
               </p>
-              {debt.cuotaAjustadaEstePeriodo && (
+              {debt.cuotaSoloEstePeriodo && !debt.pagadoEstePeriodo && (
                 <p className="text-[9px] text-amber-600">{tr("Ajustada este periodo · normal {0}", [formatAmount(debt.cuotaBase ?? 0)])}</p>
               )}
             </div>
@@ -2104,45 +2193,9 @@ function DebtCard({ debt, formatAmount, onPay, onUndoPay, onAbonar, onAdelantar,
           </div>
         )}
 
-        {/* Botón de pagar */}
-        {(() => {
-          const montoPagadoPeriodo = debt.montoPagadoEstePeriodo ?? 0
-          const isPartiallyPaid = montoPagadoPeriodo > 0 && !debt.pagadoEstePeriodo
+        {!hidden && <NotaCuota item={debt} formatAmount={formatAmount} />}
 
-          // Tarjeta en ceros: no hay nada que pagar este mes
-          if (esLinea && debt.saldoRestante <= 0 && montoPagadoPeriodo === 0) return null
-          if (debt.pagadoEstePeriodo) {
-            return (
-              <div className="space-y-2">
-                <div className="flex gap-2">
-                  <Button onClick={onUndoPay} size="sm" variant="ghost" className="flex-1 rounded-xl h-9 text-xs text-muted-foreground">{tr("Deshacer pago")}</Button>
-                  <Button onClick={onAbonar} size="sm" className="flex-1 bg-cyclon-periwinkle/10 text-cyclon-periwinkle hover:bg-cyclon-periwinkle/20 border-none rounded-xl h-9 font-bold text-xs">{tr("Abonar")}</Button>
-                  {!debt.proximaCuotaCubierta && debt.estado === 'activa' && (
-                    <Button onClick={onAdelantar} size="sm" className="flex-1 bg-kiri-emerald/10 text-kiri-emerald hover:bg-kiri-emerald/20 border-none rounded-xl h-9 font-bold text-xs">{tr("Adelantar")}</Button>
-                  )}
-                </div>
-                <AdelantoInfo monto={debt.montoAdelantado} cubierta={debt.proximaCuotaCubierta} periodo={debt.periodoSiguiente} formatAmount={formatAmount} onUndo={onUndoAdelanto} />
-              </div>
-            )
-          }
-          if (isPartiallyPaid) {
-            return (
-              <div className="space-y-2">
-                <p className="text-[10px] text-amber-500 font-bold">{tr("Abonado: {0} de {1} · Falta: {2}", [formatAmount(montoPagadoPeriodo), formatAmount(debt.cuotaPeriodo), formatAmount(debt.cuotaPeriodo - montoPagadoPeriodo)])}</p>
-                <div className="flex gap-2">
-                  <Button onClick={onUndoPay} size="sm" variant="ghost" className="flex-1 rounded-xl h-9 text-xs text-muted-foreground">{tr("Deshacer pago")}</Button>
-                  <Button onClick={onPay} size="sm" className="flex-1 bg-cyclon-periwinkle/10 text-cyclon-periwinkle hover:bg-cyclon-periwinkle/20 border-none rounded-xl h-9 font-bold text-xs">{tr("Pagar restante")}</Button>
-                </div>
-              </div>
-            )
-          }
-          if (debt.estado === 'activa') {
-            return (
-              <BotonPagar estado={payInfo.status} onClick={onPay} />
-            )
-          }
-          return null
-        })()}
+        <AccionesCuota item={debt} formatAmount={formatAmount} onPagar={onPay} onUndoPay={onUndoPay} onAbonar={onAbonar} onAdelantar={onAdelantar} onUndoAdelanto={onUndoAdelanto} />
       </CardContent>
     </Card>
   )
@@ -2262,6 +2315,10 @@ function LineaCreditoResumen({ debt, formatAmount, onAgregarCupo, onActualizarSa
   const uso = debt.cupoUsoPct ?? null
   const color = uso == null ? "bg-amber-500" : uso >= 100 ? "bg-red-500" : uso >= 80 ? "bg-amber-500" : uso >= 30 ? "bg-amber-400" : "bg-kiri-emerald"
   const tasa = debt.tasaInteresAplicada ?? debt.tasaInteres ?? null
+  const pagadoMes = debt.montoPagadoEstePeriodo ?? 0
+  const cuotaDelMes = debt.pagadoEstePeriodo && pagadoMes > 0
+    ? <span className="text-muted-foreground">{tr("Pagaste {0} este mes", [formatAmount(pagadoMes)])}</span>
+    : debt.saldoRestante > 0 && debt.cuotaPeriodo > 0 ? <span className="text-muted-foreground">{tr("Cuota del mes: {0}", [formatAmount(debt.cuotaPeriodo)])}</span> : null
   return (
     <div className="space-y-2">
       <div className="flex items-end justify-between gap-3">
@@ -2290,10 +2347,11 @@ function LineaCreditoResumen({ debt, formatAmount, onAgregarCupo, onActualizarSa
             <span className={cn("font-medium", (uso ?? 0) >= 100 ? "text-red-500" : (uso ?? 0) >= 80 ? "text-amber-600" : "text-muted-foreground")}>
               {(uso ?? 0) >= 100 ? tr("Por encima del cupo") : tr("Usas el {0}% del cupo", [uso ?? 0])}
             </span>
-            {debt.saldoRestante > 0 && <span className="text-muted-foreground">{tr("Cuota del mes: {0}", [formatAmount(debt.cuotaPeriodo)])}</span>}
+            {cuotaDelMes}
           </div>
         </div>
       )}
+      {!(debt.cupoTotal != null && debt.cupoTotal > 0) && cuotaDelMes && <p className="text-[10px]">{cuotaDelMes}</p>}
       <div className="flex items-center justify-between gap-2 rounded-xl bg-muted/20 px-3 py-2">
         <div className="text-[10px] leading-tight min-w-0">
           {debt.ultimoInteres ? (
@@ -2400,7 +2458,8 @@ function ActualizarSaldoDialog({ debt, onClose, formatAmount, onDone }: {
 function SaldoRealBanco({ debt, monto, value, onChange, formatAmount }: {
   debt: Debt; monto: number; value: string; onChange: (v: string) => void; formatAmount: (n: number) => string
 }) {
-  const tasaMensual = debt.tasaInteres ?? 0
+  // La misma que usa el servidor: la que mostró el banco o, si no, la registrada
+  const tasaMensual = debt.tasaInteresAplicada ?? debt.tasaInteres ?? 0
   const tasaPeriodo = debt.frecuenciaPago === "quincenal" ? tasaMensual / 2 : tasaMensual
   // Estimación de Kiri: el interés del periodo solo lo cubre el primer pago.
   const interesEstimado = (debt.montoPagadoEstePeriodo ?? 0) > 0 ? 0 : Math.round(debt.saldoRestante * tasaPeriodo / 100)
@@ -2455,7 +2514,7 @@ function AtrasosBanner({ atrasos, montoAtrasado, formatAmount, onPagar, onMarcar
     <div className="rounded-xl border border-red-400/30 bg-red-500/5 p-3 space-y-2">
       <p className="text-[11px] font-bold text-red-600 dark:text-red-400 flex items-center gap-1.5">
         <AlertTriangle className="h-3.5 w-3.5" />
-        {atrasos.length === 1 ? "1 cuota atrasada" : `${atrasos.length} cuotas atrasadas`} · {formatAmount(montoAtrasado ?? 0)}
+        {atrasos.length === 1 ? tr("1 cuota atrasada") : tr("{0} cuotas atrasadas", [atrasos.length])} · {formatAmount(montoAtrasado ?? 0)}
       </p>
       {atrasos.map(a => (
         <div key={a.periodo} className="flex items-center gap-2">
@@ -2496,12 +2555,11 @@ function FixedCard({ item, tarjetaNombre, formatAmount, onEdit, onDelete, onTogg
   hidden: boolean; onToggleHidden: () => void; isPeriodPriority?: boolean
   onToggleAutoPay?: () => void
 }) {
-  const payInfo = getNextPaymentInfo(item.fechaCorte, item.pagadoEstePeriodo, item.frecuencia === 'quincenal', item.pendienteProximoPeriodo)
+  const payInfo = infoDePago(item)
   const montoPagado = item.montoPagadoEstePeriodo ?? 0
-  const isPartiallyPaid = montoPagado > 0 && !item.pagadoEstePeriodo
-  // Quincenal: la cuota del periodo es la mitad del monto (antes "Falta" usaba el monto completo).
-  const montoPeriodo = item.frecuencia === 'quincenal' ? Math.round(item.monto / 2) : item.monto
-  const remaining = Math.max(0, montoPeriodo - montoPagado)
+  const isPartiallyPaid = esParcial(item)
+  // La cuota de este periodo: la mitad en una quincenal, o la que ya pagó aunque después haya cambiado el monto
+  const cuota = getDisplayAmount(item)
   const obligIcon = getObligationIcon(item.nombre)
 
   // Yellow highlight for period priority
@@ -2523,21 +2581,12 @@ function FixedCard({ item, tarjetaNombre, formatAmount, onEdit, onDelete, onTogg
                   baja si no cabe */}
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <h3 className="font-bold text-sm leading-tight line-clamp-2 break-words min-w-0">{hidden ? "••••••" : item.nombre}</h3>
-                {isPartiallyPaid ? (
-                  <span className="text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0 bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">{tr("Pago parcial")}</span>
-                ) : (
-                  <span className={cn("text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0",
-                    payInfo.status === 'pagado' ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" :
-                    payInfo.status === 'vencido' ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300" :
-                    payInfo.status === 'proximo' ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300" :
-                    "bg-muted text-muted-foreground"
-                  )}>{payInfo.statusLabel}</span>
-                )}
+                <EtiquetaEstado item={item} />
               </div>
               {!hidden && (
                 <p className={cn("text-[10px] font-medium mt-0.5", payInfo.statusColor)}>
                   {payInfo.status === 'pagado' ? tr("Próximo: {0}", [payInfo.nextDate]) : payInfo.nextDate}
-                  {" · "}{item.frecuencia === 'quincenal' ? tr("Quincenal") : tr("Mensual")}
+                  {" · "}{{ mensual: tr("Mensual"), quincenal: tr("Quincenal"), semanal: tr("Semanal"), anual: tr("Anual") }[item.frecuencia]}
                   {item.pagoAutomatico && (
                     <span className="ml-1.5 inline-flex items-center gap-0.5 text-amber-500"><Zap className="h-2.5 w-2.5" />{tr("Auto{0}", [tarjetaNombre ? tr(" con TC") : ""])}</span>
                   )}
@@ -2558,16 +2607,16 @@ function FixedCard({ item, tarjetaNombre, formatAmount, onEdit, onDelete, onTogg
         {!hidden ? (
           <div>
             <p className="text-xl font-black">
-              {item.pagadoEstePeriodo && montoPagado > 0 ? formatAmount(montoPagado) : formatAmount(item.monto)}
+              {formatAmount(item.pagadoEstePeriodo && montoPagado > 0 ? montoPagado : cuota || item.monto)}
             </p>
-            {/* Si pagó más (o menos) que la cuota configurada, que quede claro cuál
-                era la cuota — antes esto se ocultaba en cuanto quedaba "pagado". */}
-            {item.pagadoEstePeriodo && montoPagado > 0 && montoPagado !== item.monto && (
-              <p className="text-[9px] text-muted-foreground mt-0.5">{tr("Cuota: {0}", [formatAmount(item.monto)])}</p>
+            {/* Si pagó más o menos que la cuota, que quede claro cuál era */}
+            {item.pagadoEstePeriodo && montoPagado > 0 && montoPagado !== cuota && (
+              <p className="text-[9px] text-muted-foreground mt-0.5">{tr("Cuota: {0}", [formatAmount(cuota)])}</p>
             )}
-            {isPartiallyPaid && (
-              <p className="text-[10px] text-amber-500 font-bold mt-0.5">{tr("Pagado: {0} · Falta: {1}", [formatAmount(montoPagado), formatAmount(remaining)])}</p>
+            {item.frecuencia === 'quincenal' && (
+              <p className="text-[9px] text-muted-foreground mt-0.5">{tr("Cada quincena · {0} al mes", [formatAmount(item.monto)])}</p>
             )}
+            <NotaCuota item={item} formatAmount={formatAmount} />
           </div>
         ) : (
           <p className="text-xl font-black text-muted-foreground">••••••</p>
@@ -2575,26 +2624,7 @@ function FixedCard({ item, tarjetaNombre, formatAmount, onEdit, onDelete, onTogg
 
         {!hidden && <AtrasosBanner atrasos={item.atrasos} montoAtrasado={item.montoAtrasado} formatAmount={formatAmount} onPagar={onPagarAtraso} onMarcar={onMarcarAtraso} />}
 
-        {/* Botones de acción */}
-        {item.pagadoEstePeriodo ? (
-          <div className="space-y-2">
-            <div className="flex gap-2">
-              <Button onClick={onUndoPay} size="sm" variant="ghost" className="flex-1 rounded-xl h-9 text-xs text-muted-foreground">{tr("Deshacer pago")}</Button>
-              <Button onClick={onAbonar} size="sm" className="flex-1 bg-cyclon-periwinkle/10 text-cyclon-periwinkle hover:bg-cyclon-periwinkle/20 border-none rounded-xl h-9 font-bold text-xs">{tr("Abonar")}</Button>
-              {!item.proximaCuotaCubierta && (
-                <Button onClick={onAdelantar} size="sm" className="flex-1 bg-kiri-emerald/10 text-kiri-emerald hover:bg-kiri-emerald/20 border-none rounded-xl h-9 font-bold text-xs">{tr("Adelantar")}</Button>
-              )}
-            </div>
-            <AdelantoInfo monto={item.montoAdelantado} cubierta={item.proximaCuotaCubierta} periodo={item.periodoSiguiente} formatAmount={formatAmount} onUndo={onUndoAdelanto} />
-          </div>
-        ) : isPartiallyPaid ? (
-          <div className="flex gap-2">
-            <Button onClick={onUndoPay} size="sm" variant="ghost" className="flex-1 rounded-xl h-9 text-xs text-muted-foreground">{tr("Deshacer pago")}</Button>
-            <Button onClick={onTogglePaid} size="sm" className="flex-1 bg-cyclon-periwinkle/10 text-cyclon-periwinkle hover:bg-cyclon-periwinkle/20 border-none rounded-xl h-9 font-bold text-xs">{tr("Pagar restante")}</Button>
-          </div>
-        ) : (
-          <BotonPagar estado={payInfo.status} onClick={onTogglePaid} />
-        )}
+        <AccionesCuota item={item} formatAmount={formatAmount} onPagar={onTogglePaid} onUndoPay={onUndoPay} onAbonar={onAbonar} onAdelantar={onAdelantar} onUndoAdelanto={onUndoAdelanto} />
       </CardContent>
     </Card>
   )
@@ -2676,7 +2706,7 @@ function DebtFormFields({
           <p className="text-[9px] text-muted-foreground">{tr("Opcional. Vacío = fin de mes.")}</p>
         </div>
         {dueQuestion && (
-          <DueQuestion kind={dueQuestion} isEdit={isEdit} yaPago={!!form.yaPagoEstePeriodo} nueva={!!form.nuevaProximoPeriodo}
+          <DueQuestion kind={dueQuestion} isEdit={isEdit} sinResponder={isEdit && form.yaPagoEstePeriodo === undefined} yaPago={!!form.yaPagoEstePeriodo} nueva={!!form.nuevaProximoPeriodo}
             onChange={v => set({ yaPagoEstePeriodo: v.yaPago, nuevaProximoPeriodo: v.nueva })} />
         )}
         <BudgetCategorySelector value={form.budgetCategoryId} onChange={v => set({ budgetCategoryId: v })} />
@@ -2686,7 +2716,7 @@ function DebtFormFields({
 
   // Cálculo reactivo: cuotas restantes
   const cuotasEstimadas = (() => {
-    const total = Number(form.montoTotal)
+    const total = Number(isEdit ? form.saldoRestante : form.montoTotal)
     const cuota = Number(form.cuotaPeriodo)
     if (!total || !cuota || cuota <= 0) return null
     return Math.ceil(total / cuota)
@@ -2707,7 +2737,7 @@ function DebtFormFields({
       {/* Monto total de la deuda */}
       <div className="space-y-1.5">
         <Label className="text-xs font-bold">{tr("Monto total de la deuda")}</Label>
-        <MoneyInput value={form.montoTotal} onChange={v => set({ montoTotal: v })} className="h-12 text-xl font-bold rounded-xl" placeholder="0" />
+        <MoneyInput value={form.montoTotal} onChange={v => set({ montoTotal: v, ...(isEdit && form.saldoRestante === form.montoTotal ? { saldoRestante: v } : {}) })} className="h-12 text-xl font-bold rounded-xl" placeholder="0" />
       </div>
 
       {/* Saldo restante (lo que debes hoy) */}
@@ -2748,7 +2778,7 @@ function DebtFormFields({
             }} className={cn(
               "h-10 rounded-xl text-sm font-bold border-2 transition-colors capitalize",
               form.frecuencia === f ? "bg-cyclon-periwinkle text-white border-cyclon-periwinkle" : "border-muted text-muted-foreground hover:border-cyclon-periwinkle/40"
-            )}>{f}</button>
+            )}>{f === "quincenal" ? tr("Quincenal") : tr("Mensual")}</button>
           ))}
         </div>
       </div>
@@ -2767,7 +2797,7 @@ function DebtFormFields({
                 set({ diasPago: `${e.target.value},${d2}` })
               }}
               className="h-11 rounded-xl w-20 text-center font-bold" />
-            <span className="text-muted-foreground font-bold">y</span>
+            <span className="text-muted-foreground font-bold">{tr("y")}</span>
             <Input type="number" min={16} max={31} placeholder="30"
               value={form.diasPago.split(',')[1] || ''}
               onChange={e => {
@@ -2791,6 +2821,7 @@ function DebtFormFields({
         <DueQuestion
           kind={dueQuestion}
           isEdit={isEdit}
+          sinResponder={isEdit && form.yaPagoEstePeriodo === undefined}
           yaPago={!!form.yaPagoEstePeriodo}
           nueva={!!form.nuevaProximoPeriodo}
           onChange={v => set({ yaPagoEstePeriodo: v.yaPago, nuevaProximoPeriodo: v.nueva })}
@@ -2805,7 +2836,7 @@ function DebtFormFields({
           <IconoEmoji e="✅" className="h-5 w-5" />
           <div>
             <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">{tr("Pagarás esta deuda en aproximadamente {0} cuotas", [cuotasEstimadas])}</p>
-            <p className="text-[10px] text-muted-foreground">{tr("Cálculo: {0} / {1} = {2}", [form.montoTotal ? formatAmount(Number(form.montoTotal)) : '?', form.cuotaPeriodo ? formatAmount(Number(form.cuotaPeriodo)) : '?', cuotasEstimadas])}</p>
+            <p className="text-[10px] text-muted-foreground">{tr("Cálculo: {0} / {1} = {2}", [formatAmount(Number(isEdit ? form.saldoRestante : form.montoTotal)), form.cuotaPeriodo ? formatAmount(Number(form.cuotaPeriodo)) : '?', cuotasEstimadas])}</p>
           </div>
         </div>
       )}
@@ -2858,7 +2889,7 @@ function FixedFormFields({
       </Paso>
 
       {/* Cuánto */}
-      <MontoGrande valor={form.monto} onChange={v => set({ monto: v })} etiqueta={tr("¿Cuánto es?")} color="text-cyclon-periwinkle" />
+      <MontoGrande valor={form.monto} onChange={v => set({ monto: v })} etiqueta={form.frecuencia === "quincenal" ? tr("¿Cuánto es al mes? (se paga la mitad cada quincena)") : tr("¿Cuánto es?")} color="text-cyclon-periwinkle" />
 
       {/* Cada cuánto y qué día */}
       <Paso n={2} titulo={tr("¿Cada cuánto se paga?")}>
@@ -2879,6 +2910,7 @@ function FixedFormFields({
         <DueQuestion
           kind={dueQuestion}
           isEdit={isEdit}
+          sinResponder={isEdit && form.yaPagoEstePeriodo === undefined}
           yaPago={!!form.yaPagoEstePeriodo}
           nueva={!!form.nuevaProximoPeriodo}
           onChange={v => set({ yaPagoEstePeriodo: v.yaPago, nuevaProximoPeriodo: v.nueva })}
@@ -2932,13 +2964,15 @@ function FiltrosEstado({ value, onChange }: { value: FiltroEstado; onChange: (f:
  * todo). Arriba lo que falta este periodo; el botón paga lo más urgente.
  */
 function HeroCielo({ cielo, formatAmount, rango, onPagarUrgente }: {
-  cielo: { total: number; falta: number; pagado: number; vencidas: number; proximas: number; urgente: { nombre: string; info: { status: string } } | null }
+  cielo: { total: number; falta: number; social: number; pagado: number; vencidas: number; proximas: number; urgente: { nombre: string; vencida: boolean } | null }
   formatAmount: (n: number) => string
   rango: string
   onPagarUrgente: () => void
 }) {
   const clima = climaDe(cielo.vencidas, cielo.proximas)
   const todoPagado = cielo.total > 0 && cielo.falta <= 0
+  // Fijos y deudas al día, aunque falte algo de Social (de eso dependen las monedas y el árbol)
+  const propioAlDia = todoPagado || (cielo.pagado > 0 && cielo.falta - cielo.social <= 0)
   const totalPeriodo = cielo.falta + cielo.pagado
   const pct = totalPeriodo > 0 ? Math.round((cielo.pagado / totalPeriodo) * 100) : 0
   const mensaje = cielo.total === 0
@@ -2946,6 +2980,7 @@ function HeroCielo({ cielo, formatAmount, rango, onPagarUrgente }: {
     : todoPagado ? tr("Todo pagado: tu árbol está a pleno sol y dio frutos.")
       : clima === "tormenta" ? (cielo.vencidas === 1 ? tr("Hay tormenta en tu árbol: 1 pago vencido.") : tr("Hay tormenta en tu árbol: {0} pagos vencidos.", [cielo.vencidas]))
         : clima === "nublado" ? (cielo.proximas === 1 ? tr("Se nubla tu árbol: 1 pago vence pronto.") : tr("Se nubla tu árbol: {0} pagos vencen pronto.", [cielo.proximas]))
+          : cielo.social > 0 && cielo.falta - cielo.social <= 0 ? tr("Solo te falta lo que debes en Social.")
           : tr("Cielo despejado: vas a tiempo con tus pagos.")
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
@@ -2957,6 +2992,7 @@ function HeroCielo({ cielo, formatAmount, rango, onPagarUrgente }: {
           <p className="text-[11px] font-bold uppercase tracking-wider text-white/70">{todoPagado ? tr("Pagaste este periodo") : tr("Te toca pagar este periodo")}</p>
           <OdometerAmount value={todoPagado ? cielo.pagado : cielo.falta} formatAmount={formatAmount} className="text-[32px] leading-none font-black" />
           <p className="text-[11px] text-white/70">{rango}</p>
+          {cielo.social > 0 && <p className="flex items-center gap-1 text-[11px] font-semibold text-white/85"><Users className="h-3 w-3 shrink-0" />{tr("{0} son de Social", [formatAmount(cielo.social)])}</p>}
         </div>
         <CieloArbol clima={clima} todoPagado={todoPagado} className="w-36 -mr-2 -mb-1" />
       </div>
@@ -2970,17 +3006,19 @@ function HeroCielo({ cielo, formatAmount, rango, onPagarUrgente }: {
             <p className="text-[10.5px] text-white/75">{tr("Pagaste {0} de {1}", [formatAmount(cielo.pagado), formatAmount(totalPeriodo)])}</p>
           </div>
         )}
-        <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold", todoPagado ? "bg-emerald-300/30 text-emerald-50" : "bg-amber-300/25 text-amber-100")}>
-          <IconoEmoji e="🪙" className="h-3 w-3" sinColor />{todoPagado ? tr("Ganaste +50 monedas este periodo") : tr("+50 monedas al dejar todo al día")}
+        <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold", propioAlDia ? "bg-emerald-300/30 text-emerald-50" : "bg-amber-300/25 text-amber-100")}>
+          <IconoEmoji e="🪙" className="h-3 w-3" sinColor />{propioAlDia ? tr("Ganaste +50 monedas este periodo") : tr("+50 monedas al dejar todo al día")}
         </span>
       </div>
       <div className="relative grid grid-cols-2 gap-2 p-4 pt-3">
         {cielo.urgente ? (
           <motion.button type="button" whileTap={{ scale: 0.96 }} onClick={onPagarUrgente}
             className="h-11 min-w-0 rounded-2xl bg-white text-slate-800 text-[13px] font-black flex items-center justify-center gap-1.5 px-2 shadow-lg">
-            <CheckCircle2 className={cn("h-4 w-4 shrink-0", cielo.urgente.info.status === "vencido" ? "text-red-500" : "text-emerald-600")} />
-            <span className="min-w-0 flex flex-col items-start leading-tight"><span className="text-[10px] font-bold text-slate-500">{cielo.urgente.info.status === "vencido" ? tr("Pagar ya") : tr("Lo más urgente")}</span><span className="max-w-full truncate">{cielo.urgente.nombre}</span></span>
+            <CheckCircle2 className={cn("h-4 w-4 shrink-0", cielo.urgente.vencida ? "text-red-500" : "text-emerald-600")} />
+            <span className="min-w-0 flex flex-col items-start leading-tight"><span className="text-[10px] font-bold text-slate-500">{cielo.urgente.vencida ? tr("Pagar ya") : tr("Lo más urgente")}</span><span className="max-w-full truncate">{cielo.urgente.nombre}</span></span>
           </motion.button>
+        ) : cielo.social > 0 ? (
+          <Link href="/social?tab=loans" className="h-11 rounded-2xl bg-white text-slate-800 text-[13px] font-black flex items-center justify-center gap-1.5 shadow-lg"><Users className="h-4 w-4 text-emerald-600" />{tr("Pagar en Social")}</Link>
         ) : (
           <div className="h-11 rounded-2xl bg-white/15 text-[13px] font-bold flex items-center justify-center gap-1.5"><CheckCircle2 className="h-4 w-4" />{tr("Todo al día")}</div>
         )}
@@ -2993,19 +3031,22 @@ function HeroCielo({ cielo, formatAmount, rango, onPagarUrgente }: {
 }
 
 /** Cuánto toca pagar en el periodo actual: lo que falta, lo ya pagado y cuántas quedan. */
-function ResumenPeriodo({ items, rango, rangoFechas, formatAmount, tipo }: {
+function ResumenPeriodo({ items, rango, rangoFechas, formatAmount, tipo, social = { falta: 0, cuantas: 0 } }: {
   items: (Debt | FixedExpense)[]
   rango: string
   rangoFechas: { start: Date; end: Date }
   formatAmount: (n: number) => string
   tipo: "gastos" | "deudas"
+  /** Lo que debe en Social y se paga en este periodo */
+  social?: { falta: number; cuantas: number }
 }) {
-  const falta = items.reduce((a, i) => a + pendienteDelPeriodo(i, rangoFechas), 0)
+  const falta = items.reduce((a, i) => a + pendienteDelPeriodo(i, rangoFechas), 0) + social.falta
+  const cuantas = items.length + social.cuantas
   const pagado = items.reduce((a, i) => a + pagadoDelPeriodo(i), 0)
-  const pendientes = items.filter(i => pendienteDelPeriodo(i, rangoFechas) > 0).length
+  const pendientes = items.filter(i => pendienteDelPeriodo(i, rangoFechas) > 0).length + social.cuantas
   const total = falta + pagado
   const pct = total > 0 ? Math.round((pagado / total) * 100) : 0
-  if (items.length === 0) {
+  if (cuantas === 0) {
     return (
       <div className="rounded-2xl bg-emerald-500/10 px-4 py-3 text-xs font-bold text-emerald-700 dark:text-emerald-300">
         {tipo === "gastos" ? tr("Este periodo ({0}) no te toca pagar ningún gasto fijo", [rango]) : tr("Este periodo ({0}) no te toca pagar ninguna deuda", [rango])}
@@ -3029,8 +3070,8 @@ function ResumenPeriodo({ items, rango, rangoFechas, formatAmount, tipo }: {
       </div>
       <p className="text-[11px] text-muted-foreground">
         {pendientes > 0
-          ? tr("{0} de {1} por pagar · ya pagaste {2} de {3}", [pendientes, items.length, formatAmount(pagado), formatAmount(total)])
-          : tr("Pagaste las {0} de este periodo", [items.length])}
+          ? tr("{0} de {1} por pagar · ya pagaste {2} de {3}", [pendientes, cuantas, formatAmount(pagado), formatAmount(total)])
+          : tr("Pagaste las {0} de este periodo", [cuantas])}
       </p>
     </div>
   )

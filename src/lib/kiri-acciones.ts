@@ -8,6 +8,7 @@ import {
 } from "@/lib/api-client"
 import { useFinanceData } from "@/hooks/use-finance-data"
 import { tr } from "@/lib/i18n"
+import { infoDePago } from "@/lib/payment-schedule"
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════════
@@ -40,6 +41,11 @@ export interface Accion {
   obligacionTipo?: "deuda" | "fijo" | null
   /** Pago de obligación por un valor distinto a la cuota: "con este valor quedó pagada" */
   cuotaCompleta?: boolean | null
+  /** Tarjeta o crédito de compras con que pagó (null = de su saldo) y en cuántas cuotas */
+  tarjetaId?: string | null
+  cuotasTarjeta?: number | null
+  /** Día real del gasto (recibo escaneado de otro día) */
+  fecha?: string | null
   bolsilloId?: string | null
   cuota?: number | null
   diaPago?: number | null
@@ -129,6 +135,41 @@ export function useDestinos(activo = true): Destinos {
 
 // ─── Ejecutar (solo tras confirmar) ───────────────────────────────────────────
 
+/** Hoy en la fecha del teléfono, "YYYY-MM-DD" */
+export const hoyLocal = (d: Date = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+
+/**
+ * Las acciones de un recibo llevan su fecha si es de otro día (hasta 60 días
+ * atrás: más viejo suele ser un año mal leído). Antes un recibo de la semana
+ * pasada quedaba registrado hoy y contaba en el periodo equivocado.
+ */
+export function conFechaDelRecibo(acciones: Accion[], fecha: string | null): Accion[] {
+  const hoy = hoyLocal(), limite = hoyLocal(new Date(Date.now() - 60 * 86_400_000))
+  if (!fecha || fecha >= hoy || fecha < limite) return acciones
+  return acciones.map(a => a.tipo === "gasto" || a.tipo === "sin_destino" ? { ...a, fecha } : a)
+}
+
+/** "Los 15" en una quincenal es 15 y 30; "el 20", 5 y 20 */
+function dosDias(dia: number | null | undefined): string {
+  const d = Math.min(30, Math.max(1, Math.round(dia || 15)))
+  return d <= 15 ? `${d},${d + 15}` : `${d - 15},${d}`
+}
+
+/**
+ * Una obligación nueva se cobra desde este periodo si su día todavía no ha
+ * pasado; si ya pasó, desde el próximo (nadie nace debiendo una cuota).
+ */
+export function primerCobro(a: Accion): { dias: string; frecuencia: string; proximo: boolean; fecha: string } {
+  const esLinea = a.tipo === "crear_deuda" && !!(a.esTarjeta || a.esCreditoCompras)
+  const frecuencia = a.tipo === "crear_deuda" ? (!esLinea && a.frecuencia === "quincenal" ? "quincenal" : "mensual") : a.frecuencia ?? "mensual"
+  // Tarjeta sin día: fin de mes. Quincenal: dos días separados por media quincena (15 y 30)
+  const dias = frecuencia === "quincenal" ? dosDias(a.diaPago)
+    : a.diaPago ? diaDelMes(a.diaPago) : esLinea ? "31" : a.tipo === "crear_deuda" ? "1" : diaDelMes(null)
+  const info = infoDePago({ fechaCorte: dias, frecuencia, pagadoEstePeriodo: false })
+  const proximo = info.status === "vencido"
+  return { dias, frecuencia, proximo, fecha: proximo ? infoDePago({ fechaCorte: dias, frecuencia, pagadoEstePeriodo: false, pendienteProximoPeriodo: true }).nextDate : info.nextDate }
+}
+
 /** Día de pago que dijo el usuario, dentro de 1–31 (sin día: hoy). */
 const diaDelMes = (dia: number | null | undefined) => String(Math.min(Math.max(Math.round(dia ?? new Date().getDate()), 1), 31))
 
@@ -150,6 +191,8 @@ export function useEjecutarAcciones() {
           esHormiga: a.esHormiga ?? undefined,
           budgetCategoryId: categoriaId,
           sharedCategoryId: a.hogarCategoriaId ?? null,
+          ...(a.tarjetaId ? { tarjetaId: a.tarjetaId, cuotas: a.cuotasTarjeta ?? 1 } : {}),
+          ...(a.fecha ? { fecha: new Date(`${a.fecha}T12:00:00`).toISOString() } : {}),
         })
         return r ? null : tr("No se pudo registrar el gasto \"{0}\"", [nombre])
       }
@@ -160,6 +203,10 @@ export function useEjecutarAcciones() {
       case "pago_obligacion": {
         if (!a.obligacionId) return tr("Falta elegir la obligación")
         const cuotaCompleta = !!a.cuotaCompleta
+        if (a.tarjetaId) {
+          const { error } = await debtsApi.payWithCard({ tarjetaId: a.tarjetaId, monto: a.monto, cuotas: a.cuotasTarjeta ?? 1, sourceType: a.obligacionTipo === "fijo" ? "fixed" : "debt", sourceId: a.obligacionId })
+          return error ? tr("No se pudo pagar \"{0}\": {1}", [nombre, error]) : null
+        }
         const { error } = a.obligacionTipo === "fijo"
           ? await fixedExpensesApi.pay(a.obligacionId, a.monto, undefined, cuotaCompleta)
           : await debtsApi.pay(a.obligacionId, a.monto, undefined, cuotaCompleta ? { cuotaCompleta } : {})
@@ -177,21 +224,23 @@ export function useEjecutarAcciones() {
       }
       case "crear_deuda": {
         const esLinea = !!(a.esTarjeta || a.esCreditoCompras)
+        const cobro = primerCobro(a)
         const saved = await addDebt({
           nombre, montoTotal: a.monto, saldoRestante: a.monto, cuotaPeriodo: Number(a.cuota) || 0,
-          // Tarjeta sin día: fin de mes
-          diasPago: a.diaPago ? diaDelMes(a.diaPago) : esLinea ? "31" : "1", tasaInteres: a.tasaMensual ?? undefined,
+          diasPago: cobro.dias, tasaInteres: a.tasaMensual ?? undefined,
           tipoDeuda: a.esCreditoCompras ? "CREDITO_COMPRAS" : a.esTarjeta ? "TARJETA_CREDITO" : "PRESTAMO",
           cupoTotal: esLinea && Number(a.cupo) > 0 ? Number(a.cupo) : null,
-          frecuenciaPago: !esLinea && a.frecuencia === "quincenal" ? "quincenal" : "mensual",
-          nuevaProximoPeriodo: true,
+          frecuenciaPago: cobro.frecuencia,
+          nuevaProximoPeriodo: cobro.proximo,
         })
         return saved ? null : tr("No se pudo crear la deuda \"{0}\"", [nombre])
       }
       case "crear_gasto_fijo": {
         // El día tal cual ("30"), como lo guarda el formulario: la fecha que se
         // mandaba antes topaba el día en 28 (el arriendo del 30 quedaba el 28)
-        const saved = await addFixedExpense({ nombre, monto: a.monto, fechaCorte: diaDelMes(a.diaPago), frecuencia: a.frecuencia ?? "mensual", nuevaProximoPeriodo: true })
+        // (quincenal: aquí se escribe lo de cada quincena y el gasto fijo guarda el total del mes)
+        const cobro = primerCobro(a)
+        const saved = await addFixedExpense({ nombre, monto: a.frecuencia === "quincenal" ? a.monto * 2 : a.monto, fechaCorte: cobro.dias, frecuencia: a.frecuencia ?? "mensual", nuevaProximoPeriodo: cobro.proximo })
         return saved ? null : tr("No se pudo crear el gasto fijo \"{0}\"", [nombre])
       }
       case "crear_bolsillo": {

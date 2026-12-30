@@ -3,51 +3,17 @@
  * periodo actual (quincena o mes), cuánto falta y en qué orden mostrarlos
  * (primero lo que vence antes).
  */
-import { getDisplayAmount } from "@/lib/distribucion-billetera"
-import { isGenuinelyOverdue } from "@/lib/period-filter"
+import { infoDePago, type ItemConFecha } from "@/lib/payment-schedule"
 import { pendienteEnPeriodo, type ObligacionParaPeriodo } from "@/lib/obligaciones-pendientes"
 
-interface ItemObligacion {
-  pagadoEstePeriodo: boolean
-  pendienteProximoPeriodo?: boolean
-  montoPagadoEstePeriodo?: number | null
-  montoAtrasado?: number
-  diasPago?: string
-  fechaCorte?: string
-  frecuenciaPago?: string
-  frecuencia?: string
-  cuotaPeriodo?: number
-  monto?: number
-}
+type ItemObligacion = ItemConFecha & { montoPagadoEstePeriodo?: number | null; montoAtrasado?: number; pagadoPorFuera?: boolean; cuotaPeriodo?: number }
 
-function diasDelItem(item: ItemObligacion): number[] {
-  const raw = item.diasPago ?? (item.fechaCorte ? String(item.fechaCorte).split("-").pop() : "") ?? ""
-  return raw.split(",").map(d => parseInt(d.trim(), 10)).filter(d => !isNaN(d) && d >= 1 && d <= 31)
-}
+/** Falta la cuota de este periodo o alguna de antes */
+const debe = (item: ItemObligacion) => !item.pagadoEstePeriodo || (item.montoAtrasado ?? 0) > 0
 
-function fechaDelDia(year: number, month: number, day: number): Date {
-  const ultimo = new Date(year, month + 1, 0).getDate()
-  return new Date(year, month, Math.min(day, ultimo))
-}
-
-const inicioDelDia = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
-
-/**
- * Días hasta su próximo vencimiento (0 = hoy, negativo = vencida). Sin día de
- * pago → Infinity (al final).
- */
+/** Días hasta su próximo vencimiento (0 = hoy, negativo = vencida). */
 export function diasParaVencer(item: ItemObligacion, now: Date = new Date()): number {
-  const dias = diasDelItem(item)
-  if (dias.length === 0) return Number.POSITIVE_INFINITY
-  const hoy = inicioDelDia(now)
-  if (!item.pagadoEstePeriodo && isGenuinelyOverdue(item, now)) {
-    const ultimo = fechaDelDia(now.getFullYear(), now.getMonth(), Math.max(...dias))
-    return Math.round((ultimo.getTime() - hoy.getTime()) / 86_400_000)
-  }
-  const candidatos = [0, 1].flatMap(m => dias.map(d => fechaDelDia(now.getFullYear(), now.getMonth() + m, d)))
-    .filter(f => f >= hoy)
-  const proxima = candidatos.sort((a, b) => a.getTime() - b.getTime())[0]
-  return proxima ? Math.round((proxima.getTime() - hoy.getTime()) / 86_400_000) : Number.POSITIVE_INFINITY
+  return infoDePago(item, now).daysUntil
 }
 
 /**
@@ -68,10 +34,9 @@ export function pendienteDelPeriodo(item: ObligacionParaPeriodo, rango: { start:
   return pendienteEnPeriodo(item, rango, now).monto
 }
 
-/** Lo que ya se pagó de esta obligación en el periodo. */
+/** Lo ya cubierto de esta obligación en el periodo: lo que pagó en Kiri o, si dijo que la pagó por fuera, su cuota. */
 export function pagadoDelPeriodo(item: ItemObligacion): number {
-  if (item.montoPagadoEstePeriodo != null) return item.montoPagadoEstePeriodo
-  return item.pagadoEstePeriodo ? getDisplayAmount(item) : 0
+  return item.montoPagadoEstePeriodo ?? (item.pagadoPorFuera ? item.cuotaPeriodo ?? 0 : 0)
 }
 
 /**
@@ -80,7 +45,7 @@ export function pagadoDelPeriodo(item: ItemObligacion): number {
  */
 export function ordenarObligaciones<T extends ItemObligacion & { id: string }>(items: T[], prioridad: Set<string>, now: Date = new Date()): T[] {
   return [...items].sort((a, b) => {
-    if (a.pagadoEstePeriodo !== b.pagadoEstePeriodo) return a.pagadoEstePeriodo ? 1 : -1
+    if (debe(a) !== debe(b)) return debe(a) ? -1 : 1
     const pa = prioridad.has(a.id), pb = prioridad.has(b.id)
     if (pa !== pb) return pa ? -1 : 1
     const da = diasParaVencer(a, now), db = diasParaVencer(b, now)

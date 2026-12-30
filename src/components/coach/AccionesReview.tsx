@@ -7,8 +7,11 @@ import { Input } from "@/components/ui/input"
 import { MoneyInput } from "@/components/ui/money-input"
 import { useAppContext } from "@/lib/app-context"
 import { useFinanceData } from "@/hooks/use-finance-data"
-import { DESTINOS, etiquetaTipo, faltantes, type Accion, type Destinos, type TipoAccion } from "@/lib/kiri-acciones"
+import { DESTINOS, etiquetaTipo, faltantes, hoyLocal, primerCobro, type Accion, type Destinos, type TipoAccion } from "@/lib/kiri-acciones"
 import { tr } from "@/lib/i18n"
+import { lineasDeCredito } from "@/lib/debt-utils"
+import { cuotasPendientes } from "@/lib/obligaciones-pendientes"
+import { getDisplayAmount } from "@/lib/distribucion-billetera"
 import { IconoEmoji } from "@/components/iconos/IconoKiri"
 
 /**
@@ -68,8 +71,11 @@ function AccionCard({ accion: a, destinos, onChange, onRemove, error, compacto }
     if (!id) { onChange({ obligacionId: null, obligacionTipo: null }); return }
     const d = tipo === "deuda" ? debts.find(x => x.id === id) : null
     const f = tipo === "fijo" ? fixedExpenses.find(x => x.id === id) : null
-    const cuota = d ? d.cuotaPeriodo : f ? (f.frecuencia === "quincenal" ? Math.round(f.monto / 2) : f.monto) : 0
+    const o = d ?? f
+    const cuota = o ? cuotasPendientes(o).pendActual || getDisplayAmount(o) : 0
     onChange({
+      // Una tarjeta no se paga con ella misma
+      ...(a.tarjetaId === id ? { tarjetaId: null, cuotasTarjeta: null } : {}),
       obligacionId: id, obligacionTipo: tipo as "deuda" | "fijo",
       nombre: d?.nombre ?? f?.nombre ?? a.nombre,
       monto: a.monto > 0 ? a.monto : cuota,
@@ -146,6 +152,11 @@ function AccionCard({ accion: a, destinos, onChange, onRemove, error, compacto }
         </div>
       )}
 
+      {/* Recibo de otro día: cuenta en el periodo en que se compró */}
+      {a.tipo === "gasto" && a.fecha && (
+        <Campo label={tr("Fecha de la compra")}><Input type="date" value={a.fecha} max={hoyLocal()} onChange={e => onChange({ fecha: e.target.value || null })} className="h-8 text-xs rounded-lg" /></Campo>
+      )}
+
       {a.tipo === "ingreso" && (
         <Chips label={tr("Tipo")} opciones={[{ id: "salario", label: tr("Mi sueldo") }, { id: "extra", label: tr("Ingreso extra") }]}
           valor={a.tipoIngreso ?? "extra"} onElegir={id => onChange({ tipoIngreso: (id ?? "extra") as "salario" | "extra" })} />
@@ -156,7 +167,7 @@ function AccionCard({ accion: a, destinos, onChange, onRemove, error, compacto }
           <Select label={tr("¿Qué pagaste?")} value={a.obligacionId ? `${a.obligacionTipo}:${a.obligacionId}` : ""} onChange={elegirObligacion}
             opciones={[
               ...debts.filter(d => d.estado !== "saldada").map(d => ({ v: `deuda:${d.id}`, t: tr("{0} · cuota {1}", [d.nombre, formatAmount(d.cuotaPeriodo)]) })),
-              ...fixedExpenses.map(f => ({ v: `fijo:${f.id}`, t: `${f.nombre} · ${formatAmount(f.monto)}` })),
+              ...fixedExpenses.map(f => ({ v: `fijo:${f.id}`, t: `${f.nombre} · ${formatAmount(getDisplayAmount(f))}` })),
             ]} />
           {/* Recibos de servicios, cuotas con seguro, etc. cambian de valor: si
               el recibo trae menos que la cuota registrada, el usuario decide si
@@ -165,8 +176,9 @@ function AccionCard({ accion: a, destinos, onChange, onRemove, error, compacto }
             if (!a.obligacionId || !(a.monto > 0)) return null
             const d = a.obligacionTipo === "deuda" ? debts.find(x => x.id === a.obligacionId) : null
             const f = a.obligacionTipo === "fijo" ? fixedExpenses.find(x => x.id === a.obligacionId) : null
-            const cuota = d ? d.cuotaPeriodo : f ? (f.frecuencia === "quincenal" ? Math.round(f.monto / 2) : f.monto) : 0
-            const falta = Math.max(0, cuota - ((d ?? f)?.montoPagadoEstePeriodo ?? 0))
+            const o = d ?? f
+            const falta = o ? cuotasPendientes(o).pendActual : 0
+            if (o?.pagadoEstePeriodo) return <p className="text-[10px] font-bold text-amber-700 dark:text-amber-400">{tr("La cuota de este periodo ya está pagada: esto se suma como un abono más.")}</p>
             if (!(falta > 0) || a.monto >= falta) return null
             return (
               <label className="flex items-start gap-2 text-[10px] text-muted-foreground cursor-pointer rounded-lg bg-muted/40 p-2">
@@ -177,6 +189,27 @@ function AccionCard({ accion: a, destinos, onChange, onRemove, error, compacto }
           })()}
         </div>
       )}
+
+      {/* De dónde salió la plata: su saldo o el cupo de una tarjeta */}
+      {(a.tipo === "gasto" || a.tipo === "pago_obligacion") && (() => {
+        const tarjetas = lineasDeCredito(debts).filter(d => d.id !== a.obligacionId)
+        if (tarjetas.length === 0) return null
+        return (
+          <div className="flex items-end gap-2">
+            <div className="flex-1 min-w-0 space-y-1">
+              <p className="text-[10px] font-bold text-muted-foreground">{tr("¿Con qué pagaste?")}</p>
+              <select value={a.tarjetaId ?? ""} onChange={e => onChange({ tarjetaId: e.target.value || null, cuotasTarjeta: e.target.value ? a.cuotasTarjeta ?? 1 : null })}
+                className="h-8 w-full text-xs rounded-lg border border-input bg-background px-2">
+                <option value="">{tr("Mi saldo (efectivo, débito, transferencia)")}</option>
+                {tarjetas.map(d => <option key={d.id} value={d.id}>{d.nombre}{d.cupoDisponible != null ? ` · ${tr("disponible {0}", [formatAmount(d.cupoDisponible)])}` : ""}</option>)}
+              </select>
+            </div>
+            {a.tarjetaId && (
+              <div className="w-20 shrink-0"><Campo label={tr("Cuotas")}><Input inputMode="numeric" value={a.cuotasTarjeta ?? ""} onChange={e => onChange({ cuotasTarjeta: Math.min(48, Number(e.target.value.replace(/\D/g, "")) || 0) || null })} className="h-8 text-xs rounded-lg" placeholder="1" /></Campo></div>
+            )}
+          </div>
+        )
+      })()}
 
       {a.tipo === "ahorro" && (
         destinos.bolsillos.length > 0 ? (
@@ -213,7 +246,7 @@ function AccionCard({ accion: a, destinos, onChange, onRemove, error, compacto }
 
       {a.tipo === "crear_gasto_fijo" && (
         <div className="grid grid-cols-2 gap-2">
-          <Campo label={tr("Día de pago")}><Input inputMode="numeric" value={a.diaPago ?? ""} onChange={e => onChange({ diaPago: Math.min(31, Number(e.target.value.replace(/\D/g, "")) || 0) || null })} className="h-8 text-xs rounded-lg" placeholder="1" /></Campo>
+          <Campo label={tr("Día de pago")}><Input inputMode="numeric" value={a.diaPago ?? ""} onChange={e => onChange({ diaPago: Math.min(31, Number(e.target.value.replace(/\D/g, "")) || 0) || null })} className="h-8 text-xs rounded-lg" placeholder={a.frecuencia === "quincenal" ? "15" : String(new Date().getDate())} /></Campo>
           <Campo label={tr("Cada cuánto")}>
             <select value={a.frecuencia ?? "mensual"} onChange={e => onChange({ frecuencia: e.target.value as Accion["frecuencia"] })} className="h-8 w-full text-xs rounded-lg border border-input bg-background px-2">
               <option value="mensual">{tr("Mensual")}</option><option value="quincenal">{tr("Quincenal")}</option><option value="semanal">{tr("Semanal")}</option><option value="anual">{tr("Anual")}</option>
@@ -221,6 +254,18 @@ function AccionCard({ accion: a, destinos, onChange, onRemove, error, compacto }
           </Campo>
         </div>
       )}
+
+      {(a.tipo === "crear_gasto_fijo" || a.tipo === "crear_deuda") && (() => {
+        const { fecha: f, frecuencia, dias } = primerCobro(a)
+        const fecha = frecuencia === "mensual" || frecuencia === "quincenal" ? f : null
+        return (
+          <p className="text-[10px] text-muted-foreground">
+            {a.tipo === "crear_gasto_fijo" && a.frecuencia === "quincenal" && <>{tr("El monto es lo de cada quincena.")}{" "}</>}
+            {frecuencia === "quincenal" && <>{tr("Se paga los días {0} y {1}.", dias.split(","))}{" "}</>}
+            {fecha && tr("Primer cobro: {0}.", [fecha])}
+          </p>
+        )
+      })()}
 
       {a.tipo === "crear_categoria" && (
         <div className="space-y-1">

@@ -1,5 +1,5 @@
 import { Debt, FixedExpense, IncomeFrequency } from './types'
-import { pendienteEnPeriodo, prestamoEnPeriodo, type PrestamoParaPeriodo } from './obligaciones-pendientes'
+import { fechaDelDia, pendienteEnPeriodo, prestamoEnPeriodo, type PrestamoParaPeriodo } from './obligaciones-pendientes'
 import { localeFecha, tr } from "@/lib/i18n"
 
 /**
@@ -39,18 +39,6 @@ export interface PeriodInfo {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 /**
- * Extrae el día del mes de un string de fecha (YYYY-MM-DD o solo el número).
- */
-function getDayOfMonth(dateStr: string): number {
-  if (!dateStr) return 1
-  if (dateStr.includes('-')) {
-    const parts = dateStr.split('-')
-    return parseInt(parts[parts.length - 1], 10) || 1
-  }
-  return parseInt(dateStr, 10) || 1
-}
-
-/**
  * Parsea los días de pago de una obligación.
  * Acepta "15", "5,20", "1, 15", etc.
  */
@@ -83,19 +71,18 @@ function daysBetween(a: Date, b: Date): number {
  * periodo que arrancó el 25 del mes anterior, no en uno nuevo).
  */
 export function getCurrentPeriodDateRange(diasCobro: string, now: Date = new Date()): { start: Date; end: Date; quincena: Quincena } {
-  const [d1, d2] = paydayBoundary(diasCobro) ?? [1, 16]
+  const dias = paydayBoundary(diasCobro) ?? [1, 16]
   const year = now.getFullYear()
   const month = now.getMonth()
-  const day = now.getDate()
+  const hoy = new Date(year, month, now.getDate())
+  // Un cobro el 30 o el 31 llega el último día en los meses cortos (antes el
+  // periodo de febrero se corría a marzo)
+  const [p1, p2] = dias.map(d => fechaDelDia(year, month, d))
 
-  if (day >= d1 && day < d2) {
-    return { start: new Date(year, month, d1), end: new Date(year, month, d2), quincena: 1 }
-  }
-  if (day >= d2) {
-    return { start: new Date(year, month, d2), end: new Date(year, month + 1, d1), quincena: 2 }
-  }
-  // day < d1: todavía dentro del periodo que arrancó el d2 del mes anterior.
-  return { start: new Date(year, month - 1, d2), end: new Date(year, month, d1), quincena: 2 }
+  if (hoy >= p1 && hoy < p2) return { start: p1, end: p2, quincena: 1 }
+  if (hoy >= p2) return { start: p2, end: fechaDelDia(year, month + 1, dias[0]), quincena: 2 }
+  // Antes del primer cobro: todavía dentro del periodo que arrancó el mes anterior.
+  return { start: fechaDelDia(year, month - 1, dias[1]), end: p1, quincena: 2 }
 }
 
 /**
@@ -141,45 +128,6 @@ export function getDaysElapsedAndTotal(frequency: IncomeFrequency, diasCobro: st
 }
 
 // ─── Filtros de periodo ───────────────────────────────────────────────────────
-
-/**
- * Extrae los días de pago propios de un ítem (deuda o gasto fijo).
- */
-function itemDays<T extends { diasPago?: string; fechaCorte?: string }>(item: T): number[] {
-  if ('diasPago' in item && item.diasPago) return parseDays(item.diasPago as string)
-  if ('fechaCorte' in item && item.fechaCorte) return [getDayOfMonth(item.fechaCorte as string)]
-  return []
-}
-
-/**
- * ¿Ya pasaron TODOS los días de pago de este ítem dentro del MES ACTUAL? Si es
- * así y sigue sin pagar, está genuinamente vencido — esto es 100% verificable
- * sin mirar meses anteriores: para un ítem mensual, "pagadoEstePeriodo" ya
- * significa "¿lo pagué ESTE MES?", así que si su día ya pasó este mes y sigue
- * en false, no hay ambigüedad posible (a diferencia de asumir que "pertenece
- * a la quincena anterior" solo por el número de día, que no distingue un
- * ítem genuinamente vencido de uno que simplemente aún no llega a su fecha).
- */
-function isOverdueThisMonth(days: number[], now: Date): boolean {
-  return days.length > 0 && days.every(d => d < now.getDate())
-}
-
-/**
- * ¿Esta obligación mensual está genuinamente vencida ahora mismo? (unpaid +
- * su día ya pasó este mes). Las obligaciones quincenales nunca se marcan así
- * — se pagan cada quincena, no tienen "vencido" en este sentido. Útil para la
- * UI (ej. mostrar una etiqueta "Vencido" en vez de "Pendiente").
- */
-export function isGenuinelyOverdue<T extends { diasPago?: string; fechaCorte?: string; pagadoEstePeriodo?: boolean; pendienteProximoPeriodo?: boolean; frecuenciaPago?: string; frecuencia?: string }>(
-  item: T,
-  now: Date = new Date()
-): boolean {
-  const itemFrequency = ('frecuenciaPago' in item ? item.frecuenciaPago : item.frecuencia) as string | undefined
-  if (itemFrequency === 'quincenal') return false
-  if (!('pagadoEstePeriodo' in item) || item.pagadoEstePeriodo !== false) return false
-  if (item.pendienteProximoPeriodo) return false
-  return isOverdueThisMonth(itemDays(item), now)
-}
 
 // ─── Función principal ────────────────────────────────────────────────────────
 
@@ -268,7 +216,7 @@ export function getPeriodData(
 export function getQuincenasDelMes(diasCobro: string, year: number, month: number): { periodo: 1 | 2; start: Date; end: Date }[] {
   const [d1, d2] = paydayBoundary(diasCobro) ?? [1, 16]
   return [
-    { periodo: 1, start: new Date(year, month, d1), end: new Date(year, month, d2) },
-    { periodo: 2, start: new Date(year, month, d2), end: new Date(year, month + 1, d1) },
+    { periodo: 1, start: fechaDelDia(year, month, d1), end: fechaDelDia(year, month, d2) },
+    { periodo: 2, start: fechaDelDia(year, month, d2), end: fechaDelDia(year, month + 1, d1) },
   ]
 }

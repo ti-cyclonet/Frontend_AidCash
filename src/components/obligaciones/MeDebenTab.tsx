@@ -8,20 +8,25 @@ import { Label } from "@/components/ui/label"
 import { MoneyInput } from "@/components/ui/money-input"
 import { Progress } from "@/components/ui/progress"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import Link from "next/link"
 import { HandCoins, MessageCircle, Plus, ChevronDown, ChevronUp, Pencil, Trash2, Undo2, Copy, PiggyBank, AlertTriangle } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useAppContext } from "@/lib/app-context"
 import { useToast } from "@/hooks/use-toast"
-import { externalLoansApi, savingsPocketsApi, inviteLinksApi, urlInvitacion, type ExternalLoan, type ExternalLoansResumen } from "@/lib/api-client"
+import { externalLoansApi, loansApi, savingsPocketsApi, inviteLinksApi, urlInvitacion, type ExternalLoan, type ExternalLoansResumen } from "@/lib/api-client"
 import { useGastoLibre } from "@/hooks/use-gasto-libre"
+import { useAuth } from "@/lib/auth-context"
+import type { Loan } from "@/lib/types"
+import { PrestamosDeSocial, estaVencido } from "@/components/obligaciones/PrestamosDeSocial"
 import { tr, localeFecha } from "@/lib/i18n"
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════════
- * "Me deben" — plata prestada a personas que NO usan Kiri
+ * "Me deben" — la plata que prestó: en Social y a personas que NO usan Kiri
  * ═══════════════════════════════════════════════════════════════════════════════
  *
- * Los préstamos de Social exigen que las dos personas tengan cuenta. Acá el
+ * Los préstamos de Social exigen que las dos personas tengan cuenta: salen
+ * arriba y al tocarlos se abren allá. Para los demás, acá el
  * usuario lleva su propio registro: a quién le prestó, cuánto le deben, cuándo
  * le prometieron pagar y los abonos que le van haciendo. Para cobrar, un toque
  * abre WhatsApp con el mensaje ya redactado (la otra persona no necesita Kiri).
@@ -73,6 +78,8 @@ export function MeDebenTab() {
   const { formatAmount } = useAppContext()
   const { toast } = useToast()
   const [loans, setLoans] = useState<ExternalLoan[]>([])
+  const { user } = useAuth()
+  const [sociales, setSociales] = useState<Loan[]>([])
   const [resumen, setResumen] = useState<ExternalLoansResumen | null>(null)
   // Lo que se puede prestar: el gasto libre (libre + capacidad de
   // endeudamiento, igual que en Billetera) y, si no alcanza, todo el
@@ -89,10 +96,11 @@ export function MeDebenTab() {
   const [expanded, setExpanded] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {
-    const { data } = await externalLoansApi.list()
+    const [{ data }, social] = await Promise.all([externalLoansApi.list(), loansApi.list().catch(() => ({ data: null }))])
     if (data) { setLoans(data.loans); setResumen(data.resumen); setDisponible(data.disponible) }
+    if (social.data?.loans) setSociales((social.data.loans as unknown as Loan[]).filter(l => l.status === "ACTIVE" && l.lenderId === user?.id && l.remainingAmount > 0))
     setLoading(false)
-  }, [])
+  }, [user?.id])
   useEffect(() => {
     refresh()
     // El disponible cambia también desde otras pantallas (gastos, pagos…).
@@ -218,6 +226,11 @@ export function MeDebenTab() {
     } catch { /* sin permiso de portapapeles */ }
   }
 
+  // Todo lo que le deben, en Social y por fuera
+  const porCobrar = (resumen?.porCobrar ?? 0) + sociales.reduce((a, l) => a + l.remainingAmount, 0)
+  const personas = (resumen?.personas ?? 0) + new Set(sociales.map(l => l.borrowerId)).size
+  const vencidos = (resumen?.vencidos ?? 0) + sociales.filter(estaVencido).length
+
   const activos = loans.filter(l => l.estado === "activo")
   const cerrados = loans.filter(l => l.estado !== "activo")
 
@@ -339,18 +352,23 @@ export function MeDebenTab() {
             <Button onClick={openCreate} size="sm" className="rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs gap-1 shrink-0">
               <Plus className="h-4 w-4" />{" "}{tr("Presté plata")}</Button>
           </div>
-          {(resumen?.porCobrar ?? 0) > 0 && (
+          {porCobrar > 0 && (
             <div className="flex items-center justify-between text-[11px] bg-background/60 rounded-xl px-3 py-2">
-              <span className="text-muted-foreground">{tr("Te deben")}{" "}<strong className="text-foreground">{formatAmount(resumen!.porCobrar)}</strong>
-                {" · "}{resumen!.personas}{" "}{tr("persona")}{resumen!.personas > 1 ? "s" : ""}
+              <span className="text-muted-foreground">{tr("Te deben")}{" "}<strong className="text-foreground">{formatAmount(porCobrar)}</strong>
+                {" · "}{personas}{" "}{tr("persona")}{personas > 1 ? "s" : ""}
               </span>
-              {resumen!.vencidos > 0 && <span className="text-red-500 font-bold">{resumen!.vencidos}{" "}{tr("vencido")}{resumen!.vencidos > 1 ? "s" : ""}</span>}
+              {vencidos > 0 && <span className="text-red-500 font-bold">{vencidos}{" "}{tr("vencido")}{vencidos > 1 ? "s" : ""}</span>}
             </div>
           )}
         </CardContent>
       </Card>
 
-      <p className="text-[10px] text-muted-foreground px-1">{tr("Para personas que no usan Kiri. Si la otra persona también tiene Kiri, usa Préstamos en Social y cada abono se confirma entre los dos.")}</p>
+      <PrestamosDeSocial prestamos={sociales} lado="me_deben" formatAmount={formatAmount} />
+
+      <div className="space-y-0.5 px-1 pt-1">
+        <p className="text-[11px] font-bold text-muted-foreground">{tr("Personas que no usan Kiri")}</p>
+        {!sociales.length && <p className="text-[10.5px] text-muted-foreground">{tr("¿La otra persona también tiene Kiri?")}{" "}<Link href="/social?tab=loans" className="font-bold text-cyclon-lavender hover:underline">{tr("Préstale en Social")}</Link></p>}
+      </div>
 
       {loading ? (
         <p className="text-sm text-muted-foreground text-center py-8">{tr("Cargando...")}</p>

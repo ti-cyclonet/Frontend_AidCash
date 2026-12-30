@@ -28,6 +28,7 @@ import { ProximoPeriodo } from "./ProximoPeriodo"
 import { BilleteraPaneles } from "./BilleteraPaneles"
 import { diasDeQuincenas, ingresoDeQuincena, quincenasDistintas } from "@/lib/ingresos"
 import { calcularDistribucionReal } from "@/lib/distribucion-billetera"
+import { cuotasPendientes } from "@/lib/obligaciones-pendientes"
 import { tr } from "@/lib/i18n"
 import { toast } from "@/hooks/use-toast"
 import { ResultadoIngreso, type Reparto } from "./RepartoPlata"
@@ -276,7 +277,7 @@ export function BilleteraTab() {
   // ═══ Lógica de pagos automáticos ═══
   const executeAutoPays = async () => {
     // 1. Deudas con pagoAutomatico activo y pendientes de pago
-    const autoDebts = debts.filter(d => d.pagoAutomatico && !d.pagadoEstePeriodo && d.estado === 'activa')
+    const autoDebts = debts.filter(d => d.pagoAutomatico && cuotasPendientes(d).pendActual > 0 && d.estado === 'activa')
     for (const debt of autoDebts) {
       try {
         await markPaid(debt.id)
@@ -285,7 +286,7 @@ export function BilleteraTab() {
     }
 
     // 2. Gastos fijos con pagoAutomatico activo y pendientes de pago
-    const autoFixed = fixedExpenses.filter(f => f.pagoAutomatico && !f.pagadoEstePeriodo)
+    const autoFixed = fixedExpenses.filter(f => f.pagoAutomatico && cuotasPendientes(f).pendActual > 0)
     for (const fe of autoFixed) {
       try {
         await markFixedPaid(fe.id)

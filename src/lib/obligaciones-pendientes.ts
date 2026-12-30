@@ -31,6 +31,9 @@ export interface ObligacionParaPeriodo {
   frecuencia?: string
   cuotaPeriodo?: number
   cuotaBase?: number
+  cuotaSiguiente?: number
+  faltaEstePeriodo?: number
+  faltaSiguiente?: number
   monto?: number
   periodoActual?: string
   periodoSiguiente?: string
@@ -66,15 +69,47 @@ export function diasDeLaObligacion(item: Pick<ObligacionParaPeriodo, "diasPago" 
   return [...new Set(raw.split(",").map(d => parseInt(d.trim(), 10)).filter(d => !isNaN(d) && d >= 1 && d <= 31))].sort((a, b) => a - b)
 }
 
-/** Periodo de pago de una fecha — misma regla que el backend (lib/period.ts getPeriodo / getPeriodoQuincenal). */
+/** Los dos días de cobro de una quincenal en un mes (el 30 o 31 se cobra el último en los meses cortos) */
+function diasQuincena(dias: number[]): [number, number] {
+  if (dias.length >= 2) return [dias[0], dias[1]]
+  const d = dias[0] ?? 1
+  return [d <= 15 ? d : 1, d > 15 ? d : 16]
+}
+
+/** Lunes de la semana ISO de una fecha */
+const lunes = (f: Date) => new Date(f.getFullYear(), f.getMonth(), f.getDate() - ((f.getDay() || 7) - 1))
+
+/** Periodo de pago de una fecha — misma regla que el backend (lib/period.ts getPeriodo). */
 export function etiqueta(frecuencia: string, dias: number[], fecha: Date): string {
+  if (frecuencia === "anual") return String(fecha.getFullYear())
+  if (frecuencia === "semanal") {
+    const jueves = new Date(lunes(fecha).getTime()); jueves.setDate(jueves.getDate() + 3)
+    const primero = lunes(new Date(jueves.getFullYear(), 0, 4))
+    return `${jueves.getFullYear()}-W${pad(1 + Math.round((lunes(fecha).getTime() - primero.getTime()) / (7 * 86_400_000)))}`
+  }
   if (frecuencia !== "quincenal") return ym(fecha)
   const day = fecha.getDate()
   if (dias.length < 2) return `${ym(fecha)}-${day <= 15 ? "Q1" : "Q2"}`
-  const [d1, d2] = dias
+  const ultimo = new Date(fecha.getFullYear(), fecha.getMonth() + 1, 0).getDate()
+  const [d1, d2] = [Math.min(dias[0], ultimo), Math.min(dias[1], ultimo)]
   if (day >= d1 && day < d2) return `${ym(fecha)}-Q1`
   if (day >= d2) return `${ym(fecha)}-Q2`
   return `${ym(new Date(fecha.getFullYear(), fecha.getMonth() - 1, 1))}-Q2`
+}
+
+/** Día en que vence la cuota de un periodo (una semanal, al terminar la semana; una anual, en diciembre). */
+export function fechaDelPeriodo(dias: number[], periodo: string): Date | null {
+  const m = /^(\d{4})-(\d{2})(?:-Q([12]))?$/.exec(periodo)
+  if (m) {
+    const [d1, d2] = m[3] ? diasQuincena(dias) : [dias[0] ?? 31, 0]
+    return fechaDelDia(Number(m[1]), Number(m[2]) - 1, m[3] === "2" ? d2 : d1)
+  }
+  const semana = /^(\d{4})-W(\d{2})$/.exec(periodo)
+  if (semana) {
+    const f = lunes(new Date(Number(semana[1]), 0, 4))
+    return new Date(f.getFullYear(), f.getMonth(), f.getDate() + (Number(semana[2]) - 1) * 7 + 6)
+  }
+  return /^\d{4}$/.test(periodo) ? fechaDelDia(Number(periodo), 11, dias[0] ?? 31) : null
 }
 
 /**
@@ -82,15 +117,14 @@ export function etiqueta(frecuencia: string, dias: number[], fecha: Date): strin
  * (menos lo adelantado) y la cuota normal de los periodos que vienen después.
  */
 export function cuotasPendientes(item: ObligacionParaPeriodo): { pendActual: number; pendSiguiente: number; cuotaSiguiente: number } {
-  // Cuota del periodo actual (getDisplayAmount: cuota de la deuda o monto del fijo, /2 si es quincenal)
+  // Las cuentas las hace el servidor: sabe qué cuota tenía cada periodo aunque después se haya editado
   const cuotaActual = getDisplayAmount(item)
   const pendActual = item.pendienteProximoPeriodo || item.pagadoEstePeriodo
-    ? 0 : Math.max(0, cuotaActual - (item.montoPagadoEstePeriodo ?? 0))
-  // Cuota del periodo siguiente (sin el ajuste "solo este periodo") menos lo adelantado
-  const cuotaSiguiente = item.cuotaBase ?? cuotaActual
+    ? 0 : item.faltaEstePeriodo ?? Math.max(0, cuotaActual - (item.montoPagadoEstePeriodo ?? 0))
+  const cuotaSiguiente = item.cuotaSiguiente ?? item.cuotaBase ?? cuotaActual
   const empiezaDespues = !!item.activoDesdePeriodo && !!item.periodoSiguiente && item.activoDesdePeriodo > item.periodoSiguiente
   const pendSiguiente = item.proximaCuotaCubierta || empiezaDespues
-    ? 0 : Math.max(0, cuotaSiguiente - (item.montoAdelantado ?? 0))
+    ? 0 : item.faltaSiguiente ?? Math.max(0, cuotaSiguiente - (item.montoAdelantado ?? 0))
   return { pendActual, pendSiguiente, cuotaSiguiente }
 }
 
@@ -108,9 +142,6 @@ export function pendienteEnPeriodo(item: ObligacionParaPeriodo, rango: Rango, no
   }
 
   const actual = item.periodoActual ?? etiqueta(frecuencia, dias, now)
-  const ocurrencias = [-1, 0, 1, 2].flatMap(m => dias.map(d => fechaDelDia(now.getFullYear(), now.getMonth() + m, d)))
-    .map(fecha => ({ fecha, periodo: etiqueta(frecuencia, dias, fecha) }))
-    .sort((a, b) => a.fecha.getTime() - b.fecha.getTime())
   const dentro = (f: Date) => f >= rango.start && f < rango.end
 
   let monto = atrasos
@@ -122,7 +153,7 @@ export function pendienteEnPeriodo(item: ObligacionParaPeriodo, rango: Rango, no
   // Cuota del periodo actual: cuenta si vence antes de que termine el periodo
   // (dentro de él, o ya vencida sin pagar). Si vence después, es del siguiente periodo.
   // (una obligación que empieza el próximo periodo no tiene cuota en el actual)
-  const fechaActual = item.pendienteProximoPeriodo ? undefined : ocurrencias.find(o => o.periodo === actual)?.fecha
+  const fechaActual = item.pendienteProximoPeriodo ? null : fechaDelPeriodo(dias, actual)
   if (fechaActual) {
     if (dentro(fechaActual)) enPeriodo = true
     if (pendActual > 0 && fechaActual < rango.end) {
@@ -131,16 +162,12 @@ export function pendienteEnPeriodo(item: ObligacionParaPeriodo, rango: Rango, no
       if (fechaActual < hoy) vencida = true
       anotar(fechaActual)
     }
-  } else if (pendActual > 0) {
-    // Sin fecha para su periodo actual (p. ej. quincenal con un solo día): conservador
-    monto += pendActual
-    enPeriodo = true
   }
 
   // Cuota del periodo siguiente si su fecha ya cae dentro de este periodo
   // (el periodo del usuario cruza de mes o de quincena)
   if (item.periodoSiguiente) {
-    const fechaSig = ocurrencias.find(o => o.periodo === item.periodoSiguiente)?.fecha
+    const fechaSig = fechaDelPeriodo(dias, item.periodoSiguiente)
     if (fechaSig && dentro(fechaSig)) {
       enPeriodo = true
       if (pendSiguiente > 0) { monto += pendSiguiente; anotar(fechaSig) }

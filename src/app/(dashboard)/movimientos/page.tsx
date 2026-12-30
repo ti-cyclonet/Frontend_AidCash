@@ -23,14 +23,16 @@ import { usePlan } from "@/lib/plan-context"
 import { useAppContext } from "@/lib/app-context"
 import { useFinanceData } from "@/hooks/use-finance-data"
 import { useToast } from "@/hooks/use-toast"
-import { budgetCategoriesApi, debtsApi, impulseApi, movimientosBancoApi, userApi, type BudgetCategory, type EstadoMovimientosBanco, type MovimientoBanco, type TraspasoBanco } from "@/lib/api-client"
+import { budgetCategoriesApi, impulseApi, loansApi, movimientosBancoApi, userApi, type BudgetCategory, type Deudor, type EstadoMovimientosBanco, type MovimientoBanco, type TraspasoBanco } from "@/lib/api-client"
 import { vibrar } from "@/lib/nativo"
 import { localeFecha, tr } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { GuiaReenvio } from "@/components/movimientos/GuiaReenvio"
 import { LoUltimoQueLlego, PreguntaCorreo } from "@/components/movimientos/CorreoDelBanco"
+import { SaldoBilletera } from "@/components/movimientos/SaldoBilletera"
 import { ColaMovimientos } from "@/components/movimientos/ColaMovimientos"
-import { borradorInicial, loQueFalta, nombreDeCredito, type Borrador } from "@/components/movimientos/TarjetaMovimiento"
+import { obligacionElegida, resolverPago, type Fuentes } from "@/components/movimientos/PagoDeObligacion"
+import { borradorInicial, loQueFalta, nombreDeCredito, pagoYaAnotado, type Borrador } from "@/components/movimientos/TarjetaMovimiento"
 
 /** Ejemplos que pasan por el encabezado y por el filtro de muestra */
 const EJEMPLOS = [
@@ -51,12 +53,14 @@ function Movimientos() {
   const { toast } = useToast()
   const { hasFeature, loading: cargandoPlan } = usePlan()
   const { formatAmount } = useAppContext()
-  const { debts, addImpulseExpense, addDebt, refetch } = useFinanceData()
+  const { debts, fixedExpenses, prestamosQueDebo, addImpulseExpense, addDebt, refetch } = useFinanceData()
+  const fuentes: Fuentes = { deudas: debts, fijos: fixedExpenses, prestamos: prestamosQueDebo }
   const esPro = hasFeature("openBanking")
 
   const [estado, setEstado] = useState<EstadoMovimientosBanco | null>(null)
   const [movs, setMovs] = useState<MovimientoBanco[] | null>(null)
   const [traspasos, setTraspasos] = useState<TraspasoBanco[]>([])
+  const [deudores, setDeudores] = useState<Deudor[]>([])
   const [categorias, setCategorias] = useState<BudgetCategory[]>([])
   // null = no la ha tocado: abierta mientras no llegue el primer correo
   const [verGuia, setVerGuia] = useState<boolean | null>(null)
@@ -70,6 +74,7 @@ function Movimientos() {
     if (e.data) setEstado(e.data)
     setMovs(l.data?.movimientos ?? [])
     setTraspasos(l.data?.traspasos ?? [])
+    setDeudores(l.data?.deudores ?? [])
     setCategorias(c.data?.categories ?? [])
   }, [])
 
@@ -194,10 +199,10 @@ function Movimientos() {
   }
 
   /**
-   * Lo registra donde toca (gasto, compra a crédito, avance, pago de un
-   * crédito o ingreso), con la fecha en que pasó, y lo marca. true si quedó.
+   * Lo registra donde toca (gasto, compra a crédito, avance, pago de una
+   * deuda o un gasto fijo, o ingreso), con la fecha en que pasó, y lo marca. true si quedó.
    */
-  const registrar = async (m: MovimientoBanco): Promise<boolean> => {
+  const registrar = async (m: MovimientoBanco, callado = false): Promise<boolean> => {
     const b = borrador(m)
     const nombre = b.nombre.trim()
     const fecha = b.fecha
@@ -218,11 +223,37 @@ function Movimientos() {
       await refetch()
       window.dispatchEvent(new Event("kiri:wallet-updated"))
     } else if (m.tipo === "gasto") {
-      const { data, error } = await debtsApi.pay(b.creditoId!, m.monto, undefined, { fecha })
-      if (error || !data?.pagoId) return fallo(tr("No se pudo registrar el pago"), error)
-      await movimientosBancoApi.registrado(m.id, { pagoId: data.pagoId })
+      // Pagó algo que ya tenía en Obligaciones, o lo que le prestaron en Social
+      const o = obligacionElegida(b, fuentes)
+      if (!o) return fallo(tr("Esa obligación ya no está. Elige otra."))
+      const { yaAnotado, cuotaCompleta } = resolverPago(m, b, o)
+      if (o.tipo === "prestamo") {
+        const { data, error } = await loansApi.payment(o.id, m.monto, tr("Pagado por {0}", [m.banco]))
+        const abonoId = data?.payment?.id
+        if (error || typeof abonoId !== "string") return fallo(tr("No se pudo registrar el pago"), error)
+        await movimientosBancoApi.registrado(m.id, { abonoId })
+      } else {
+        const { data, error } = await movimientosBancoApi.obligacion(m.id, {
+          tipo: o.tipo, obligacionId: o.id, fecha,
+          ...(yaAnotado ? { yaAnotado } : { periodo: o.periodo, cuotaCompleta: cuotaCompleta || undefined, ...(o.tipo === "fijo" ? { tarjeta: b.aCredito && b.creditoId ? { id: b.creditoId, cuotas: b.cuotas } : null } : {}) }),
+        })
+        if (error || !data) return fallo(tr("No se pudo registrar el pago"), error)
+        if (data.liquidada && !callado) toast({ title: tr("Terminaste de pagar {0}", [o.nombre]), description: tr("Una deuda menos."), tono: "exito" })
+      }
       await refetch()
       window.dispatchEvent(new Event("kiri:wallet-updated"))
+    } else if (b.tipoIngreso === "prestamo") {
+      // Le pagaron: baja lo que esa persona debe (o solo se enlaza, si ya lo había anotado)
+      const yaAnotadoId = pagoYaAnotado(m, b)
+      const { data, error } = await movimientosBancoApi.abono(m.id, yaAnotadoId ? { yaAnotadoId } : { clave: b.deudorClave!, fecha })
+      if (error || !data) return fallo(tr("No se pudo registrar el pago"), error)
+      if (data.persona && !callado) {
+        const persona = data.persona.split(" ")[0], extra = data.sobra > 0 ? tr("Lo que sobró ({0}) quedó como plata extra.", [formatAmount(data.sobra)]) : tr("La plata ya está en tu billetera.")
+        toast({ title: data.restante ? tr("{0} ahora te debe {1}", [persona, formatAmount(data.restante)]) : tr("{0} terminó de pagarte", [persona]), description: extra, tono: "dinero" })
+      }
+      if (!yaAnotadoId) window.dispatchEvent(new Event("kiri:wallet-updated"))
+      // Lo que esa persona debe cambió para sus otros movimientos
+      movimientosBancoApi.lista().then(({ data }) => { if (data?.deudores) setDeudores(data.deudores) })
     } else {
       const { data, error } = await userApi.walletIncome(m.monto, b.tipoIngreso, nombre || (b.tipoIngreso === "salario" ? tr("Sueldo") : tr("Ingreso")), { fecha })
       const id = data?.record?.id
@@ -248,12 +279,12 @@ function Movimientos() {
     let n = 0
     // Los traspasos cuentan como uno; si hay que deshacer algo ya anotado, que lo confirme él
     for (const t of traspasos.filter(t => !t.yaRegistrado)) if (await confirmarTraspaso(t)) n++
-    for (const m of listos) if (await registrar(m)) n++
+    for (const m of listos) if (await registrar(m, true)) n++
     setRegistrandoTodos(false)
     if (n) vibrar("logro")
     if (n || faltan) toast({
       title: n ? tr("Listo: {0} movimientos registrados", [n]) : tr("Les falta un dato"),
-      description: faltan ? tr("A {0} les falta el nombre o elegir a cuál crédito van.", [faltan]) : undefined,
+      description: faltan ? tr("A {0} les falta un dato. Tócalos en la lista de abajo.", [faltan]) : undefined,
     })
   }
 
@@ -316,8 +347,11 @@ function Movimientos() {
             {ultimo && <LoUltimoQueLlego key={ultimo.cuando} u={ultimo} onEsMio={() => responderCorreo(ultimo.de, true)} onCerrar={() => cerrarUltimo(ultimo.cuando)} />}
           </AnimatePresence>
 
+          {/* Lo que registre cambia este saldo ahí mismo */}
+          {(funcionando || total > 0) && <SaldoBilletera formatAmount={formatAmount} />}
+
           {/* Por confirmar, de a uno */}
-          <ColaMovimientos movs={sueltos} traspasos={traspasos} borrador={borrador} onCambio={cambiar} categorias={categorias} deudas={debts} formatAmount={formatAmount} abrirId={abrirId}
+          <ColaMovimientos movs={sueltos} traspasos={traspasos} borrador={borrador} onCambio={cambiar} categorias={categorias} fuentes={fuentes} deudores={deudores} formatAmount={formatAmount} abrirId={abrirId}
             onRegistrar={registrar} onDescartar={descartar} onCrearCredito={crearCredito} onEntreMisCuentas={entreMisCuentas}
             onConfirmarTraspaso={confirmarTraspaso} onSepararTraspaso={separarTraspaso} onTodos={registrarTodos} registrandoTodos={registrandoTodos} />
 

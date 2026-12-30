@@ -10,7 +10,7 @@ Revisado el 2026-12-09. Apple cambia requisitos seguido: antes de cada subida mi
 
 | Requisito de Apple | Cómo lo cumple Kiri |
 |---|---|
-| Compras de bienes digitales solo con compras dentro de la app (guía 3.1.1) | Planes y monedas con RevenueCat (`src/lib/nativo.ts`). En la app no hay enlaces ni botones de pago de FactoNet, ni precios de la web en la compra: se muestra el precio de la tienda (`preciosPlanesTienda`) |
+| Compras de bienes digitales solo con compras dentro de la app (guía 3.1.1) | Planes con RevenueCat (`src/lib/nativo.ts`). En la app no hay enlaces ni botones de pago de FactoNet, ni precios de la web en la compra: se muestra el precio de la tienda (`preciosPlanesTienda`) |
 | Información de la suscripción junto al botón de compra (3.1.2) | Mi plan → Cambiar de plan (en la app): renovación automática, cómo cancelar, Términos de uso, Política de privacidad y Restaurar compras |
 | Restaurar compras | Mi plan → "Restaurar compras" |
 | Eliminar la cuenta desde la app (5.1.1 v) | Perfil → "Eliminar mi cuenta" (también con la prueba vencida) |
@@ -52,11 +52,11 @@ En App Store Connect → **Negocio** (Business):
 App Store Connect → tu app → **Monetización**:
 1. **Suscripciones** → crea el grupo **"Kiri"** con tres suscripciones mensuales, en este orden de nivel: `kiri_pro_mensual`, `kiri_plus_mensual`, `kiri_basico_mensual`.
    - Precio en Colombia: 24.900, 14.900 y 6.900 (o el punto de precio de Apple más cercano; la app muestra lo que diga la tienda).
-   - **Oferta introductoria** de cada una: *Pay as you go* (pago por periodo), 1 periodo de 1 mes, clientes nuevos: 12.900, 7.900 y 2.900.
+   - **Oferta introductoria** de cada una: *Pay as you go* (pago por periodo), 1 periodo de 1 mes, clientes nuevos: 22.400, 10.400 y 3.900.
    - **No** pongas prueba gratis en la tienda: la prueba de 30 días ya la da la cuenta de Kiri.
    - Nombre visible, descripción y una captura de la pantalla de compra (Mi plan → Cambiar de plan) para cada una.
-2. **Compras dentro de la app** → cuatro **consumibles**: `kiri_monedas_250`, `kiri_monedas_600`, `kiri_monedas_1300`, `kiri_monedas_2800` (precios en `PUBLICAR.md`).
-3. En RevenueCat importa los 7 productos, conecta la **App Store Connect API key** y el **In-App Purchase Key**, y configura el webhook (sección 2 de `PUBLICAR.md`).
+2. Las monedas **no se venden** (se ganan en el jardín): no crees consumibles.
+3. En RevenueCat importa las 3 suscripciones, conecta la **App Store Connect API key** y el **In-App Purchase Key**, y configura el webhook (sección 2 de `PUBLICAR.md`).
 4. Pon la clave pública `appl_...` en `NEXT_PUBLIC_REVENUECAT_IOS` del frontend de producción y despliega la web. **Importante**: la app carga kiri.cyclonet.com.co, así que el despliegue web va antes que la subida a Apple.
 
 ## 5. Antes de compilar: en el servidor
