@@ -1896,8 +1896,12 @@ export const movimientosBancoApi = {
   async separar(ids: string[]) {
     return api<{ ok: true }>('/movimientos-banco/separar', { method: 'POST', body: { ids } })
   },
-  async registrado(id: string, ref: { gastoId: string } | { ingresoId: string } | { pagoId: string }) {
+  async registrado(id: string, ref: { gastoId: string } | { ingresoId: string } | { pagoId: string } | { abonoId: string }) {
     return api<{ ok: true }>(`/movimientos-banco/${id}/registrado`, { method: 'POST', body: ref })
+  },
+  /** Fue el pago de una deuda o de un gasto fijo. yaAnotado: ese pago ya estaba, solo se enlaza */
+  async obligacion(id: string, body: { tipo: 'deuda' | 'fijo'; obligacionId: string; fecha: string; periodo?: string; cuotaCompleta?: boolean; tarjeta?: { id: string; cuotas: number } | null; yaAnotado?: boolean }) {
+    return api<{ ok: true; pagoId: string; liquidada: boolean }>(`/movimientos-banco/${id}/obligacion`, { method: 'POST', body })
   },
   /** Le pagaron un préstamo: baja lo que esa persona debe y la plata entra (lo que sobre, como plata extra) */
   async abono(id: string, body: { clave: string; fecha: string } | { yaAnotadoId: string }) {
