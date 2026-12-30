@@ -16,6 +16,7 @@ import type { MissionsResponse, RewardResult, SocialUser, FriendsGardenResponse,
 import { LEGAL_VERSIONS } from "./legal/kiri-legal"
 import { marcarLluviaDeAhorro, marcarGastoHormiga, marcarSolDeIngreso, marcarPagoRealizado } from './garden-events'
 import { tr, idioma } from "@/lib/i18n"
+import { marcarLimiteAvisado } from "@/lib/limite-avisado"
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api'
 
@@ -233,6 +234,7 @@ async function apiDirecto<T = unknown>(
       if (codigo === 'LIMITE' || codigo === 'FUNCION' || codigo === 'CUOTA_IA') {
         const mensaje = (codigo === 'CUOTA_IA' ? data?.error : data?.message) || tr("Tu plan no incluye esto.")
         if (typeof window !== 'undefined') {
+          marcarLimiteAvisado(mensaje)
           window.dispatchEvent(new CustomEvent<LimitePlanEvento>('kiri:limite', {
             detail: { codigo, mensaje, plan: data?.plan, mejora: data?.mejora ?? null },
           }))

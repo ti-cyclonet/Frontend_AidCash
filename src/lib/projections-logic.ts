@@ -73,8 +73,17 @@ export interface RutaResumen {
   patrimonio: number
   /** Meses hasta quedar sin deudas (null = no termina en 50 años con esos pagos; 0 = sin deudas) */
   mesesLibreDeuda: number | null
-  /** Intereses pagados hasta terminar todas las deudas */
-  interesesTotales: number
+  /** Intereses pagados hasta terminar todas las deudas (null = no termina: no hay un total) */
+  interesesTotales: number | null
+}
+
+/** Deuda cuya cuota no cubre ni los intereses: con esos pagos el saldo solo crece. */
+export interface DeudaSinCubrir {
+  id: string
+  nombre: string
+  cuota: number
+  interesMes: number
+  tasaMensual: number
 }
 
 export interface ProjectionResult {
@@ -96,6 +105,8 @@ export interface ProjectionResult {
   estrategia: "avalancha" | "bola_de_nieve" | null
   /** Meses de obligaciones que cubren los ahorros al final de la ruta Kiri */
   colchonFinalKiri: number
+  /** Deudas que pagando solo la cuota nunca bajan (la que más pierde, primero) */
+  sinCubrir: DeudaSinCubrir[]
 }
 
 const HORIZONTE_MAX = 600 // 50 años: para fechas libres de deuda más allá de la gráfica
@@ -184,6 +195,11 @@ export function calculateProjections(input: ProjectionInput): ProjectionResult {
   const conTasa = deudasIn.some(d => (d.tasaMensual ?? 0) > 0)
   const estrategia = deudasIn.length === 0 ? null : conTasa ? "avalancha" : "bola_de_nieve"
 
+  const sinCubrir: DeudaSinCubrir[] = deudasIn
+    .map(d => ({ id: d.id, nombre: d.nombre, cuota: d.cuotaMensual, interesMes: r0(d.saldo * ((d.tasaMensual ?? 0) / 100)), tasaMensual: d.tasaMensual ?? 0 }))
+    .filter(d => d.tasaMensual > 0 && d.interesMes >= d.cuota)
+    .sort((a, b) => (b.interesMes - b.cuota) - (a.interesMes - a.cuota))
+
   const nuevas = (): EstadoDeuda[] => deudasIn.map(d => ({ id: d.id, nombre: d.nombre, saldo: d.saldo, cuota: d.cuotaMensual, tasa: d.tasaMensual ?? 0, pagadaEn: null }))
   const actual = nuevas()
   const kiri = nuevas()
@@ -263,8 +279,8 @@ export function calculateProjections(input: ProjectionInput): ProjectionResult {
   hitos.sort((a, b) => a.mes - b.mes)
 
   const last = months[months.length - 1]
-  const actualFinal: RutaResumen = { ahorro: last.ahorroActual, deuda: Math.abs(last.deudaActual), patrimonio: last.patrimonioActual, mesesLibreDeuda: libreA, interesesTotales: r0(interesA) }
-  const kiriFinal: RutaResumen = { ahorro: last.ahorroKiri, deuda: Math.abs(last.deudaKiri), patrimonio: last.patrimonioKiri, mesesLibreDeuda: libreK, interesesTotales: r0(interesK) }
+  const actualFinal: RutaResumen = { ahorro: last.ahorroActual, deuda: Math.abs(last.deudaActual), patrimonio: last.patrimonioActual, mesesLibreDeuda: libreA, interesesTotales: libreA === null ? null : r0(interesA) }
+  const kiriFinal: RutaResumen = { ahorro: last.ahorroKiri, deuda: Math.abs(last.deudaKiri), patrimonio: last.patrimonioKiri, mesesLibreDeuda: libreK, interesesTotales: libreK === null ? null : r0(interesK) }
   const fecha = (m: number | null) => m && m > 0 ? new Date(now.getFullYear(), now.getMonth() + m, 1) : null
 
   return {
@@ -272,12 +288,15 @@ export function calculateProjections(input: ProjectionInput): ProjectionResult {
     obligacionesMensual: r0(obligacionesMensual),
     flujoLibre: r0(flujoLibre),
     aporteSugerido: aporteSugerido(flujoLibre),
-    interesesAhorrados: Math.max(0, r0(interesA - interesK)),
+    // Solo se comparan si las dos rutas terminan: una deuda que nunca baja suma
+    // intereses sin fin y la "diferencia" salía en cuatrillones.
+    interesesAhorrados: libreA !== null && libreK !== null ? Math.max(0, r0(interesA - interesK)) : 0,
     mesesMenosDeuda: libreA !== null && libreK !== null ? Math.max(0, libreA - libreK) : libreA === null && libreK !== null ? -1 : 0,
     mejoraPatrimonio: r0(kiriFinal.patrimonio - actualFinal.patrimonio),
     fechaLibreActual: fecha(libreA),
     fechaLibreKiri: fecha(libreK),
     estrategia,
+    sinCubrir,
     colchonFinalKiri: obligacionesMensual > 0 ? Math.round((kiriFinal.ahorro / obligacionesMensual) * 10) / 10 : 0,
   }
 }

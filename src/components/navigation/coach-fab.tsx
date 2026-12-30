@@ -44,7 +44,7 @@ function CuotaIA({ uso, que }: { uso?: UsoIA | null; que: string }) {
   if (!uso || uso.ilimitado || uso.restantes == null) return null
   const poco = uso.restantes <= Math.max(1, Math.round(uso.limite * 0.2))
   return (
-    <span className={cn("text-[10px] font-bold tabular-nums", uso.restantes === 0 ? "text-destructive" : poco ? "text-amber-600" : "text-muted-foreground")}>
+    <span className={cn("min-w-0 truncate text-[10px] font-bold tabular-nums", uso.restantes === 0 ? "text-destructive" : poco ? "text-amber-600" : "text-muted-foreground")}>
       {uso.restantes === 0 ? tr("Sin {0} este mes", [tr(que)]) : tr("Te quedan {0} {1} este mes", [uso.restantes, tr(que)])}
     </span>
   )
@@ -987,7 +987,7 @@ export function CoachFab() {
                   className="flex items-center gap-1.5 text-[10px] text-muted-foreground truncate leading-tight">
                   <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", loading ? "bg-amber-400 animate-pulse" : chatEscuchando ? "bg-rose-500 animate-pulse" : "bg-kiri-spring")} />
                   {loading ? tr("Pensando…") : chatEscuchando ? tr("Escuchando…") : usoIA?.coach && !usoIA.coach.ilimitado && usoIA.coach.restantes != null
-                    ? <CuotaIA uso={usoIA.coach} que="mensajes" /> : tr("En línea · tu experto en Kiri y en tu plata")}
+                    ? <CuotaIA uso={usoIA.coach} que="mensajes" /> : <span className="min-w-0 truncate">{tr("En línea · tu experto en Kiri y en tu plata")}</span>}
                 </motion.p>
               </AnimatePresence>
             </div>

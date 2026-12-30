@@ -7,6 +7,8 @@
  * - Una vez al día por navegador, en la pantalla con la que se abre la app.
  * - Para verla de nuevo el mismo día: agregar ?navidad=ver a la dirección.
  *   Después de la fecha final no se muestra de ninguna forma.
+ * - Nunca tapa una ventana de la app (términos por aceptar, tutorial…): espera
+ *   a que no haya ninguna y, si no se cierra pronto, queda para la próxima vez.
  */
 (function () {
   'use strict';
@@ -48,6 +50,8 @@
     '@media print{dialog{display:none}}'
   ].join('');
 
+  function hayVentana() { return !!document.querySelector('[role="dialog"],[role="alertdialog"],dialog[open]'); }
+
   function nevar(canvas) {
     var x = canvas.getContext('2d'), W = canvas.width = 540, H = canvas.height = 675, copos = [], id;
     for (var k = 0; k < 70; k++) copos.push({ x: Math.random() * W, y: Math.random() * H, r: .8 + Math.random() * 2.4, f: Math.random() * 6.3 });
@@ -87,12 +91,27 @@
     document.body.appendChild(host);
     dialogo.showModal();
     try { localStorage.setItem(CLAVE, hoy); } catch (e) { /* sin almacenamiento */ }
+    // Con internet lento la ventana de la app puede salir después: el saludo se
+    // quita y queda para la próxima vez que se abra la app.
+    var vigia = setInterval(function () {
+      if (!dialogo.open) { clearInterval(vigia); return; }
+      if (!hayVentana()) return;
+      clearInterval(vigia); dialogo.close();
+      try { localStorage.removeItem(CLAVE); } catch (e) { /* sin almacenamiento */ }
+    }, 250);
   }
 
   function iniciar() {
     var img = new Image();
     // Si la imagen no carga (sin internet), la app abre como siempre
-    img.onload = function () { setTimeout(function () { mostrar(img); }, 400); };
+    img.onload = function () {
+      var libre = 0, vueltas = 0;
+      var reloj = setInterval(function () {
+        libre = hayVentana() ? 0 : libre + 1;
+        // 2 segundos seguidos sin ventanas: las de la app salen cuando responde el servidor
+        if (libre >= 8) { clearInterval(reloj); mostrar(img); } else if (++vueltas > 60) clearInterval(reloj);
+      }, 250);
+    };
     img.src = IMAGEN;
   }
   if (document.readyState === 'complete') iniciar(); else window.addEventListener('load', iniciar);

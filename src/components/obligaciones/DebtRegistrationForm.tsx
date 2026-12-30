@@ -15,6 +15,8 @@ import { DueQuestion, useDueQuestion } from "@/components/obligaciones/DueQuesti
 import { tr } from "@/lib/i18n"
 import { useAppContext } from "@/lib/app-context"
 import type { DebtType } from "@/lib/types"
+import { eaAMensual } from "@/lib/tasas"
+import { AvisoTasaAnual } from "@/components/obligaciones/AvisoTasaAnual"
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════════
@@ -68,9 +70,6 @@ const SUGERENCIAS: Record<Tipo, string[]> = {
   CREDITO_COMPRAS: ["Addi", "Sistecrédito", "Brilla", "Banco W"],
   PRESTAMO: [],
 }
-
-/** Tasa efectiva anual (E.A., como sale en el extracto) → mensual equivalente */
-const eaAMensual = (ea: number) => (Math.pow(1 + ea / 100, 1 / 12) - 1) * 100
 
 export function DebtRegistrationForm({ onSubmit, loading }: Props) {
   const { formatAmount } = useAppContext()
@@ -351,6 +350,7 @@ export function DebtRegistrationForm({ onSubmit, loading }: Props) {
             ? tr("Equivale a {0}% mensual.", [tasaMensual.toLocaleString("es-CO")])
             : esLinea ? tr("Si no la sabes, déjala vacía: Kiri la descubre cuando pagas y le dices cuánto dice tu banco que debes.") : tr("Sale en tu extracto o en la app del banco.")}
         </p>
+        {!tasaEnAnual && <AvisoTasaAnual valor={tasa} onUsar={setTasa} />}
       </div>
 
       {/* Préstamo: resumen de amortización */}

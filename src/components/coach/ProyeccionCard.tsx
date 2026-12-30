@@ -8,6 +8,7 @@ import { projectionsApi, type EscenarioProyeccion } from "@/lib/api-client"
 import { OfertaPlan } from "@/components/plan/OfertaPlan"
 import type { SimulacionIA } from "@/lib/kiri-acciones"
 import { tr, localeFecha } from "@/lib/i18n"
+import { pareceAnual } from "@/lib/tasas"
 
 /**
  * Proyección que Kiri Coach calcula en el chat ("¿cuándo quedo libre de
@@ -81,7 +82,10 @@ export function ProyeccionCard({ sim, formatAmount }: { sim: SimulacionIA; forma
   }
 
   const pasaLibre = base.flujoLibre > 0 && aporte > base.flujoLibre
-  const hito = p.hitos[0]
+  const sinCubrir = p.sinCubrir[0]
+  // Una deuda que nunca baja deja el patrimonio en cifras sin sentido: se muestra lo que sí se puede corregir
+  const nuncaTermina = !!sinCubrir && !p.fechaLibreKiri
+  const hito = nuncaTermina ? undefined : p.hitos[0]
   const nombreEsc = sim.nombre || tr("Plan con {0} extra", [formatAmount(aporte)])
 
   return (
@@ -112,19 +116,28 @@ export function ProyeccionCard({ sim, formatAmount }: { sim: SimulacionIA; forma
           <p className="text-sm font-black tabular-nums">{formatAmount(p.kiriFinal.ahorro)}</p>
         </div>
         <div className="rounded-xl bg-muted/40 p-2">
-          <p className="text-[10px] text-muted-foreground">{hayDeudas && p.interesesAhorrados > 0 ? tr("Menos intereses") : tr("Patrimonio")}</p>
-          <p className="text-sm font-black tabular-nums">{formatAmount(hayDeudas && p.interesesAhorrados > 0 ? p.interesesAhorrados : p.kiriFinal.patrimonio)}</p>
+          <p className="text-[10px] text-muted-foreground">{nuncaTermina ? tr("Intereses al mes") : hayDeudas && p.interesesAhorrados > 0 ? tr("Menos intereses") : tr("Patrimonio")}</p>
+          <p className="text-sm font-black tabular-nums [overflow-wrap:anywhere]">{formatAmount(nuncaTermina ? sinCubrir.interesMes : hayDeudas && p.interesesAhorrados > 0 ? p.interesesAhorrados : p.kiriFinal.patrimonio)}</p>
         </div>
       </div>
 
       {hito && (
         <p className="flex items-start gap-1.5 text-[11px]"><Flag className="h-3.5 w-3.5 shrink-0 mt-px text-cyclon-lavender" /><span><b>{hito.mesLabel}:</b> {hito.titulo}</span></p>
       )}
+      {sinCubrir && (
+        <div className="flex items-start gap-1.5 rounded-xl bg-amber-500/10 p-2 text-[11px]">
+          <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0 text-amber-600" />
+          <div className="space-y-1">
+            <p>{tr("Tu cuota de {0} no alcanza a cubrir los intereses de {1}: son {2} al mes.", [formatAmount(sinCubrir.cuota), sinCubrir.nombre, formatAmount(sinCubrir.interesMes)])}</p>
+            {pareceAnual(sinCubrir.tasaMensual) && <p className="font-bold">{tr("Tiene {0}% mensual, que parece la tasa anual. Corrígela en Obligaciones y vuelve a preguntarme.", [sinCubrir.tasaMensual.toLocaleString("es-CO")])}</p>}
+          </div>
+        </div>
+      )}
       {base.flujoLibre < 0 ? (
         <p className="flex items-start gap-1.5 text-[11px] text-destructive"><AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-px" /><span>{tr("Tu mes está en rojo: sales {0} por encima de lo que entra.", [formatAmount(-base.flujoLibre)])}</span></p>
       ) : pasaLibre ? (
         <p className="flex items-start gap-1.5 text-[11px] text-amber-700 dark:text-amber-400"><AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-px" /><span>{tr("Ese aporte pasa lo que te queda libre al mes ({0}).", [formatAmount(base.flujoLibre)])}</span></p>
-      ) : hayDeudas && p.estrategia ? (
+      ) : hayDeudas && p.estrategia && !nuncaTermina ? (
         <p className="flex items-start gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-px" /><span>{p.estrategia === "avalancha" ? tr("El extra va primero a la deuda con la tasa más alta.") : tr("El extra va primero a la deuda más pequeña.")}</span></p>
       ) : null}
 

@@ -7,6 +7,7 @@ import type {
   ToastActionElement,
   ToastProps,
 } from "@/components/ui/toast"
+import { limiteYaAvisado } from "@/lib/limite-avisado"
 
 const TOAST_LIMIT = 1
 const TOAST_REMOVE_DELAY = 1000000
@@ -160,6 +161,9 @@ function toast({ ...props }: Toast) {
       toast: { ...props, id },
     })
   const dismiss = () => dispatch({ type: "DISMISS_TOAST", toastId: id })
+
+  // El tope del plan ya se está explicando en su propia hoja
+  if (props.variant === "destructive" && limiteYaAvisado(props.title, props.description)) return { id, dismiss, update }
 
   dispatch({
     type: "ADD_TOAST",

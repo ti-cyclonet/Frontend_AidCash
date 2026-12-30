@@ -357,8 +357,8 @@ export function PresupuestoTab() {
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{editingId ? tr("Editar categoria") : tr("Crear nueva categoria")}</DialogTitle>
-            <DialogDescription>{tr("Agrega una categoria personalizada.")}</DialogDescription>
+            <DialogTitle>{editingId ? tr("Editar categoría") : tr("Crear nueva categoría")}</DialogTitle>
+            <DialogDescription>{tr("Agrega una categoría personalizada.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
             {/* Vista previa: así se va a ver la categoría */}
@@ -373,7 +373,7 @@ export function PresupuestoTab() {
               </div>
             </div>
             <div className="space-y-2">
-              <Label className="text-xs font-bold">{tr("Nombre de la categoria")}</Label>
+              <Label className="text-xs font-bold">{tr("Nombre de la categoría")}</Label>
               {!editingId && (
                 <Atajos activo={form.name}
                   items={SUGGESTIONS.filter(sg => !categories.some(c => c.name.toLowerCase() === sg.name.toLowerCase())).slice(0, 10)
@@ -382,7 +382,7 @@ export function PresupuestoTab() {
               )}
               <Input value={form.name}
                 onChange={e => setForm(f => ({ ...f, name: e.target.value, icon: suggestIcon(e.target.value) }))}
-                placeholder={tr("Ej: Alimentacion, Mascotas, Transporte...")} maxLength={50} className="h-11 rounded-xl" />
+                placeholder={tr("Ej: Alimentación, Mascotas, Transporte...")} maxLength={50} className="h-11 rounded-xl" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs font-bold">{tr("¿Cómo manejas este límite?")}</Label>

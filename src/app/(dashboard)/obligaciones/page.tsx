@@ -57,6 +57,7 @@ import { getPeriodDateRange, getPeriodRangeLabel } from "@/lib/period-filter"
 import { esDelPeriodo, pendienteDelPeriodo, pagadoDelPeriodo, ordenarObligaciones } from "@/lib/obligaciones-periodo"
 import { prestamoEnPeriodo } from "@/lib/obligaciones-pendientes"
 import { getDisplayAmount } from "@/lib/distribucion-billetera"
+import { AvisoTasaAnual } from "@/components/obligaciones/AvisoTasaAnual"
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 type Tab = "gastos_fijos" | "deudas" | "me_deben"
@@ -2709,6 +2710,7 @@ function DebtFormFields({
             <Input inputMode="decimal" value={form.tasaInteres ?? ""} onChange={e => set({ tasaInteres: e.target.value.replace(/[^\d.,]/g, "") })} className="h-11 rounded-xl" placeholder={tr("Opcional")} />
           </div>
         </div>
+        <AvisoTasaAnual valor={form.tasaInteres} onUsar={v => set({ tasaInteres: v })} />
         <div className="space-y-1.5">
           <Label className="text-xs font-bold">{tr("Recordarme pagar el día")}</Label>
           <Input type="number" min={1} max={31} value={form.diasPago} onChange={e => set({ diasPago: e.target.value })} className="h-11 rounded-xl w-28 text-center font-bold" placeholder={tr("Fin de mes")} />
@@ -2771,6 +2773,7 @@ function DebtFormFields({
           </div>
         )}
       </div>
+      {isEdit && <AvisoTasaAnual valor={form.tasaInteres} onUsar={v => set({ tasaInteres: v })} />}
 
       {/* Frecuencia de pago */}
       <div className="space-y-1.5">

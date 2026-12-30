@@ -143,7 +143,7 @@ export function InvitaYGana({ referidos: r }: { referidos: ResumenReferidos }) {
       {/* Siguiente premio */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-xs font-bold gap-2">
-          <span className="truncate">{r.siguiente ? <span className="inline-flex items-center gap-1"><IconoEmoji e={r.siguiente.icono} className="h-3.5 w-3.5" />{tr("Próximo premio: {0}", [r.siguiente.titulo])}</span> : tr("¡Ganaste todos los niveles!")}</span>
+          <span className="min-w-0 truncate">{r.siguiente ? <span className="flex items-center gap-1"><IconoEmoji e={r.siguiente.icono} className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 truncate">{tr("Próximo premio: {0}", [r.siguiente.titulo])}</span></span> : tr("¡Ganaste todos los niveles!")}</span>
           {r.siguiente && <span className="tabular-nums shrink-0">{r.activos} / {r.siguiente.amigos}</span>}
         </div>
         <div className="h-2.5 rounded-full bg-muted overflow-hidden">
