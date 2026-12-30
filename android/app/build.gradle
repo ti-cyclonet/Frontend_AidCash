@@ -1,5 +1,11 @@
 apply plugin: 'com.android.application'
 
+// Llave de subida a Google Play: android/keystore.properties (no se sube al repositorio)
+// con storeFile, storePassword, keyAlias y keyPassword. Sin ese archivo se compila sin firmar.
+def llaveArchivo = rootProject.file('keystore.properties')
+def llave = new Properties()
+if (llaveArchivo.exists()) llaveArchivo.withInputStream { llave.load(it) }
+
 android {
     namespace = "co.cyclonet.kiri"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -16,8 +22,19 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (llaveArchivo.exists()) {
+                storeFile rootProject.file(llave['storeFile'])
+                storePassword llave['storePassword']
+                keyAlias llave['keyAlias']
+                keyPassword llave['keyPassword']
+            }
+        }
+    }
     buildTypes {
         release {
+            if (llaveArchivo.exists()) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
