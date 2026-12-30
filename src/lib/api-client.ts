@@ -1417,6 +1417,10 @@ export const loansApi = {
       method: 'POST', body: { loanId },
     })
   },
+  /** Avisarle a quien debe (una vez al día por préstamo) */
+  async recordar(loanId: string) {
+    return api<{ message: string }>(`/loans/${loanId}/recordar`, { method: 'POST' })
+  },
   async cancel(loanId: string) {
     return api<{ message: string }>('/loans/cancel', {
       method: 'POST', body: { loanId },

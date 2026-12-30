@@ -2,14 +2,13 @@
 
 import { useState, useMemo, useEffect, useCallback } from "react"
 import Link from "next/link"
-import {
-  HandCoins, Plus, Loader2, Landmark, Receipt, Check, X, Clock, Users, Heart,
-  Settings2, LogOut, CircleCheck, CalendarClock,
-} from "lucide-react"
+import { HandCoins, Plus, Loader2, Landmark, Receipt, Heart } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { MoneyInput } from "@/components/ui/money-input"
 import { Label } from "@/components/ui/label"
-import { Card, CardContent } from "@/components/ui/card"
+import { ConsejoMascota } from "@/components/presupuesto/jardinPresupuesto"
+import { InvitacionPareja, MacetaPersona, SeccionGrupo, VacioSocial } from "@/components/social/jardinSocial"
+import { TarjetaObligacion } from "@/components/social/TarjetaObligacion"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 import { sharedObligationsApi } from "@/lib/api-client"
@@ -17,10 +16,10 @@ import { useToast } from "@/hooks/use-toast"
 import { useAppContext } from "@/lib/app-context"
 import { useSocket, SOCKET_EVENTS } from "@/lib/socket-context"
 import { UserAvatar } from "@/components/social/UserAvatar"
-import { SelectorTipoGrupo, ETIQUETA_GRUPO } from "@/components/social/SelectorTipoGrupo"
+import { SelectorTipoGrupo } from "@/components/social/SelectorTipoGrupo"
 import { ajustarAlGrupo, cabeEnGrupo, type TipoGrupo } from "@/lib/grupos"
 import type { Connection, ConnectionRole, ObligacionCompartida, SocialUser } from "@/lib/types"
-import { tr, localeFecha } from "@/lib/i18n"
+import { tr } from "@/lib/i18n"
 
 interface Props {
   myId: string
@@ -31,11 +30,6 @@ interface Props {
 
 type Persona = Pick<SocialUser, "id" | "nombre" | "avatarUrl"> & { rol: ConnectionRole }
 
-function fmtFecha(iso: string) {
-  const [y, m, d] = iso.split("-").map(Number)
-  return new Date(y, m - 1, d).toLocaleDateString(localeFecha(), { day: "numeric", month: "short" })
-}
-
 /**
  * Obligaciones compartidas entre amigos, en familia o en pareja (el tipo
  * decide a quién se puede escoger; ver lib/grupos.ts). Una deuda o un gasto fijo de quien le paga al banco
@@ -44,12 +38,12 @@ function fmtFecha(iso: string) {
  */
 export function SharedObligationsTab({ myId, acceptedConnections, focoId }: Props) {
   const { toast } = useToast()
-  const { formatAmount } = useAppContext()
+  const { formatAmount, user } = useAppContext()
   const { socket } = useSocket()
 
   const [lista, setLista] = useState<ObligacionCompartida[]>([])
   const [loading, setLoading] = useState(true)
-  const [editor, setEditor] = useState<{ obligacion?: ObligacionCompartida } | null>(null)
+  const [editor, setEditor] = useState<{ obligacion?: ObligacionCompartida; conPareja?: boolean } | null>(null)
   const [pagando, setPagando] = useState<ObligacionCompartida | null>(null)
   const [quitando, setQuitando] = useState<ObligacionCompartida | null>(null)
   const [respondiendo, setRespondiendo] = useState<string | null>(null)
@@ -101,6 +95,9 @@ export function SharedObligationsTab({ myId, acceptedConnections, focoId }: Prop
 
   // Lo que me toca en total este periodo (en las que no soy el dueño)
   const meToca = lista.filter(o => !o.soyDueno).reduce((a, o) => a + o.miFalta, 0)
+  const deTipo = (t: TipoGrupo) => lista.filter(o => (o.tipoGrupo ?? "FAMILIA") === t)
+  const yo = { id: myId, nombre: user.nombre, avatarUrl: user.avatarUrl }
+  const pareja = personas.find(p => p.rol === "PARTNER")
   const porConfirmar = lista.reduce((a, o) => a + o.porConfirmar.length, 0)
 
   if (loading) {
@@ -113,148 +110,54 @@ export function SharedObligationsTab({ myId, acceptedConnections, focoId }: Prop
   }
 
   return (
-    <div className="space-y-4">
-      <Button
-        onClick={() => setEditor({})}
-        disabled={personas.length === 0}
-        variant="outline"
-        className="w-full h-12 rounded-2xl bg-cyclon-lavender/10 text-cyclon-lavender hover:bg-cyclon-lavender/20 font-bold border-0 gap-2"
-      >
+    <div className="space-y-5">
+      {/* Lo que me toca a mí, primero */}
+      {(meToca > 0 || porConfirmar > 0) && (
+        <div className="space-y-2">
+          {meToca > 0 && (
+            <ConsejoMascota tono="ambar" titulo={tr("Te toca pasar {0}", [formatAmount(meToca)])}>
+              {tr("Es tu parte de este periodo en {0}.", [lista.filter(o => !o.soyDueno && o.miFalta > 0).map(o => o.nombre).join(", ")])}
+            </ConsejoMascota>
+          )}
+          {porConfirmar > 0 && <p className="rounded-2xl bg-amber-500/10 px-4 py-2.5 text-xs font-bold text-amber-900 dark:text-amber-200">{porConfirmar === 1 ? tr("Hay 1 abono esperando que lo confirmes.") : tr("Hay {0} abonos esperando que los confirmes.", [porConfirmar])}</p>}
+        </div>
+      )}
+
+      <Button onClick={() => setEditor({})} disabled={personas.length === 0} className="h-12 w-full gap-2 rounded-2xl bg-kiri-emerald text-sm font-bold text-white shadow-md hover:bg-kiri-emerald/90">
         <Plus className="h-4 w-4" />{tr("Compartir una obligación")}
       </Button>
       {personas.length === 0 && (
         <p className="text-xs text-muted-foreground text-center">{tr("Conecta con alguien en Social para compartir una obligación.")}</p>
       )}
 
-      {(meToca > 0 || porConfirmar > 0) && (
-        <div className="grid grid-cols-2 gap-2">
-          <div className="rounded-2xl bg-cyclon-pink/10 px-3 py-2.5">
-            <p className="text-[10px] text-muted-foreground">{tr("Te toca pasar")}</p>
-            <p className="text-sm font-black text-cyclon-pink">{formatAmount(meToca)}</p>
-          </div>
-          <div className="rounded-2xl bg-amber-500/10 px-3 py-2.5">
-            <p className="text-[10px] text-muted-foreground">{tr("Por confirmar")}</p>
-            <p className="text-sm font-black text-amber-600">{porConfirmar}</p>
-          </div>
-        </div>
+      {pareja && deTipo("PAREJA").length === 0 && (
+        <InvitacionPareja yo={yo} pareja={pareja} titulo={tr("Repartan los gastos de la casa")}
+          texto={tr("Arriendo, mercado o servicios: cada uno ve su parte y cuándo toca.")} boton={tr("Compartir en pareja")}
+          onClick={() => setEditor({ conPareja: true })} />
       )}
 
       {lista.length === 0 ? (
-        <Card className="border-none bg-muted/30 rounded-3xl">
-          <CardContent className="py-10 flex flex-col items-center gap-2 text-center text-muted-foreground px-6">
-            <HandCoins className="h-10 w-10 opacity-30" />
-            <p className="text-sm font-medium">{tr("Sin obligaciones compartidas")}</p>
-            <p className="text-xs opacity-70">{tr("Reparte el arriendo, los servicios o una deuda entre amigos, en familia o en pareja, y cada quien ve cuánto le toca y cuándo.")}</p>
-          </CardContent>
-        </Card>
-      ) : (
-        lista.map(o => {
-          const recogido = o.miembros.reduce((a, m) => a + m.pagado, 0)
-          const pct = o.cuota > 0 ? Math.min(100, Math.round((recogido / o.cuota) * 100)) : 100
-          return (
-            <Card key={o.id} id={`oblig-${o.id}`} className={cn("border-none bg-card rounded-3xl shadow-sm scroll-mt-24 transition-shadow", resaltado === o.id && "ring-2 ring-cyclon-lavender")}>
-              <CardContent className="p-4 space-y-3">
-                {/* Encabezado: qué es, de quién y cuánto toca este periodo */}
-                <div className="flex items-start gap-3">
-                  <div className="h-10 w-10 rounded-2xl bg-cyclon-lavender/10 flex items-center justify-center shrink-0">
-                    {o.tipo === "deuda" ? <Landmark className="h-5 w-5 text-cyclon-lavender" /> : <Receipt className="h-5 w-5 text-cyclon-lavender" />}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <p className="font-bold text-sm truncate">{o.nombre}</p>
-                      <span className={cn("text-[9px] font-bold px-1.5 py-0.5 rounded-md shrink-0 inline-flex items-center gap-0.5",
-                        o.tipoGrupo === "PAREJA" ? "bg-pink-500/10 text-pink-600" : o.tipoGrupo === "AMIGOS" ? "bg-blue-500/10 text-blue-600" : "bg-amber-500/10 text-amber-600")}>
-                        {o.tipoGrupo === "PAREJA" ? <Heart className="h-2.5 w-2.5" /> : <Users className="h-2.5 w-2.5" />}
-                        {ETIQUETA_GRUPO[o.tipoGrupo ?? "FAMILIA"]}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-muted-foreground truncate">
-                      {o.soyDueno ? tr("Tú le pagas al banco") : tr("{0} le paga al banco", [o.dueno.nombre.split(" ")[0]])}
-                      {o.tipo === "deuda" && o.saldo != null ? tr(" · faltan {0}", [formatAmount(o.saldo)]) : ""}
-                    </p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-sm font-black tabular-nums">{formatAmount(o.cuota)}</p>
-                    <p className="text-[10px] text-muted-foreground whitespace-nowrap">
-                      {o.fechaVence ? tr("el {0}", [fmtFecha(o.fechaVence)]) : o.frecuencia === "quincenal" ? tr("esta quincena") : tr("este mes")}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <div className="h-1.5 rounded-full bg-muted/40 overflow-hidden">
-                    <div className="h-full rounded-full bg-kiri-emerald transition-all" style={{ width: `${pct}%` }} />
-                  </div>
-                  <p className="text-[10px] text-muted-foreground">{tr("Van {0} de {1} este periodo", [formatAmount(recogido), formatAmount(o.cuota)])}</p>
-                </div>
-
-                {/* Una fila por persona: su parte y si ya la pasó */}
-                <div className="rounded-2xl bg-muted/30 divide-y divide-border/50">
-                  {o.miembros.map(m => (
-                    <div key={m.userId} className="flex items-center gap-2.5 px-3 py-2">
-                      <UserAvatar nombre={m.nombre} avatarUrl={m.avatarUrl} className="h-7 w-7 shrink-0" fallbackClassName="text-[9px]" />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-bold truncate">{m.userId === myId ? tr("Tú") : m.nombre.split(" ")[0]}<span className="font-normal text-muted-foreground">{" · "}{Math.round(m.porcentaje * 10) / 10}%</span></p>
-                        <p className="text-[10px] text-muted-foreground">{formatAmount(m.parte)}{m.esDueno ? tr(" · paga al banco") : ""}</p>
-                      </div>
-                      {m.falta <= 0 && m.porConfirmar <= 0 ? (
-                        <span className="text-[10px] font-bold text-kiri-emerald inline-flex items-center gap-1 whitespace-nowrap"><CircleCheck className="h-3.5 w-3.5" />{tr("Al día")}</span>
-                      ) : m.porConfirmar > 0 && m.falta <= 0 ? (
-                        <span className="text-[10px] font-bold text-amber-600 inline-flex items-center gap-1 whitespace-nowrap"><Clock className="h-3.5 w-3.5" />{tr("Por confirmar")}</span>
-                      ) : (
-                        <span className="text-[10px] font-bold text-cyclon-pink whitespace-nowrap">{tr("Falta {0}", [formatAmount(m.falta)])}</span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-
-                {/* Dueño: abonos por confirmar */}
-                {o.porConfirmar.map(p => (
-                  <div key={p.id} className="flex items-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/5 px-3 py-2">
-                    <p className="flex-1 text-[11px]">{tr("{0} dice que te pasó {1}", [p.nombre.split(" ")[0], formatAmount(p.monto)])}</p>
-                    <Button size="icon" disabled={respondiendo === p.id} onClick={() => responder(p.id, true)} className="h-7 w-7 rounded-lg bg-kiri-emerald text-white" aria-label={tr("Confirmar")}>
-                      {respondiendo === p.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-                    </Button>
-                    <Button size="icon" variant="ghost" disabled={respondiendo === p.id} onClick={() => responder(p.id, false)} className="h-7 w-7 rounded-lg text-destructive hover:bg-destructive/10" aria-label={tr("No me llegó")}>
-                      <X className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                ))}
-
-                {/* Acciones */}
-                <div className="flex items-center gap-2">
-                  {!o.soyDueno && o.miFalta > 0 && (
-                    <Button onClick={() => setPagando(o)} className="flex-1 h-9 rounded-xl bg-cyclon-lavender text-white text-xs font-bold">
-                      {tr("Ya le pasé mi parte")}
-                    </Button>
-                  )}
-                  {!o.soyDueno && o.miFalta <= 0 && o.miPorConfirmar > 0 && (
-                    <p className="flex-1 text-[11px] text-muted-foreground">{tr("Esperando que {0} confirme tu parte.", [o.dueno.nombre.split(" ")[0]])}</p>
-                  )}
-                  {o.soyDueno && (
-                    <>
-                      <Button variant="outline" onClick={() => setEditor({ obligacion: o })} className="flex-1 h-9 rounded-xl text-xs font-bold gap-1.5">
-                        <Settings2 className="h-3.5 w-3.5" />{tr("Cambiar reparto")}
-                      </Button>
-                      <Link href="/obligaciones" className="flex-1 h-9 rounded-xl border border-border text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:bg-muted/40">
-                        <CalendarClock className="h-3.5 w-3.5" />{tr("Pagar al banco")}
-                      </Link>
-                    </>
-                  )}
-                  <Button variant="ghost" size="icon" onClick={() => setQuitando(o)} className="h-9 w-9 rounded-xl text-muted-foreground shrink-0"
-                    aria-label={o.soyDueno ? tr("Dejar de compartir") : tr("Salirme")}>
-                    {o.soyDueno ? <X className="h-4 w-4" /> : <LogOut className="h-4 w-4" />}
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          )
-        })
-      )}
+        <VacioSocial dibujo={<div className="flex items-end gap-5"><MacetaPersona estado="florecida" color="#40916C" className="h-28 w-auto" /><MacetaPersona estado="falta" color="#E9A23B" className="h-28 w-auto" /></div>}
+          titulo={tr("Sin obligaciones compartidas")} texto={tr("Reparte el arriendo, los servicios o una deuda. La maceta de cada quien florece cuando pasa su parte.")} />
+      ) : (["PAREJA", "FAMILIA", "AMIGOS"] as const).map(t => {
+        const items = deTipo(t)
+        if (!items.length) return null
+        const otro = items[0].miembros.find(m => m.userId !== myId)
+        return (
+          <SeccionGrupo key={t} tipo={t} yo={yo} pareja={t === "PAREJA" ? (otro ? { id: otro.userId, nombre: otro.nombre, avatarUrl: otro.avatarUrl } : pareja) : null}
+            resumen={items.length === 1 ? tr("1 obligación") : tr("{0} obligaciones", [items.length])}>
+            {items.map(o => (
+              <TarjetaObligacion key={o.id} o={o} myId={myId} resaltado={resaltado === o.id} respondiendo={respondiendo} onResponder={responder}
+                onPagar={() => setPagando(o)} onReparto={() => setEditor({ obligacion: o })} onQuitar={() => setQuitando(o)} />
+            ))}
+          </SeccionGrupo>
+        )
+      })}
 
       <EditorObligacion
         abierto={!!editor}
         obligacion={editor?.obligacion}
+        conPareja={editor?.conPareja}
         personas={personas}
         myId={myId}
         onClose={() => setEditor(null)}
@@ -338,9 +241,11 @@ function PagarParteDialog({ obligacion, onClose, onPagado }: { obligacion: Oblig
 
 type Compartible = { id: string; nombre: string; cuota: number; frecuencia: string; tipo: "deuda" | "gasto_fijo" }
 
-function EditorObligacion({ abierto, obligacion, personas, myId, onClose, onGuardado }: {
+function EditorObligacion({ abierto, obligacion, conPareja, personas, myId, onClose, onGuardado }: {
   abierto: boolean
   obligacion?: ObligacionCompartida
+  /** Abre con la pareja ya escogida y a partes iguales */
+  conPareja?: boolean
   personas: Persona[]
   myId: string
   onClose: () => void
@@ -364,8 +269,9 @@ function EditorObligacion({ abierto, obligacion, personas, myId, onClose, onGuar
       return
     }
     setItemSel(null)
-    setReparto({ [myId]: 100 })
-    setTipo(personas.some(p => p.rol !== "FRIEND") ? "FAMILIA" : "AMIGOS")
+    const suPareja = conPareja ? personas.find(p => p.rol === "PARTNER") : undefined
+    setReparto(suPareja ? { [myId]: 50, [suPareja.id]: 50 } : { [myId]: 100 })
+    setTipo(suPareja ? "PAREJA" : personas.some(p => p.rol !== "FRIEND") ? "FAMILIA" : "AMIGOS")
     setItems(null)
     sharedObligationsApi.compartibles().then(({ data }) => {
       setItems(data ? [

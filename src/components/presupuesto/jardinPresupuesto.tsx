@@ -131,8 +131,8 @@ export function Enredadera({ pct, color, className }: { pct: number; color: stri
 
 // ─── Consejo dicho por la matica ──────────────────────────────────────────────
 
-export function ConsejoMascota({ children, estado = "quieto", tono = "verde", pie, onClick, className }: {
-  children: ReactNode; estado?: EstadoMascota; tono?: "verde" | "ambar" | "rojo"; pie?: ReactNode; onClick?: () => void; className?: string
+export function ConsejoMascota({ children, estado = "quieto", tono = "verde", titulo = tr("Consejo Kiri"), pie, onClick, className }: {
+  children: ReactNode; estado?: EstadoMascota; tono?: "verde" | "ambar" | "rojo"; titulo?: string; pie?: ReactNode; onClick?: () => void; className?: string
 }) {
   const burbuja = {
     verde: "border-emerald-500/25 bg-[#F1FAF3] dark:bg-emerald-500/10",
@@ -146,7 +146,7 @@ export function ConsejoMascota({ children, estado = "quieto", tono = "verde", pi
         <MascotaKiri estado={estado} className="-mb-[14%] h-[118%] w-[118%] drop-shadow-none" />
       </span>
       <span className={cn("relative block min-w-0 flex-1 rounded-2xl rounded-bl-md border px-3.5 py-3 text-xs leading-relaxed text-muted-foreground shadow-[0_8px_20px_-14px_rgba(20,70,48,0.6)]", burbuja)}>
-        <strong className="mb-0.5 block text-foreground">{tr("Consejo Kiri")}</strong>
+        <strong className="mb-0.5 block text-foreground">{titulo}</strong>
         {children}
         {pie && <span className="mt-1.5 block text-[11px] font-bold text-kiri-emerald dark:text-emerald-400">{pie}</span>}
       </span>
