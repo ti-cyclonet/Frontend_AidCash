@@ -1548,7 +1548,7 @@ export const planApi = {
   facturas: () => api<{ disponible: boolean; facturas: FacturaKiri[]; pagosTienda?: PagoTiendaKiri[]; urlFactonet: string }>('/plan/facturas'),
   /** Cambio de plan: Authoriza valida la contraseña, crea el contrato y da acceso a FactoNet */
   cambiar: (data: { packageId: string; packageName: string; password?: string; acceptTerms: boolean; acceptHabeasData: boolean; billingCycle?: 'monthly' | 'annual'; origen?: string }) =>
-    api<{ success: boolean; message?: string }>('/plan/upgrade', { method: 'POST', body: data }),
+    api<{ success: boolean; message?: string }>('/plan/upgrade', { method: 'POST', body: { ...data, termsVersion: LEGAL_VERSIONS.terms, habeasDataVersion: LEGAL_VERSIONS.habeasData } }),
   uso: () => api<UsoPlan>('/usage-status'),
   /** Medición: se vio o se tocó una oferta de plan (origen = dónde) */
   evento: (tipo: 'oferta_vista' | 'oferta_click', origen: string) =>
